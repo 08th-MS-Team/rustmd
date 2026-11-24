@@ -1,0 +1,12 @@
+[package]
+name = "mdview-core"
+description = "OS-independent logic for mdview (INI, encodings, keymap, session, outline, ...)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+
+[dev-dependencies]

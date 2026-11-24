@@ -1,0 +1,8 @@
+mdview third-party notices
+==========================
+
+This file lists the licenses of third-party components bundled in mdview.
+The Rust section is maintained by hand; the npm section will be generated
+automatically by the web build (see docs/basic-design.md, "ライセンス").
+
+No third-party components are bundled yet.
