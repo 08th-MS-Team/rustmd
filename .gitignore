@@ -1,0 +1,28 @@
+# Rust
+/target/
+**/target/
+
+# Web
+node_modules/
+/web/dist/
+*.tsbuildinfo
+
+# Build logs and measurement output
+/build/
+
+# Generated large fixtures (created by tools/, never committed)
+/tests/fixtures/generated/
+
+# Runtime data created next to the exe during local runs
+mdview.data/
+mdview.ini.bak
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Claude Code local settings
+.claude/settings.local.json
