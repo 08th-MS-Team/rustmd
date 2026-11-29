@@ -1,0 +1,427 @@
+// CodeMirror 6 setup. One EditorView; each tab keeps its own EditorState (with undo history), and
+// switching tabs swaps the state (design doc 6.2).
+import { completionKeymap } from '@codemirror/autocomplete';
+import { defaultKeymap, history, historyKeymap, indentWithTab, redo, selectAll, undo } from '@codemirror/commands';
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language';
+import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search';
+import { Compartment, EditorState, type Extension, type StateEffect, Text } from '@codemirror/state';
+import {
+  drawSelection,
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  highlightTrailingWhitespace,
+  highlightWhitespace,
+  keymap,
+  lineNumbers,
+} from '@codemirror/view';
+import { DEFAULT_LANGUAGE, editorPhrases, type Language } from '../i18n';
+import { insertText, markdownCommands } from './commands';
+import { toggleTask } from './tasks';
+import { loadVim } from './vim';
+import { markdownCompletion } from './completion';
+import { editorColors, markdownHighlight } from './highlight';
+
+export interface EditorCallbacks {
+  /** The document text of a tab changed. */
+  onDocChanged(tabId: number): void;
+  /** The modified flag of a tab flipped. */
+  onDirtyChanged(tabId: number, dirty: boolean): void;
+  /** Cursor / selection of the active tab moved. */
+  onSelectionChanged(): void;
+}
+
+export interface EditorConfig {
+  tabSize: number;
+  useSpaces: boolean;
+  wordWrap: boolean;
+  lineNumbers: boolean;
+  showWhitespace: boolean;
+  /** vi key bindings (dist/vim.js is loaded the first time). */
+  vim: boolean;
+  language: Language;
+}
+
+export interface EditorStatus {
+  /** 1-based. */
+  line: number;
+  /** 1-based, in UTF-16 code units. */
+  column: number;
+  selected: number;
+  chars: number;
+  lines: number;
+}
+
+interface TabState {
+  state: EditorState;
+  saved: Text;
+  dirty: boolean;
+  scrollTop: number;
+  /** 0-based top line, kept while the tab is not shown (session restore / save). */
+  topLine: number;
+  /** Number of changes to the text; lets the host tell whether its copy of the text is current. */
+  rev: number;
+  /** Set when the scroll position is known only as a line (restored): applied when the tab is shown. */
+  pendingLine?: number;
+}
+
+export interface OpenOptions {
+  cursor?: number;
+  /** 0-based source line to show at the top. */
+  scroll?: number;
+  /** Treat the content as unsaved (restored untitled text). */
+  dirty?: boolean;
+}
+
+const DEFAULT_CONFIG: EditorConfig = {
+  tabSize: 4,
+  useSpaces: true,
+  wordWrap: true,
+  lineNumbers: true,
+  showWhitespace: false,
+  vim: false,
+  language: DEFAULT_LANGUAGE,
+};
+
+export class Editor {
+  readonly view: EditorView;
+  private readonly tabs = new Map<number, TabState>();
+  private activeId = 0;
+  private config = DEFAULT_CONFIG;
+  private readonly configurable = new Compartment();
+  // First in the extension list: vi bindings must see keys before the default keymaps.
+  private readonly keyMode = new Compartment();
+  private vimExtension: Extension | null = null;
+  private readonly baseExtensions: Extension;
+
+  private readonly callbacks: EditorCallbacks;
+
+  constructor(parent: HTMLElement, callbacks: EditorCallbacks) {
+    this.callbacks = callbacks;
+    this.baseExtensions = [
+      highlightActiveLine(),
+      history(),
+      drawSelection(),
+      indentOnInput(),
+      bracketMatching(),
+      highlightSelectionMatches(),
+      search({ top: true }),
+      syntaxHighlighting(markdownHighlight),
+      editorColors,
+      markdown({ base: markdownLanguage }),
+      markdownCompletion(),
+      keymap.of([...completionKeymap, ...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+      EditorView.updateListener.of((u) => {
+        const tab = this.tabs.get(this.activeId);
+        if (!tab) return;
+        if (u.docChanged) {
+          tab.rev++;
+          callbacks.onDocChanged(this.activeId);
+          const dirty = !u.state.doc.eq(tab.saved);
+          if (dirty !== tab.dirty) {
+            tab.dirty = dirty;
+            callbacks.onDirtyChanged(this.activeId, dirty);
+          }
+        }
+        if (u.docChanged || u.selectionSet) callbacks.onSelectionChanged();
+      }),
+    ];
+    this.view = new EditorView({ state: EditorState.create({ extensions: this.extensions }), parent });
+  }
+
+  /** Extensions for a new state; the compartment starts with the current settings. */
+  private get extensions(): Extension {
+    return [
+      this.keyMode.of(this.keyModeExtension()),
+      this.configurable.of(this.configExtensions()),
+      this.baseExtensions,
+    ];
+  }
+
+  private configExtensions(): Extension {
+    const c = this.config;
+    return [
+      c.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
+      c.wordWrap ? EditorView.lineWrapping : [],
+      c.showWhitespace ? [highlightWhitespace(), highlightTrailingWhitespace()] : [],
+      EditorState.tabSize.of(c.tabSize),
+      indentUnit.of(c.useSpaces ? ' '.repeat(c.tabSize) : '\t'),
+      EditorState.phrases.of(editorPhrases(c.language)),
+    ];
+  }
+
+  get activeTab(): number {
+    return this.activeId;
+  }
+
+  has(tabId: number): boolean {
+    return this.tabs.has(tabId);
+  }
+
+  /** Creates (or replaces) the document of a tab. It is not activated. */
+  open(tabId: number, text: string, options: OpenOptions = {}): void {
+    const state = EditorState.create({
+      doc: text,
+      extensions: this.extensions,
+      selection: { anchor: Math.min(Math.max(options.cursor ?? 0, 0), text.length) },
+    });
+    const saved = options.dirty ? Text.empty : state.doc;
+    const line = Math.max(options.scroll ?? 0, 0);
+    this.tabs.set(tabId, {
+      state,
+      saved,
+      dirty: !!options.dirty,
+      scrollTop: 0,
+      topLine: line,
+      pendingLine: line > 0 ? line : undefined,
+      rev: 0,
+    });
+    if (tabId === this.activeId) {
+      this.view.setState(state);
+      this.restoreScroll(this.tabs.get(tabId)!);
+    }
+  }
+
+  /**
+   * Replaces the text of a tab with the file content read again from disk. Only the changed range is
+   * replaced, so cursor and scroll position stay where they were; it can be undone. The tab is clean afterwards.
+   */
+  reload(tabId: number, text: string): void {
+    const tab = this.tabs.get(tabId);
+    const state = this.stateOf(tabId);
+    if (!tab || !state) return;
+    const old = state.doc.toString();
+    let start = 0;
+    const max = Math.min(old.length, text.length);
+    while (start < max && old.charCodeAt(start) === text.charCodeAt(start)) start++;
+    let endOld = old.length;
+    let endNew = text.length;
+    while (endOld > start && endNew > start && old.charCodeAt(endOld - 1) === text.charCodeAt(endNew - 1)) {
+      endOld--;
+      endNew--;
+    }
+    const tr = state.update({
+      changes: { from: start, to: endOld, insert: text.slice(start, endNew) },
+      userEvent: 'input.reload',
+    });
+    tab.saved = tr.state.doc;
+    const wasDirty = tab.dirty;
+    tab.dirty = false;
+    if (tabId === this.activeId) {
+      this.view.dispatch(tr);
+    } else {
+      tab.state = tr.state;
+      tab.rev++;
+      this.callbacks.onDocChanged(tabId);
+    }
+    if (wasDirty) this.callbacks.onDirtyChanged(tabId, false);
+  }
+
+  /** Shows a tab in the view, remembering state and scroll position of the previous one. */
+  activate(tabId: number): void {
+    const next = this.tabs.get(tabId);
+    if (!next || tabId === this.activeId) return;
+    this.stash();
+    this.activeId = tabId;
+    this.view.setState(next.state);
+    this.restoreScroll(next);
+  }
+
+  private restoreScroll(tab: TabState): void {
+    const line = tab.pendingLine;
+    tab.pendingLine = undefined;
+    if (line !== undefined) {
+      // scrollIntoView re-measures until the line really is at the top (heights of lines not yet drawn are estimates).
+      const doc = this.view.state.doc;
+      const pos = doc.line(Math.min(Math.floor(line), doc.lines - 1) + 1).from;
+      this.view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'start', yMargin: 0 }) });
+      return;
+    }
+    const top = tab.scrollTop;
+    this.view.requestMeasure({ read: () => null, write: () => void (this.view.scrollDOM.scrollTop = top) });
+  }
+
+  revision(tabId: number): number {
+    return this.tabs.get(tabId)?.rev ?? 0;
+  }
+
+  /** Cursor and top line of a tab, for the session file. */
+  position(tabId: number): { cursor: number; scroll: number } | undefined {
+    const tab = this.tabs.get(tabId);
+    const state = this.stateOf(tabId);
+    if (!tab || !state) return undefined;
+    const scroll = tabId === this.activeId ? this.topLine() : (tab.pendingLine ?? tab.topLine);
+    return { cursor: state.selection.main.head, scroll: Math.round(scroll * 100) / 100 };
+  }
+
+  close(tabId: number): void {
+    this.tabs.delete(tabId);
+    if (tabId === this.activeId) {
+      this.activeId = 0;
+      this.view.setState(EditorState.create({ extensions: this.extensions }));
+    }
+  }
+
+  /** Copies the live view state back into the active tab record. */
+  private stash(): void {
+    const tab = this.tabs.get(this.activeId);
+    if (!tab) return;
+    tab.state = this.view.state;
+    tab.scrollTop = this.view.scrollDOM.scrollTop;
+    tab.topLine = this.topLine();
+  }
+
+  private stateOf(tabId: number): EditorState | undefined {
+    return tabId === this.activeId ? this.view.state : this.tabs.get(tabId)?.state;
+  }
+
+  getText(tabId: number): string | undefined {
+    return this.stateOf(tabId)?.doc.toString();
+  }
+
+  /** Marks the current content of a tab as saved. */
+  markSaved(tabId: number): void {
+    const tab = this.tabs.get(tabId);
+    const state = this.stateOf(tabId);
+    if (!tab || !state) return;
+    tab.saved = state.doc;
+    tab.dirty = false;
+  }
+
+  /** Applies editor settings to every tab. */
+  configure(config: Partial<EditorConfig>): void {
+    // Keys that are absent (or undefined) keep their current value.
+    const defined = Object.fromEntries(Object.entries(config).filter(([, v]) => v !== undefined));
+    this.config = { ...this.config, ...defined };
+    this.reconfigureAll([
+      this.configurable.reconfigure(this.configExtensions()),
+      this.keyMode.reconfigure(this.keyModeExtension()),
+    ]);
+    if (this.config.vim && !this.vimExtension) {
+      loadVim()
+        .then((api) => {
+          this.vimExtension = api.vim({ status: true });
+          this.reconfigureAll([this.keyMode.reconfigure(this.keyModeExtension())]);
+        })
+        .catch((e: unknown) => console.error('vi mode is not available:', e));
+    }
+  }
+
+  private keyModeExtension(): Extension {
+    return this.config.vim && this.vimExtension ? this.vimExtension : [];
+  }
+
+  private reconfigureAll(effects: StateEffect<unknown>[]): void {
+    this.view.dispatch({ effects });
+    for (const [id, tab] of this.tabs) {
+      if (id !== this.activeId) tab.state = tab.state.update({ effects }).state;
+    }
+  }
+
+  /** Runs a named command on the active tab. Returns false for unknown names. */
+  run(name: string): boolean {
+    const view = this.view;
+    switch (name) {
+      case 'Undo':
+        undo(view);
+        break;
+      case 'Redo':
+        redo(view);
+        break;
+      case 'Find':
+      case 'Replace':
+        openSearchPanel(view);
+        return true; // focus stays in the search panel
+      case 'SelectAll':
+        selectAll(view);
+        break;
+      default: {
+        const command = markdownCommands[name];
+        if (!command) return false;
+        const spec = command(view.state);
+        if (spec) view.dispatch({ ...spec, scrollIntoView: true, userEvent: 'input' });
+      }
+    }
+    view.focus();
+    return true;
+  }
+
+  /** Inserts text at the cursor of the active tab. */
+  insert(text: string): void {
+    const spec = insertText(text)(this.view.state);
+    if (spec) this.view.dispatch({ ...spec, scrollIntoView: true, userEvent: 'input' });
+    this.view.focus();
+  }
+
+  /** Flips the `nth` task item in the 0-based lines [from, to) of the active tab; false when there is none. */
+  toggleTask(from: number, to: number, nth: number): boolean {
+    const spec = toggleTask(this.view.state, from, to, nth);
+    if (spec) this.view.dispatch(spec);
+    return spec !== null;
+  }
+
+  /** 0-based line range and text of the selection in a tab, or null when nothing is selected. */
+  selection(tabId: number): { from: number; to: number; text: string } | null {
+    const state = this.stateOf(tabId);
+    if (!state) return null;
+    const range = state.selection.main;
+    if (range.empty) return null;
+    return {
+      from: state.doc.lineAt(range.from).number - 1,
+      to: state.doc.lineAt(range.to).number - 1,
+      text: state.sliceDoc(range.from, range.to),
+    };
+  }
+
+  /** Puts the cursor at the start of a 0-based line and shows that line at the top. */
+  goToLine(line: number): void {
+    const doc = this.view.state.doc;
+    const n = Math.min(Math.max(line, 0), doc.lines - 1) + 1;
+    this.view.dispatch({ selection: { anchor: doc.line(n).from } });
+    this.scrollToLine(n - 1);
+  }
+
+  /** Moves the cursor to the document position under a screen point (used before a drop inserts text). */
+  setCursorAt(x: number, y: number): void {
+    const pos = this.view.posAtCoords({ x, y });
+    if (pos !== null) this.view.dispatch({ selection: { anchor: pos } });
+  }
+
+  status(): EditorStatus {
+    const state = this.view.state;
+    const head = state.selection.main.head;
+    const line = state.doc.lineAt(head);
+    let selected = 0;
+    for (const r of state.selection.ranges) selected += r.to - r.from;
+    return {
+      line: line.number,
+      column: head - line.from + 1,
+      selected,
+      chars: state.doc.length,
+      lines: state.doc.lines,
+    };
+  }
+
+  /** 0-based source line at the top of the viewport, with a fractional part for partially scrolled lines. */
+  topLine(): number {
+    const view = this.view;
+    const block = view.lineBlockAtHeight(view.scrollDOM.scrollTop);
+    const line = view.state.doc.lineAt(block.from).number - 1;
+    const fraction = block.height > 0 ? (view.scrollDOM.scrollTop - block.top) / block.height : 0;
+    return line + Math.min(Math.max(fraction, 0), 1);
+  }
+
+  /** Scrolls so that the (fractional, 0-based) source line is at the top of the viewport. */
+  scrollToLine(line: number): void {
+    const view = this.view;
+    const doc = view.state.doc;
+    const n = Math.min(Math.max(Math.floor(line), 0), doc.lines - 1);
+    const block = view.lineBlockAt(doc.line(n + 1).from);
+    view.scrollDOM.scrollTop = block.top + (line - n) * block.height;
+  }
+
+  focus(): void {
+    this.view.focus();
+  }
+}

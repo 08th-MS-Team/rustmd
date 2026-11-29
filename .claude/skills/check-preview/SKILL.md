@@ -1,0 +1,45 @@
+---
+name: check-preview
+description: mdview の Web UI（web/dist）をヘッドレス Chromium で起動し、モックブリッジ経由で文書を開いて、プレビュー描画・数式・Mermaid・スクロール同期・アウトライン・描画時間を自動確認する。描画パイプライン、プレビュー、エディタ、テーマを変更した後に使う。
+---
+
+# check-preview
+
+```sh
+.claude/skills/check-preview/run.sh                 # 全シナリオ
+.claude/skills/check-preview/run.sh math mermaid    # シナリオ名で絞り込み
+SHOT=1 .claude/skills/check-preview/run.sh          # スクリーンショットも保存
+```
+
+## 何をするか
+1. `web/dist` が `web/src` より古ければ `npm run build` を実行（新しければ省略）。
+2. `web/dist` を内蔵の簡易 HTTP サーバで配信し、Playwright（コンテナにプリインストール済み。`playwright install` はしない）で開く。
+3. `window.chrome.webview` をモックに置き換え（`mock-bridge.js`）、Rust 側の代わりに `doc.open` を送る。
+4. シナリオごとに JS→Rust メッセージ（`render.done`, `outline.changed` 等）とコンソールエラーを収集して判定。
+
+| シナリオ | 確認内容 |
+|---|---|
+| `basic` | 見出し・リスト・表・コード（ハイライト）・アラート・脚注・タスクリスト・見出し ID が描画される、コンソールエラー 0 |
+| `copy` | コードブロックにマウスを乗せるとコピーボタンが右上に出て、押すとコードがクリップボードに入る。ボタンはプレビューの中身（書き出し）に入らず、印刷では隠れ、マウスが離れると消える |
+| `math` | `$..$` / `$$..$$` が `.katex` になる、誤記はエラー表示になる |
+| `mermaid` | ` ```mermaid ` が `svg` になる、2回目の入力で再描画されない（キャッシュ） |
+| `outline` | `outline.changed` の見出し数・レベル・行番号が正しい |
+| `tabs` | 2 タブの本文・プレビュー・未保存状態が独立している、`config.apply` / `editor.command` / `view.setMode` / `status.update` が効く |
+| `drop` | ファイルのドロップが `drop.files`（File オブジェクト付き）として通知され、`editor.insert` がカーソル位置に入る |
+| `theme` | `config.apply` の配色・追加 CSS がエディタとプレビューに反映され、Mermaid がダークテーマで描き直される |
+| `jump` | `outline.jump` でエディタとプレビューが見出しへ移動し、`outline.current` が届く |
+| `session` | `doc.open` の `cursor` / `scroll` / `dirty` で位置と未保存状態が復元され（プレビューも同じ位置へ）、`doc.reload` がカーソルを保ったまま内容を差し替えて未保存を解除し、`session.get` が位置と指定タブの本文を返す |
+| `zoom` | `config.apply` の `view.zoom` と `editor.showWhitespace`、`ZoomIn` / `ZoomReset` が最後に使ったペインだけに効き `view.zoomChanged` が届くこと、書き出し HTML にズームが入らないこと |
+| `export` | `export.getHtml` の単一 HTML（数式・図・画像・フォント埋め込み、`@page`、改ページ）と、選択範囲だけの断片。出力 HTML を別ページで開いてエラーなく表示されること |
+| `sync` | エディタを 50% までスクロール → プレビューも対応位置（±5%）へ追従 |
+| `typing` | 100KB 文書で 1 文字入力 → プレビュー反映までの時間（目標 100ms 以内） |
+| `large` | 10MB 文書を開いて編集可能になるまで `openMs`（目標 3 秒以内）。プレビュー全体の反映 `previewMs`（10 秒以内）と、その間のメインスレッド最大停止時間 `stallMs`（500ms 以内）も確認 |
+
+## 出力と使い方
+- 各シナリオ1行（`OK/FAIL 名前 計測値`）。計測値は `build/logs/preview-metrics.json` に保存し、前回値との差分を表示する。性能が 20% 以上悪化したら `WARN` を出す。
+- `SHOT=1` のとき `build/logs/shots/<シナリオ>.png`（deviceScaleFactor 1）。ユーザーに見せる場合は 2 で撮り直す。
+- 画像を確認したいときだけ Read で開く（毎回は開かない）。
+- テスト用文書は `tests/fixtures/*.md`。大容量文書はスクリプトが生成する（リポジトリに置かない）。
+
+## 実装状況との対応
+M3 までの機能はすべて実装済みで、引数なしで全シナリオが通る状態を保つ。

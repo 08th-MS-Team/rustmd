@@ -1,0 +1,507 @@
+// Entry point: wires the editor, the render worker, the per-tab previews and the host bridge together.
+import { Bridge, hostPort } from './bridge';
+import { copyCodeLabels, exportStoppedText, previewStoppedText, toLanguage, type Language } from './i18n';
+import { Editor, type EditorConfig } from './editor/editor';
+import { exportBody, exportDocument, type ExportOptions } from './export/export';
+import { setDiagramTheme } from './ext/diagram';
+import { BACKGROUND_LIMIT, Enhancer } from './ext/enhance';
+import { LoadProbe } from './load-probe';
+import { CopyCodeButton } from './preview/copy-code';
+import { Preview } from './preview/preview';
+import { RenderScheduler } from './preview/scheduler';
+import { ScrollSync } from './preview/sync';
+import type { Heading, RenderResult, WorkerRequest } from './protocol';
+import { applyTheme, type ThemeParams } from './theme/theme';
+import './theme/preview.css';
+import './theme/base.css';
+
+interface DocOpenParams {
+  tabId: number;
+  text: string;
+  baseUrl?: string;
+  cursor?: number;
+  /** 0-based source line at the top (session restore). */
+  scroll?: number;
+  /** The text is not saved anywhere yet (restored untitled tab). */
+  dirty?: boolean;
+  /** false: load in the background without switching to the tab. */
+  activate?: boolean;
+}
+
+interface ConfigParams {
+  editor?: Partial<EditorConfig> & { fontFamily?: string; fontSize?: number; lineHeight?: number };
+  preview?: {
+    fontFamily?: string;
+    codeFontFamily?: string;
+    fontSize?: number;
+    maxWidth?: number;
+    syncScroll?: boolean;
+    /** Longer documents are not rendered (0 = no limit). */
+    maxChars?: number;
+  };
+  view?: { mode?: string; splitRatio?: number; zoom?: { editor?: number; preview?: number } };
+  theme?: ThemeParams;
+  /** UI language ('ja' | 'en'); absent means Japanese. */
+  language?: string;
+}
+
+interface Tab {
+  id: number;
+  preview: Preview;
+  scheduler: RenderScheduler;
+  enhancer: Enhancer;
+  seq: number;
+  headings: Heading[];
+  /** Index of the heading the cursor is in, as last reported (-2 = never). */
+  currentHeading: number;
+  /** Line the preview scrolls to once the first render is in (session restore). */
+  pendingScroll?: number;
+  /** The document is longer than `maxChars`: the preview shows a notice, the worker extracts only headings. */
+  stopped: boolean;
+}
+
+/** Index of the last heading at or above `line`, or -1. */
+function headingAt(headings: Heading[], line: number): number {
+  let lo = 0;
+  let hi = headings.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (headings[mid]!.line <= line) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo - 1;
+}
+
+type Pane = 'editor' | 'preview';
+
+const VIEW_MODES = ['Split', 'SplitVertical', 'EditorOnly', 'PreviewOnly'];
+
+async function createWorker(): Promise<Worker> {
+  // Loaded through a blob URL so it does not depend on host-side interception of worker script requests.
+  const src = await (await fetch('render.worker.js')).text();
+  return new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+}
+
+async function main(): Promise<void> {
+  const bridge = new Bridge(hostPort());
+  const worker = await createWorker();
+  const post = (m: WorkerRequest) => worker.postMessage(m);
+  const app = document.getElementById('app')!;
+  const previewHost = document.getElementById('preview')!;
+  const root = document.documentElement;
+  const tabs = new Map<number, Tab>();
+  const loadProbe = new LoadProbe();
+  // [Preview] MaxChars (design doc 6.4). The host sends it with the first config.apply.
+  let maxChars = 2_000_000;
+  let language: Language = toLanguage(undefined);
+  // Shown over the code block under the mouse; it lives outside the panes, so export and print never see it.
+  new CopyCodeButton(previewHost, { labels: () => copyCodeLabels(language) });
+  // Font sizes from the settings and the zoom of each pane (percent).
+  const fontSize = { editor: 14, preview: 16 };
+  const zoom = { editor: 100, preview: 100 };
+  const applyFontSizes = () => {
+    root.style.setProperty('--editor-font-size', `${(fontSize.editor * zoom.editor) / 100}px`);
+    // The preview zoom is a separate factor (base.css), so exported HTML keeps the configured size.
+    root.style.setProperty('--preview-font-size', `${fontSize.preview}px`);
+    root.style.setProperty('--preview-zoom', String(zoom.preview / 100));
+    editor.view.requestMeasure();
+  };
+  const active = () => tabs.get(editor.activeTab);
+
+  let statusQueued = false;
+  const sendStatus = () => {
+    if (statusQueued) return;
+    statusQueued = true;
+    requestAnimationFrame(() => {
+      statusQueued = false;
+      const tab = active();
+      if (!tab) return;
+      const status = editor.status();
+      bridge.send('status.update', { tabId: tab.id, ...status, rev: editor.revision(tab.id) });
+      // The sidebar follows the cursor (design doc 6.5).
+      const current = headingAt(tab.headings, status.line - 1);
+      if (current !== tab.currentHeading) {
+        tab.currentHeading = current;
+        bridge.send('outline.current', { tabId: tab.id, index: current });
+      }
+    });
+  };
+
+  const editor = new Editor(document.getElementById('editor')!, {
+    onDocChanged: (tabId) => tabs.get(tabId)?.scheduler.invalidate(),
+    onDirtyChanged: (tabId, dirty) => bridge.send('doc.changed', { tabId, dirty }),
+    onSelectionChanged: sendStatus,
+  });
+
+  const sync = new ScrollSync([
+    {
+      scroller: () => editor.view.scrollDOM,
+      topLine: () => editor.topLine(),
+      scrollToLine: (l) => editor.scrollToLine(l),
+    },
+    {
+      scroller: () => active()?.preview.root ?? null,
+      topLine: () => {
+        const p = active()?.preview;
+        return p ? p.lineForTop(p.root.scrollTop) : 0;
+      },
+      scrollToLine: (l) => {
+        const p = active()?.preview;
+        p?.scrollToLine(l);
+      },
+    },
+  ]);
+  editor.view.scrollDOM.addEventListener('scroll', () => sync.scrolled(0), { passive: true });
+
+  const createTab = (id: number): Tab => {
+    const pane = document.createElement('div');
+    pane.className = 'preview markdown-body';
+    pane.hidden = true;
+    previewHost.append(pane);
+    const preview = new Preview(pane);
+    const tab: Tab = {
+      id,
+      preview,
+      enhancer: new Enhancer(
+        () => preview.visiblePending(),
+        () => {
+          // The live count is cheap; the static list (safe to change while iterating) only for small documents.
+          const live = preview.root.getElementsByClassName('md-pending') as HTMLCollectionOf<HTMLElement>;
+          return live.length > BACKGROUND_LIMIT ? live : preview.root.querySelectorAll<HTMLElement>('.md-pending');
+        },
+      ),
+      headings: [],
+      currentHeading: -2,
+      seq: 0,
+      stopped: false,
+      scheduler: new RenderScheduler({
+        start: () => {
+          const text = editor.getText(id) ?? '';
+          const stopped = maxChars > 0 && text.length > maxChars;
+          if (stopped) preview.showNotice(previewStoppedText(language, text.length, maxChars));
+          else if (tab.stopped) preview.clear();
+          tab.stopped = stopped;
+          post({ type: 'render', seq: ++tab.seq, tabId: id, text, ...(stopped ? { outlineOnly: true } : {}) });
+        },
+        now: () => performance.now(),
+        setTimer: (fn, ms) => void setTimeout(fn, ms),
+      }),
+    };
+    preview.onPending = (elements) => tab.enhancer.add(elements);
+    pane.addEventListener(
+      'scroll',
+      () => {
+        tab.enhancer.kick();
+        if (id === editor.activeTab) sync.scrolled(1);
+      },
+      { passive: true },
+    );
+    tabs.set(id, tab);
+    return tab;
+  };
+
+  const activate = (id: number) => {
+    if (!tabs.has(id)) return;
+    editor.activate(id);
+    for (const t of tabs.values()) t.preview.root.hidden = t.id !== id;
+    tabs.get(id)!.enhancer.kick();
+    sendStatus();
+  };
+
+  worker.onmessage = (e: MessageEvent<RenderResult>) => {
+    const r = e.data;
+    const tab = tabs.get(r.tabId);
+    // A result for a document that has been replaced or closed meanwhile is dropped.
+    if (!tab || r.seq !== tab.seq) return;
+    const finish = () => {
+      if (tab.pendingScroll !== undefined) {
+        if (tab.id === editor.activeTab) sync.suppress();
+        tab.preview.scrollToLine(tab.pendingScroll, true);
+        tab.pendingScroll = undefined;
+      }
+      if (r.headings) {
+        tab.headings = r.headings;
+        tab.currentHeading = -2;
+        bridge.send('outline.changed', { tabId: r.tabId, items: r.headings });
+        if (tab.id === editor.activeTab) sendStatus();
+      }
+      const renderMs = Math.round(tab.scheduler.done(r.workerMs) * 10) / 10;
+      bridge.send('render.done', { tabId: r.tabId, seq: r.seq, renderMs });
+      const load = loadProbe.finish(r.tabId);
+      if (load) bridge.send('perf.load', { tabId: r.tabId, ...load });
+    };
+    if (r.outlineOnly) finish();
+    else tab.preview.apply(r, finish);
+  };
+
+  bridge.onEvent<DocOpenParams>('doc.open', (p) => {
+    post({ type: 'forget', tabId: p.tabId });
+    if (p.activate !== false) loadProbe.begin(p.tabId);
+    const tab = tabs.get(p.tabId) ?? createTab(p.tabId);
+    tab.seq++;
+    tab.preview.clear();
+    tab.headings = [];
+    tab.scheduler.reset();
+    tab.preview.setBaseUrl(p.baseUrl ?? '');
+    editor.open(p.tabId, p.text, { cursor: p.cursor, scroll: p.scroll, dirty: p.dirty });
+    tab.pendingScroll = p.scroll && p.scroll > 0 ? p.scroll : undefined;
+    tab.scheduler.invalidate();
+    if (p.activate !== false) {
+      activate(p.tabId);
+      editor.focus();
+    }
+  });
+  bridge.onEvent<{ tabId: number }>('doc.activate', (p) => {
+    activate(p.tabId);
+    editor.focus();
+  });
+  bridge.onEvent<{ tabId: number }>('doc.close', (p) => {
+    const tab = tabs.get(p.tabId);
+    if (!tab) return;
+    post({ type: 'forget', tabId: p.tabId });
+    tab.seq++;
+    tab.preview.clear();
+    tab.preview.root.remove();
+    tabs.delete(p.tabId);
+    editor.close(p.tabId);
+  });
+  bridge.onEvent<{ tabId: number }>('doc.saved', (p) => editor.markSaved(p.tabId));
+  // The file changed on disk and was read again (design doc 6.9).
+  bridge.onEvent<{ tabId: number; text: string }>('doc.reload', (p) => editor.reload(p.tabId, p.text));
+  // Tab positions (and the text of the listed tabs) for session.json, collected when the app exits.
+  bridge.onRequest<{ withText?: number[] }>('session.get', (p) => {
+    const withText = new Set(p.withText ?? []);
+    const result: { tabId: number; cursor: number; scroll: number; text?: string }[] = [];
+    for (const id of tabs.keys()) {
+      const position = editor.position(id);
+      if (!position) continue;
+      result.push({ tabId: id, ...position, ...(withText.has(id) ? { text: editor.getText(id) ?? '' } : {}) });
+    }
+    return { tabs: result };
+  });
+  bridge.onEvent<{ tabId: number; baseUrl: string }>('doc.baseUrl', (p) =>
+    tabs.get(p.tabId)?.preview.setBaseUrl(p.baseUrl),
+  );
+
+  // Export / print / copy as HTML (design doc 6.8). With `fragment`, only the body markup is returned,
+  // limited to the selected lines when there is a selection, together with the selected source text.
+  bridge.onRequest<ExportOptions & { tabId: number; fragment?: boolean }>('export.getHtml', async (p) => {
+    const tab = tabs.get(p.tabId);
+    if (!tab) throw new Error(`unknown tab ${p.tabId}`);
+    await tab.scheduler.whenIdle();
+    if (tab.stopped) throw new Error(exportStoppedText(language));
+    if (p.fragment) {
+      const selection = editor.selection(p.tabId);
+      const options = { ...p, lines: selection ? { from: selection.from, to: selection.to } : undefined };
+      return { html: await exportBody(tab.preview, options), text: selection?.text ?? editor.getText(p.tabId) ?? '' };
+    }
+    return { html: await exportDocument(tab.preview, p) };
+  });
+  bridge.onRequest<{ tabId: number }>('doc.getText', (p) => {
+    const text = editor.getText(p.tabId);
+    if (text === undefined) throw new Error(`unknown tab ${p.tabId}`);
+    return { tabId: p.tabId, text };
+  });
+
+  bridge.onEvent<{ tabId: number; line: number }>('outline.jump', (p) => {
+    const tab = tabs.get(p.tabId);
+    if (!tab || p.tabId !== editor.activeTab) return;
+    // Both panes go to the heading, whether scroll sync is on or not.
+    sync.suppress();
+    editor.goToLine(p.line);
+    tab.preview.scrollToLine(p.line, true);
+    editor.focus();
+  });
+
+  // Zoom (design doc 6.10): editor and preview separately. The commands act on the pane used last; Ctrl+wheel on
+  // the pane under the pointer. The host stores the result.
+  const ZOOM_STEPS = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300];
+  let lastPane: Pane = 'editor';
+  app.addEventListener('focusin', (e) => (lastPane = previewHost.contains(e.target as Node) ? 'preview' : 'editor'));
+  app.addEventListener(
+    'pointerdown',
+    (e) => (lastPane = previewHost.contains(e.target as Node) ? 'preview' : 'editor'),
+  );
+  const changeZoom = (pane: Pane, direction: number) => {
+    const current = zoom[pane];
+    const next =
+      direction === 0
+        ? 100
+        : direction > 0
+          ? (ZOOM_STEPS.find((z) => z > current) ?? ZOOM_STEPS[ZOOM_STEPS.length - 1]!)
+          : ([...ZOOM_STEPS].reverse().find((z) => z < current) ?? ZOOM_STEPS[0]!);
+    if (next === current) return;
+    // Keep the same source line at the top of the zoomed pane.
+    const top =
+      pane === 'editor' ? editor.topLine() : (active()?.preview.lineForTop(active()!.preview.root.scrollTop) ?? 0);
+    zoom[pane] = next;
+    applyFontSizes();
+    requestAnimationFrame(() => {
+      sync.suppress();
+      if (pane === 'editor') editor.scrollToLine(top);
+      else {
+        const p = active()?.preview;
+        p?.scrollToLine(top);
+      }
+    });
+    bridge.send('view.zoomChanged', { editor: zoom.editor, preview: zoom.preview });
+  };
+  app.addEventListener(
+    'wheel',
+    (e) => {
+      if (!e.ctrlKey || e.deltaY === 0) return;
+      e.preventDefault();
+      changeZoom(previewHost.contains(e.target as Node) ? 'preview' : 'editor', e.deltaY < 0 ? 1 : -1);
+    },
+    { passive: false },
+  );
+  const zoomCommands: Record<string, number> = { ZoomIn: 1, ZoomOut: -1, ZoomReset: 0 };
+
+  bridge.onEvent<{ name: string }>('editor.command', (p) => {
+    const direction = zoomCommands[p.name];
+    if (direction !== undefined) changeZoom(lastPane, direction);
+    else void editor.run(p.name);
+  });
+  bridge.onEvent<{ tabId: number; text: string }>('editor.insert', (p) => {
+    if (p.tabId === editor.activeTab) editor.insert(p.text);
+  });
+
+  const setMode = (mode: string) => {
+    if (!VIEW_MODES.includes(mode)) return;
+    app.dataset.mode = mode;
+    editor.view.requestMeasure();
+  };
+  bridge.onEvent<{ mode: string }>('view.setMode', (p) => setMode(p.mode));
+  bridge.onEvent<ConfigParams>('config.apply', (c) => {
+    const px = (n: number) => `${n}px`;
+    const e = c.editor;
+    if (e) {
+      if (e.fontFamily) root.style.setProperty('--editor-font', e.fontFamily);
+      if (e.fontSize) fontSize.editor = e.fontSize;
+      if (e.lineHeight) root.style.setProperty('--editor-line-height', String(e.lineHeight));
+      editor.configure({
+        tabSize: e.tabSize,
+        useSpaces: e.useSpaces,
+        wordWrap: e.wordWrap,
+        lineNumbers: e.lineNumbers,
+        showWhitespace: e.showWhitespace,
+        vim: e.vim,
+      });
+    }
+    language = toLanguage(c.language);
+    editor.configure({ language });
+    document.documentElement.lang = language;
+    const p = c.preview;
+    if (p) {
+      if (p.fontFamily) root.style.setProperty('--preview-font', p.fontFamily);
+      if (p.codeFontFamily) root.style.setProperty('--preview-code-font', p.codeFontFamily);
+      if (p.fontSize) fontSize.preview = p.fontSize;
+      if (p.maxWidth !== undefined)
+        root.style.setProperty('--preview-max-width', p.maxWidth > 0 ? px(p.maxWidth) : '100000px');
+      if (p.syncScroll !== undefined) {
+        sync.enabled = p.syncScroll;
+        if (p.syncScroll) sync.follow(0);
+      }
+      if (p.maxChars !== undefined && p.maxChars !== maxChars) {
+        maxChars = p.maxChars;
+        for (const t of tabs.values()) t.scheduler.invalidate();
+      }
+    }
+    if (c.theme && applyTheme(c.theme)) {
+      const reset = setDiagramTheme(
+        document.documentElement.dataset.theme === 'dark',
+        [...tabs.values()].map((t) => t.preview.root),
+      );
+      for (const t of tabs.values()) t.enhancer.add(reset.filter((el) => t.preview.root.contains(el)));
+    }
+    if (c.view?.zoom?.editor) zoom.editor = c.view.zoom.editor;
+    if (c.view?.zoom?.preview) zoom.preview = c.view.zoom.preview;
+    applyFontSizes();
+    if (c.view?.mode) setMode(c.view.mode);
+    if (c.view?.splitRatio) app.style.setProperty('--split', `${(c.view.splitRatio * 100).toFixed(2)}%`);
+    editor.view.requestMeasure();
+  });
+
+  // Links never navigate the app page; the host decides what to do with them.
+  previewHost.addEventListener('click', (e) => {
+    const box = (e.target as Element).closest?.('input.task-list-item-checkbox');
+    if (box instanceof HTMLInputElement) {
+      // The source is the truth: undo the browser's toggle and flip "[ ]" / "[x]"; the re-render shows it.
+      e.preventDefault();
+      const task = active()?.preview.taskAt(box);
+      if (task) editor.toggleTask(task.from, task.to, task.nth);
+      return;
+    }
+    const a = (e.target as Element).closest?.('a[href]');
+    if (!a) return;
+    e.preventDefault();
+    const href = a.getAttribute('href') ?? '';
+    if (href.startsWith('#')) {
+      // In-document link (heading id or footnote).
+      let id = href.slice(1);
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+        /* keep as is */
+      }
+      const preview = active()?.preview;
+      const target = preview?.elementById(id);
+      if (preview && target) preview.scrollToElement(target);
+      return;
+    }
+    bridge.send('link.open', { tabId: editor.activeTab, href });
+  });
+
+  // Splitter between editor and preview (inside the page so resizing needs no native layout).
+  const splitter = document.getElementById('splitter')!;
+  splitter.addEventListener('pointerdown', (down) => {
+    splitter.setPointerCapture(down.pointerId);
+    let ratio = 0;
+    const move = (e: PointerEvent) => {
+      const r = app.getBoundingClientRect();
+      const vertical = app.dataset.mode === 'SplitVertical';
+      const raw = vertical ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width;
+      ratio = Math.min(0.9, Math.max(0.1, raw));
+      app.style.setProperty('--split', `${(ratio * 100).toFixed(2)}%`);
+    };
+    const up = () => {
+      splitter.removeEventListener('pointermove', move);
+      splitter.removeEventListener('pointerup', up);
+      if (ratio) bridge.send('view.splitChanged', { ratio: Math.round(ratio * 1000) / 1000 });
+    };
+    splitter.addEventListener('pointermove', move);
+    splitter.addEventListener('pointerup', up);
+  });
+
+  // Dropped files are resolved by the host (design doc 6.6); CodeMirror must not insert their content.
+  const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+  window.addEventListener(
+    'dragover',
+    (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    },
+    true,
+  );
+  window.addEventListener(
+    'drop',
+    (e) => {
+      const files = e.dataTransfer?.files;
+      if (!hasFiles(e) || !files || files.length === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const onEditor = editor.view.dom.contains(e.target as Node);
+      if (onEditor) editor.setCursorAt(e.clientX, e.clientY);
+      const params = { tabId: editor.activeTab, shift: e.shiftKey, onEditor, names: Array.from(files, (f) => f.name) };
+      bridge.sendWithObjects('drop.files', params, files);
+    },
+    true,
+  );
+
+  setMode('Split');
+  bridge.send('app.ready');
+}
+
+void main();
