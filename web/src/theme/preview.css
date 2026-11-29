@@ -1,0 +1,330 @@
+/* Styles of rendered Markdown. Shared by the app and exported HTML / PDF (export.ts), so nothing
+   app-specific belongs here. */
+/* Colors and fonts are CSS variables so themes and the INI font settings can override them. */
+:root {
+  /* Theme colors. The host sends a complete palette with config.apply (see theme.ts); these are the
+     Light defaults used until then and in tests. */
+  --editor-bg: #ffffff;
+  --editor-fg: #1f2328;
+  --editor-selection: #b6d6fd;
+  --editor-cursor: #1f2328;
+  --syntax-heading: #0550ae;
+  --syntax-emphasis: #953800;
+  --syntax-code: #6639ba;
+  --syntax-link: #0969da;
+  --preview-bg: #ffffff;
+  --preview-fg: #1f2328;
+  --preview-link: #0969da;
+  --ui-bg: #f3f3f3;
+  --ui-fg: #1f2328;
+  --accent: #0078d4;
+
+  /* Derived colors. */
+  --border: color-mix(in srgb, var(--preview-fg) 18%, var(--preview-bg));
+  --muted: color-mix(in srgb, var(--preview-fg) 62%, var(--preview-bg));
+  --code-bg: color-mix(in srgb, var(--preview-fg) 6%, var(--preview-bg));
+  --editor-muted: color-mix(in srgb, var(--editor-fg) 55%, var(--editor-bg));
+  --gutter-bg: color-mix(in srgb, var(--editor-fg) 3%, var(--editor-bg));
+  --active-line: color-mix(in srgb, var(--editor-fg) 5%, var(--editor-bg));
+
+  --editor-font: Consolas, 'BIZ UDGothic', 'MS Gothic', monospace;
+  --editor-font-size: 14px;
+  --editor-line-height: 1.6;
+  --preview-font: 'Segoe UI', 'Yu Gothic UI', Meiryo, sans-serif;
+  --preview-code-font: Consolas, 'BIZ UDGothic', monospace;
+  --preview-font-size: 15px;
+  --preview-max-width: 900px;
+  --split: 50%;
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  --editor-bg: #1e1e1e;
+  --editor-fg: #d4d4d4;
+  --editor-selection: #264f78;
+  --editor-cursor: #aeafad;
+  --syntax-heading: #569cd6;
+  --syntax-emphasis: #ce9178;
+  --syntax-code: #d7ba7d;
+  --syntax-link: #4ec9b0;
+  --preview-bg: #1e1e1e;
+  --preview-fg: #e0e0e0;
+  --preview-link: #3794ff;
+  --ui-bg: #252526;
+  --ui-fg: #cccccc;
+  color-scheme: dark;
+}
+
+.preview {
+  padding: 16px max(24px, calc((100% - var(--preview-max-width)) / 2));
+  font-family: var(--preview-font);
+  font-size: var(--preview-font-size);
+  line-height: 1.7;
+  overflow-wrap: break-word;
+  background: var(--preview-bg);
+  color: var(--preview-fg);
+}
+.preview h1,
+.preview h2 {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.3em;
+}
+.preview h1,
+.preview h2,
+.preview h3,
+.preview h4,
+.preview h5,
+.preview h6 {
+  margin: 0.4em 0 0.6em;
+  line-height: 1.3;
+}
+.preview p,
+.preview ul,
+.preview ol,
+.preview pre,
+.preview table,
+.preview blockquote {
+  margin: 0 0 1em;
+}
+.preview a {
+  color: var(--preview-link);
+}
+.preview code {
+  font-family: var(--preview-code-font);
+  font-size: 0.9em;
+  background: var(--code-bg);
+  padding: 0.15em 0.35em;
+  border-radius: 4px;
+}
+.preview pre {
+  background: var(--code-bg);
+  padding: 12px 16px;
+  border-radius: 6px;
+  overflow: auto;
+}
+.preview pre code {
+  background: none;
+  padding: 0;
+}
+.preview blockquote {
+  padding: 0 1em;
+  color: var(--muted);
+  border-left: 4px solid var(--border);
+}
+.preview table {
+  border-collapse: collapse;
+}
+.preview th,
+.preview td {
+  border: 1px solid var(--border);
+  padding: 6px 12px;
+}
+.preview th {
+  background: var(--code-bg);
+}
+.preview img {
+  max-width: 100%;
+}
+.preview hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 1.5em 0;
+}
+
+/* --- Extensions (M3) --- */
+.preview .math-display {
+  margin: 0 0 1em;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.preview .math.md-pending,
+.preview .mermaid.md-pending,
+.preview .mermaid.md-busy {
+  /* Source shown until rendered. */
+  font-family: var(--preview-code-font);
+  white-space: pre-wrap;
+  color: var(--muted);
+}
+.preview .math-error {
+  color: #d1242f;
+  font-family: var(--preview-code-font);
+  font-size: 0.9em;
+  border-bottom: 1px dashed #d1242f;
+}
+.preview .mermaid {
+  margin: 0 0 1em;
+  text-align: center;
+}
+.preview .mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+.preview .mermaid-error {
+  color: #d1242f;
+  text-align: left;
+}
+.preview .footnotes {
+  font-size: 0.9em;
+  color: var(--muted);
+}
+.preview .footnotes-sep {
+  margin-top: 2em;
+}
+.preview .task-list-item {
+  list-style: none;
+}
+.preview .task-list-item-checkbox {
+  margin: 0 0.4em 0 -1.4em;
+  vertical-align: middle;
+}
+.preview dt {
+  font-weight: 600;
+}
+.preview dd {
+  margin: 0 0 0.6em 1.5em;
+}
+
+/* GitHub-style alerts: > [!NOTE] */
+.preview blockquote.alert {
+  color: inherit;
+  border-left-color: var(--alert);
+}
+.preview blockquote.alert::before {
+  display: block;
+  margin: 0.2em 0 0.3em;
+  font-weight: 600;
+  color: var(--alert);
+}
+.preview .alert-note {
+  --alert: #0969da;
+}
+.preview .alert-note::before {
+  content: '注記';
+}
+.preview .alert-tip {
+  --alert: #1a7f37;
+}
+.preview .alert-tip::before {
+  content: 'ヒント';
+}
+.preview .alert-important {
+  --alert: #8250df;
+}
+.preview .alert-important::before {
+  content: '重要';
+}
+.preview .alert-warning {
+  --alert: #9a6700;
+}
+.preview .alert-warning::before {
+  content: '警告';
+}
+.preview .alert-caution {
+  --alert: #d1242f;
+}
+.preview .alert-caution::before {
+  content: '注意';
+}
+
+/* highlight.js tokens */
+.hljs-comment,
+.hljs-quote {
+  color: #6e7781;
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-type {
+  color: #cf222e;
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition {
+  color: #0a3069;
+}
+.hljs-number,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-attr,
+.hljs-variable,
+.hljs-template-variable {
+  color: #0550ae;
+}
+.hljs-title,
+.hljs-section,
+.hljs-built_in,
+.hljs-name {
+  color: #8250df;
+}
+.hljs-meta,
+.hljs-attribute,
+.hljs-selector-class,
+.hljs-selector-id {
+  color: #953800;
+}
+.hljs-deletion {
+  color: #82071e;
+}
+:root[data-theme='dark'] .hljs-comment,
+:root[data-theme='dark'] .hljs-quote {
+  color: #6a9955;
+}
+:root[data-theme='dark'] :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-type) {
+  color: #569cd6;
+}
+:root[data-theme='dark'] :is(.hljs-string, .hljs-regexp, .hljs-addition) {
+  color: #ce9178;
+}
+:root[data-theme='dark']
+  :is(.hljs-number, .hljs-symbol, .hljs-bullet, .hljs-attr, .hljs-variable, .hljs-template-variable) {
+  color: #b5cea8;
+}
+:root[data-theme='dark'] :is(.hljs-title, .hljs-section, .hljs-built_in, .hljs-name) {
+  color: #dcdcaa;
+}
+:root[data-theme='dark'] :is(.hljs-meta, .hljs-attribute, .hljs-selector-class, .hljs-selector-id) {
+  color: #9cdcfe;
+}
+:root[data-theme='dark'] .hljs-deletion {
+  color: #f48771;
+}
+:root[data-theme='dark'] .preview .alert-note {
+  --alert: #4493f8;
+}
+:root[data-theme='dark'] .preview .alert-tip {
+  --alert: #3fb950;
+}
+:root[data-theme='dark'] .preview .alert-important {
+  --alert: #ab7df8;
+}
+:root[data-theme='dark'] .preview .alert-warning {
+  --alert: #d29922;
+}
+:root[data-theme='dark'] .preview .alert-caution {
+  --alert: #f85149;
+}
+
+/* Page breaks: <!-- pagebreak --> */
+.preview .page-break {
+  border-top: 1px dashed var(--border);
+  margin: 1.5em 0;
+}
+@media print {
+  .preview {
+    padding: 0;
+  }
+  .preview .page-break {
+    border: none;
+    margin: 0;
+    break-after: page;
+  }
+  .preview :is(h1, h2, h3, h4, h5, h6) {
+    break-after: avoid;
+  }
+  .preview :is(pre, table, blockquote, .mermaid, .math-display, img) {
+    break-inside: avoid;
+  }
+  .preview pre code {
+    white-space: pre-wrap;
+  }
+}

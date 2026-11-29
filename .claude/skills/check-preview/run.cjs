@@ -1,0 +1,360 @@
+// Headless preview checks. Usage: node run.cjs [scenario...]
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+
+const ROOT = path.resolve(__dirname, '../../..');
+const DIST = path.join(ROOT, 'web/dist');
+const FIX = path.join(ROOT, 'tests/fixtures');
+const LOG = path.join(ROOT, 'build/logs');
+const SHOT = process.env.SHOT === '1';
+fs.mkdirSync(path.join(LOG, 'shots'), { recursive: true });
+
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+const server = http.createServer((q, r) => {
+  // A stand-in for a document folder (https://doc.mdview/<tab>/ in the app).
+  if (q.url.startsWith('/__doc/pic.svg')) {
+    r.writeHead(200, { 'content-type': 'image/svg+xml' });
+    return r.end('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/></svg>');
+  }
+  const p = path.join(DIST, decodeURIComponent(new URL(q.url, 'http://x').pathname));
+  if (!p.startsWith(DIST) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { r.writeHead(404); return r.end(); }
+  r.writeHead(200, { 'content-type': MIME[path.extname(p)] || 'application/octet-stream' });
+  fs.createReadStream(p).pipe(r);
+});
+
+const fixture = (n) => fs.readFileSync(path.join(FIX, n), 'utf8');
+const bigDoc = (kb) => { let s = '', i = 0; while (s.length < kb * 1024) s += `## 節 ${++i}\n\n本文テキスト ${'あいうえお '.repeat(20)}\n\n- 項目 $x_${i}^2$\n\n`; return s; };
+
+// Helpers available to scenarios.
+const open = (page, text, tabId = 1) => page.evaluate(([text, tabId]) =>
+  window.__host({ type: 'event', method: 'doc.open', params: { tabId, text, baseUrl: 'http://127.0.0.1/', cursor: 0, scroll: 0 } }), [text, tabId]);
+const sent = (page, method) => page.evaluate((m) => window.__sent.filter((x) => x.method === m), method);
+const waitSent = (page, method, n = 1, timeout = 10000) => page.waitForFunction(([m, n]) => window.__sent.filter((x) => x.method === m).length >= n, [method, n], { timeout });
+let requestId = 1000;
+const request = async (page, method, params) => {
+  const id = ++requestId;
+  await page.evaluate(([id, method, params]) => window.__host({ type: 'request', id, method, params }), [id, method, params]);
+  await page.waitForFunction((id) => window.__sent.some((x) => x.type === 'response' && x.id === id), id, { timeout: 20000 });
+  const res = await page.evaluate((id) => window.__sent.find((x) => x.type === 'response' && x.id === id), id);
+  if (res.error) throw new Error(`${method}: ${res.error}`);
+  return res.result;
+};
+const lastRenderMs = async (page) => { const s = await sent(page, 'render.done'); return s.length ? s[s.length - 1].params.renderMs : NaN; };
+
+const scenarios = {
+  async basic(page) {
+    await open(page, fixture('basic.md')); await page.waitForSelector('.preview table', { state: 'attached' });
+    for (const sel of ['pre code.hljs .hljs-keyword', 'blockquote.alert-note', '.footnotes', 'input.task-list-item-checkbox', 'h2[id]']) {
+      if (!(await page.locator(`.preview ${sel}`).count())) throw new Error(`missing ${sel}`);
+    }
+    return {};
+  },
+  async copy(page) {
+    // Copy button over code blocks: shown on hover in the block's top right corner, copies the code, never
+    // part of the preview content (export) and hidden in print.
+    await open(page, fixture('basic.md')); await page.waitForSelector('.preview pre code.hljs', { state: 'attached' });
+    const pre = page.locator('.preview pre').first();
+    await pre.scrollIntoViewIfNeeded(); await pre.hover();
+    const button = page.locator('#preview > .code-copy');
+    await button.waitFor({ state: 'visible', timeout: 3000 });
+    const [b, p] = [await button.boundingBox(), await pre.boundingBox()];
+    if (!b || !p || b.x < p.x || b.x + b.width > p.x + p.width || b.y < p.y || b.y + b.height > p.y + p.height) throw new Error(`button outside the block: ${JSON.stringify({ b, p })}`);
+    // On top of the block (not covered by the pane it belongs to).
+    const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.className ?? '', [b.x + b.width / 2, b.y + b.height / 2]);
+    if (hit !== 'code-copy') throw new Error(`button covered by ${JSON.stringify(hit)} ${JSON.stringify({ b, p })}`);
+    // The runner shoots copy.png after the scenario (the mouse has left by then): this one shows the button.
+    if (SHOT) await page.screenshot({ path: path.join(LOG, 'shots', 'copy-hover.png') });
+    const origin = new URL(page.url()).origin;
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+    await button.click();
+    await page.waitForFunction(() => document.querySelector('#preview > .code-copy')?.dataset.state === 'copied', null, { timeout: 3000 });
+    const [copied, expected] = await page.evaluate(async () => [await navigator.clipboard.readText(), document.querySelector('.preview pre').textContent.replace(/\n$/, '')]);
+    if (copied !== expected) throw new Error(`clipboard: ${JSON.stringify(copied.slice(0, 80))}`);
+    if (await page.locator('.preview .code-copy').count()) throw new Error('button inside the preview content');
+    const { html } = await request(page, 'export.getHtml', { tabId: 1 });
+    if (html.includes('code-copy')) throw new Error('export contains the copy button');
+    await page.emulateMedia({ media: 'print' });
+    const printed = await button.evaluate((el) => getComputedStyle(el).display);
+    await page.emulateMedia({ media: 'screen' });
+    if (printed !== 'none') throw new Error(`copy button in print: display ${printed}`);
+    await page.mouse.move(1, 1);
+    await button.waitFor({ state: 'hidden', timeout: 3000 });
+    return {};
+  },
+  async math(page) {
+    await open(page, fixture('math.md')); await page.waitForSelector('.preview .katex', { state: 'attached' });
+    const n = await page.locator('.preview .katex').count(); const err = await page.locator('.preview .math-error').count();
+    if (n < 2 || err < 1) throw new Error(`katex=${n} error=${err}`); return { katex: n };
+  },
+  async mermaid(page) {
+    await open(page, fixture('mermaid.md')); await page.waitForSelector('.preview .mermaid svg', { state: 'attached', timeout: 15000 });
+    const before = await page.evaluate(() => window.__mermaidRenders ?? -1);
+    await page.locator('.cm-content').press('End'); await page.keyboard.type(' x'); await page.waitForTimeout(300);
+    const after = await page.evaluate(() => window.__mermaidRenders ?? -1);
+    if (before >= 0 && after !== before) throw new Error(`mermaid re-rendered (${before}->${after})`); return {};
+  },
+  async outline(page) {
+    await open(page, fixture('basic.md')); await waitSent(page, 'outline.changed');
+    const items = (await sent(page, 'outline.changed')).pop().params.items;
+    const exp = (fixture('basic.md').match(/^#{1,6} /gm) || []).length;
+    if (items.length !== exp) throw new Error(`headings ${items.length} != ${exp}`); return { headings: items.length };
+  },
+  async maxChars(page) {
+    // Longer than [Preview] MaxChars: a notice instead of the preview, headings still reach the sidebar, no export.
+    const ev = (method, params) => page.evaluate((m) => window.__host(m), { type: 'event', method, params });
+    await ev('config.apply', { preview: { maxChars: 1000 } });
+    const text = bigDoc(5);
+    await open(page, text); await waitSent(page, 'outline.changed');
+    if (!(await page.locator('.preview .preview-notice').count())) throw new Error('no notice');
+    if (await page.locator('.preview .md-block').count()) throw new Error('preview rendered');
+    const items = (await sent(page, 'outline.changed')).pop().params.items;
+    const exp = (text.match(/^## /gm) || []).length;
+    if (items.length !== exp) throw new Error(`headings ${items.length} != ${exp}`);
+    let refused = false;
+    try { await request(page, 'export.getHtml', { tabId: 1 }); } catch { refused = true; }
+    if (!refused) throw new Error('export not refused');
+    await ev('config.apply', { preview: { maxChars: 0 } });
+    await page.waitForSelector('.preview .md-block', { state: 'attached' });
+    if (await page.locator('.preview .preview-notice').count()) throw new Error('notice left');
+    return { headings: items.length };
+  },
+  async sync(page) {
+    await open(page, bigDoc(50)); await page.waitForTimeout(500);
+    const ratio = await page.evaluate(async () => {
+      const ed = document.querySelector('.cm-scroller'), pv = document.querySelector('.preview');
+      ed.scrollTop = (ed.scrollHeight - ed.clientHeight) / 2; await new Promise((r) => setTimeout(r, 300));
+      return pv.scrollTop / (pv.scrollHeight - pv.clientHeight);
+    });
+    if (Math.abs(ratio - 0.5) > 0.05) throw new Error(`preview ratio ${ratio.toFixed(3)}`); return { ratio: +ratio.toFixed(3) };
+  },
+  async typing(page) {
+    await open(page, bigDoc(100)); await waitSent(page, 'render.done');
+    await page.locator('.cm-content').click(); await page.waitForTimeout(300);
+    const n = (await sent(page, 'render.done')).length;
+    await page.keyboard.type('a');
+    await waitSent(page, 'render.done', n + 1); const ms = await lastRenderMs(page);
+    if (ms > 100) throw new Error(`renderMs ${ms} > 100`); return { renderMs: ms };
+  },
+  async tabs(page) {
+    // Two tabs keep separate text, preview and dirty state; settings and commands reach the editor.
+    const host = (m) => page.evaluate((m) => window.__host(m), m);
+    const ev = (method, params) => host({ type: 'event', method, params });
+    await ev('config.apply', { editor: { fontSize: 18, lineNumbers: false, tabSize: 2 }, preview: { syncScroll: true, maxWidth: 0 }, view: { mode: 'Split', splitRatio: 0.4 } });
+    await open(page, '# one\n\nfirst', 1); await open(page, '# two\n\nsecond', 2);
+    await page.waitForFunction(() => window.__sent.filter((x) => x.method === 'render.done').length >= 2);
+    const visible = () => page.evaluate(() => [...document.querySelectorAll('.preview')].filter((p) => !p.hidden).map((p) => p.querySelector('h1')?.textContent));
+    if (String(await visible()) !== 'two') throw new Error(`visible after open: ${await visible()}`);
+    if (await page.locator('.cm-gutters').count()) throw new Error('lineNumbers=false not applied');
+    await page.locator('.cm-content').click(); await page.keyboard.press('Control+End'); await page.keyboard.type('!');
+    await ev('editor.command', { name: 'Bold' }); await page.keyboard.type('b');
+    await ev('doc.activate', { tabId: 1 });
+    if (String(await visible()) !== 'one') throw new Error(`visible after activate: ${await visible()}`);
+    const edText = await page.locator('.cm-content').innerText();
+    if (!edText.includes('first') || edText.includes('second')) throw new Error(`editor shows: ${edText}`);
+    for (const [id, want] of [[1, '# one\n\nfirst'], [2, '# two\n\nsecond!**b**']]) {
+      await host({ type: 'request', id: 100 + id, method: 'doc.getText', params: { tabId: id } });
+      await page.waitForFunction((i) => window.__sent.some((x) => x.type === 'response' && x.id === i), 100 + id);
+      const got = await page.evaluate((i) => window.__sent.find((x) => x.type === 'response' && x.id === i).result.text, 100 + id);
+      if (got !== want) throw new Error(`tab ${id} text: ${JSON.stringify(got)}`);
+    }
+    const dirty = (await sent(page, 'doc.changed')).map((x) => `${x.params.tabId}:${x.params.dirty}`).join(',');
+    if (dirty !== '2:true') throw new Error(`doc.changed: ${dirty}`);
+    await ev('view.setMode', { mode: 'PreviewOnly' });
+    if (await page.locator('#editor').isVisible()) throw new Error('editor visible in PreviewOnly');
+    await ev('view.setMode', { mode: 'Split' });
+    await ev('doc.close', { tabId: 1 }); await ev('doc.activate', { tabId: 2 });
+    if (String(await visible()) !== 'two' || (await page.locator('.preview').count()) !== 1) throw new Error('close failed');
+    await page.waitForFunction(() => window.__sent.filter((x) => x.method === 'status.update').pop()?.params.tabId === 2, null, { timeout: 2000 }).catch(() => {});
+    const st = (await sent(page, 'status.update')).pop();
+    if (!st || st.params.tabId !== 2 || st.params.line !== 3) throw new Error(`status: ${JSON.stringify(st && st.params)}`);
+    return {};
+  },
+  async drop(page) {
+    // Dropped files are reported to the host (with the File objects) instead of being inserted by the editor.
+    await open(page, 'text');
+    await page.evaluate(() => {
+      const dt = new DataTransfer(); dt.items.add(new File(['x'], 'pic.png', { type: 'image/png' }));
+      const el = document.querySelector('.cm-content'); const r = el.getBoundingClientRect();
+      for (const type of ['dragover', 'drop']) el.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 }));
+    });
+    await waitSent(page, 'drop.files');
+    const d = (await sent(page, 'drop.files'))[0];
+    if (d.__objects !== 1 || d.params.names[0] !== 'pic.png' || !d.params.onEditor) throw new Error(JSON.stringify(d));
+    await page.evaluate(() => window.__host({ type: 'event', method: 'editor.insert', params: { tabId: 1, text: '[pic](pic.png)' } }));
+    const text = await page.locator('.cm-content').innerText();
+    if (!text.startsWith('[pic](pic.png)text')) throw new Error(`editor: ${text}`);
+    return {};
+  },
+  async theme(page) {
+    // Dark palette reaches editor, preview and Mermaid (diagrams re-render with the dark theme).
+    await open(page, fixture('mermaid.md')); await page.waitForSelector('.preview .mermaid svg', { state: 'attached', timeout: 15000 });
+    const before = await page.evaluate(() => window.__mermaidRenders);
+    await page.evaluate(() => window.__host({ type: 'event', method: 'config.apply', params: { theme: { dark: true, colors: { PreviewBackground: '#101010', EditorBackground: '#202020' }, css: '.preview h1 { letter-spacing: 3px; }' } } }));
+    const st = await page.evaluate(() => ({
+      pv: getComputedStyle(document.querySelector('.preview:not([hidden])')).backgroundColor,
+      ed: getComputedStyle(document.querySelector('.cm-editor')).backgroundColor,
+      h1: getComputedStyle(document.querySelector('.preview h1')).letterSpacing,
+    }));
+    if (st.pv !== 'rgb(16, 16, 16)' || st.ed !== 'rgb(32, 32, 32)' || st.h1 !== '3px') throw new Error(JSON.stringify(st));
+    await page.waitForFunction((n) => window.__mermaidRenders >= n + 2 && document.querySelectorAll('.preview .mermaid[data-theme="dark"] svg').length === 2, before, { timeout: 15000 });
+    return {};
+  },
+  async jump(page) {
+    // outline.jump moves editor and preview; moving the cursor reports the current heading.
+    await open(page, bigDoc(50)); await waitSent(page, 'outline.changed');
+    const items = (await sent(page, 'outline.changed')).pop().params.items; const target = items[100];
+    await page.evaluate((line) => window.__host({ type: 'event', method: 'outline.jump', params: { tabId: 1, line } }), target.line);
+    await page.waitForFunction((i) => window.__sent.filter((x) => x.method === 'outline.current').pop()?.params.index === i, 100, { timeout: 3000 });
+    const r = await page.evaluate((text) => {
+      const pv = document.querySelector('.preview:not([hidden])');
+      const h = [...pv.querySelectorAll('h2')].find((e) => e.textContent === text);
+      const ed = document.querySelector('.cm-scroller');
+      return { preview: Math.round(h.getBoundingClientRect().top - pv.getBoundingClientRect().top), editorTop: ed.scrollTop };
+    }, target.text);
+    if (Math.abs(r.preview) > 40 || r.editorTop <= 0) throw new Error(JSON.stringify(r));
+    return {};
+  },
+  async session(page) {
+    // Restore: cursor, top line (editor and preview) and the unsaved flag come from doc.open; doc.reload keeps the
+    // cursor and clears the flag; session.get reports positions (and text where asked).
+    const ev = (method, params) => page.evaluate(([method, params]) => window.__host({ type: 'event', method, params }), [method, params]);
+    const doc = bigDoc(50);
+    await ev('doc.open', { tabId: 1, text: doc, baseUrl: '', cursor: 10, scroll: 120 });
+    await ev('doc.open', { tabId: 2, text: 'untitled body', baseUrl: '', cursor: 4, dirty: true, activate: false });
+    await waitSent(page, 'render.done', 1);
+    await page.waitForTimeout(300);
+    const pos = await request(page, 'session.get', { withText: [2] });
+    const t1 = pos.tabs.find((t) => t.tabId === 1), t2 = pos.tabs.find((t) => t.tabId === 2);
+    if (!t1 || Math.abs(t1.scroll - 120) > 1 || t1.cursor !== 10) throw new Error(`tab1 ${JSON.stringify(t1)}`);
+    if (!t2 || t2.text !== 'untitled body' || t2.cursor !== 4 || t2.text === undefined || t1.text !== undefined) throw new Error(`tab2 ${JSON.stringify(t2)}`);
+    // Line 120 of bigDoc is inside section 21 (6 lines per section): its heading is near the top of the preview.
+    const pv = await page.evaluate(() => {
+      const p = document.querySelector('.preview:not([hidden])');
+      const h = [...p.querySelectorAll('h2')].find((e) => e.getBoundingClientRect().bottom > p.getBoundingClientRect().top + 1);
+      return { top: p.scrollTop, heading: h ? h.textContent : '' };
+    });
+    if (pv.top <= 0 || !/^節 2[01]$/.test(pv.heading)) throw new Error(`preview ${JSON.stringify(pv)}`);
+    // Untitled restored as dirty: editing back to the same text is still "dirty"; reload makes it clean.
+    await ev('doc.activate', { tabId: 2 });
+    await ev('doc.reload', { tabId: 2, text: 'untitled BODY\nmore' });
+    await page.waitForFunction(() => window.__sent.some((x) => x.method === 'doc.changed' && x.params.tabId === 2 && x.params.dirty === false), null, { timeout: 2000 });
+    const text = await request(page, 'doc.getText', { tabId: 2 });
+    if (text.text !== 'untitled BODY\nmore') throw new Error(`reload text ${JSON.stringify(text.text)}`);
+    const p2 = (await request(page, 'session.get', {})).tabs.find((t) => t.tabId === 2);
+    if (p2.cursor !== 4 || p2.text !== undefined) throw new Error(`after reload ${JSON.stringify(p2)}`);
+    // Reloading a background tab re-renders it.
+    const n = (await sent(page, 'render.done')).filter((x) => x.params.tabId === 1).length;
+    await ev('doc.reload', { tabId: 1, text: '# changed\n\n' + doc });
+    await page.waitForFunction((n) => window.__sent.filter((x) => x.method === 'render.done' && x.params.tabId === 1).length > n, n, { timeout: 5000 });
+    return { scroll: t1.scroll, previewHeading: pv.heading };
+  },
+  async zoom(page) {
+    // Per-pane zoom: config.apply sets it, ZoomIn acts on the pane used last, the host is told, exports are unaffected.
+    const ev = (method, params) => page.evaluate(([method, params]) => window.__host({ type: 'event', method, params }), [method, params]);
+    await open(page, '# Title\n\ntext  with\ttab'); await waitSent(page, 'render.done');
+    await ev('config.apply', { editor: { fontSize: 10, showWhitespace: true }, preview: { fontSize: 20 }, view: { zoom: { editor: 150, preview: 100 } } });
+    const size = () => page.evaluate(() => ({
+      ed: getComputedStyle(document.querySelector('.cm-scroller')).fontSize,
+      pv: getComputedStyle(document.querySelector('.preview:not([hidden])')).fontSize,
+      ws: document.querySelectorAll('.cm-highlightSpace, .cm-highlightTab').length,
+    }));
+    let s = await size();
+    if (s.ed !== '15px' || s.pv !== '20px' || s.ws === 0) throw new Error(`config ${JSON.stringify(s)}`);
+    await page.locator('.preview:not([hidden]) h1').click();
+    await ev('editor.command', { name: 'ZoomIn' });
+    s = await size();
+    const z = (await sent(page, 'view.zoomChanged')).pop();
+    if (s.pv !== '22px' || s.ed !== '15px' || !z || z.params.preview !== 110 || z.params.editor !== 150) throw new Error(`zoom in ${JSON.stringify({ s, z })}`);
+    await page.locator('.cm-content').click();
+    await ev('editor.command', { name: 'ZoomReset' });
+    s = await size();
+    if (s.ed !== '10px' || s.pv !== '22px') throw new Error(`reset ${JSON.stringify(s)}`);
+    const { html } = await request(page, 'export.getHtml', { tabId: 1 });
+    if (html.includes('--preview-zoom') || !html.includes('--preview-font-size:20px')) throw new Error('export carries the zoom');
+    return {};
+  },
+  async export(page) {
+    // Stand-alone HTML: math and diagrams rendered everywhere, fonts and images embedded, print rules.
+    const origin = new URL(page.url()).origin;
+    const text = fixture('math.md') + '\n<!-- pagebreak -->\n\n![pic](pic.svg)\n\n' + fixture('mermaid.md');
+    await page.evaluate(([text, base]) => window.__host({ type: 'event', method: 'doc.open', params: { tabId: 1, text, baseUrl: base } }), [text, origin + '/__doc/']);
+    await page.waitForSelector('.preview img[src$="/__doc/pic.svg"]', { state: 'attached' });
+    const light = { dark: false, colors: { PreviewBackground: '#ffffff', PreviewForeground: '#111111' } };
+    const { html } = await request(page, 'export.getHtml', { tabId: 1, title: 'T <x>', theme: light, images: 'embed', fonts: 'embed', page: { size: 'A4 portrait', margin: '15mm' } });
+    const need = ['<title>T &lt;x&gt;</title>', 'class="katex', '<svg', 'data:image/svg+xml', 'data:font/woff2', 'class="page-break"', '@page{size:A4 portrait;margin:15mm}', '--preview-bg:#ffffff'];
+    for (const n of need) if (!html.includes(n)) throw new Error(`export lacks ${n}`);
+    if (/md-pending|md-busy|data-src=/.test(html.slice(html.indexOf('<main')))) throw new Error('export body contains app internals');
+    const rel = (await request(page, 'export.getHtml', { tabId: 1, images: 'relative', fonts: 'cdn' })).html;
+    if (!rel.includes('src="pic.svg"') || !rel.includes('cdn.jsdelivr.net/npm/katex@')) throw new Error('relative/cdn export');
+    // Fragment of the selection only.
+    await page.locator('.cm-content').click(); await page.keyboard.press('Control+Home'); await page.keyboard.press('Shift+ArrowDown');
+    const frag = await request(page, 'export.getHtml', { tabId: 1, fragment: true });
+    if (!frag.html.startsWith('<h1') || frag.html.includes('katex') || frag.text !== '# 数式\n') throw new Error(`fragment: ${JSON.stringify(frag).slice(0, 200)}`);
+    // The exported page renders on its own without errors.
+    const out = await page.context().browser().newPage(); const errors = [];
+    out.on('console', (m) => m.type() === 'error' && errors.push(m.text())); out.on('pageerror', (e) => errors.push(String(e)));
+    await out.setContent(html, { waitUntil: 'load' });
+    const ok = await out.evaluate(() => [document.querySelectorAll('.katex').length, document.querySelectorAll('.mermaid svg').length, getComputedStyle(document.body).backgroundColor]);
+    if (SHOT) await out.screenshot({ path: path.join(LOG, 'shots', 'export-doc.png'), fullPage: true });
+    await out.close();
+    if (errors.length || ok[0] < 2 || ok[1] !== 2 || ok[2] !== 'rgb(255, 255, 255)') throw new Error(`exported page: ${JSON.stringify(ok)} ${errors[0] ?? ''}`);
+    return { kb: Math.round(html.length / 1024) };
+  },
+  async large(page) {
+    // Design target (6.4): a 10MB document is editable within 3s. The preview may finish later, but must not
+    // block input while it fills in. The text is generated inside the page so Playwright transfer time is not measured.
+    const r = await page.evaluate(async (kb) => {
+      let s = '', i = 0; while (s.length < kb * 1024) s += `## 節 ${++i}\n\n本文テキスト ${'あいうえお '.repeat(20)}\n\n- 項目 $x_${i}^2$\n\n`;
+      const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+      // Measures the full render pipeline, so the [Preview] MaxChars limit (which would stop it) is off.
+      window.__host({ type: 'event', method: 'config.apply', params: { preview: { maxChars: 0 } } });
+      await frame();
+      const n = window.__sent.length, t0 = performance.now();
+      window.__host({ type: 'event', method: 'doc.open', params: { tabId: 1, text: s, baseUrl: 'http://127.0.0.1/', cursor: 0, scroll: 0 } });
+      await frame();
+      if (!document.querySelector('.cm-content').textContent.includes('節 1')) throw new Error('editor is empty');
+      const openMs = Math.round(performance.now() - t0);
+      let stallMs = 0, last = performance.now();
+      while (!window.__sent.slice(n).some((x) => x.method === 'render.done')) {
+        if (performance.now() - t0 > 30000) throw new Error('timeout'); await new Promise((r) => setTimeout(r, 5));
+        const now = performance.now(); stallMs = Math.max(stallMs, now - last); last = now;
+      }
+      return { openMs, previewMs: Math.round(performance.now() - t0), stallMs: Math.round(stallMs) };
+    }, 10 * 1024);
+    if (r.openMs > 3000) throw new Error(`open ${r.openMs}ms > 3000`);
+    if (r.previewMs > 10000) throw new Error(`preview ${r.previewMs}ms > 10000`);
+    if (r.stallMs > 500) throw new Error(`main thread stalled ${r.stallMs}ms while the preview was filling in`);
+    return r;
+  },
+};
+
+(async () => {
+  const want = process.argv.slice(2); const names = want.length ? want : Object.keys(scenarios);
+  await new Promise((r) => server.listen(0, '127.0.0.1', r)); const url = `http://127.0.0.1:${server.address().port}/index.html`;
+  const prevFile = path.join(LOG, 'preview-metrics.json');
+  const prev = fs.existsSync(prevFile) ? JSON.parse(fs.readFileSync(prevFile, 'utf8')) : {}; const metrics = {};
+  let failed = 0;
+  for (const name of names) {
+    if (!scenarios[name]) { console.log(`?    ${name} (unknown scenario)`); failed++; continue; }
+    // A fresh browser per scenario: timings must not include garbage left behind by earlier scenarios.
+    const browser = await chromium.launch();
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const errors = []; page.on('console', (m) => m.type() === 'error' && errors.push(m.text())); page.on('pageerror', (e) => errors.push(String(e)));
+    page.setDefaultTimeout(10000);
+    page.on('response', (r) => r.status() >= 400 && errors.push(`HTTP ${r.status()} ${r.url()}`));
+    await page.addInitScript({ path: path.join(__dirname, 'mock-bridge.js') });
+    try {
+      await page.goto(url); await page.waitForFunction(() => window.__sent.some((x) => x.method === 'app.ready'), null, { timeout: 10000 });
+      const r = await scenarios[name](page);
+      if (errors.length) throw new Error(`console errors: ${errors.slice(0, 3).join(' | ')}`);
+      metrics[name] = r; const d = Object.entries(r).map(([k, v]) => {
+        const p = prev[name]?.[k]; const warn = typeof v === 'number' && /Ms$/.test(k) && p && v > p * 1.2 ? ' WARN(+20%)' : '';
+        return `${k}=${v}${p !== undefined ? `(前回${p})` : ''}${warn}`; }).join(' ');
+      console.log(`OK   ${name} ${d}`);
+    } catch (e) { failed++; console.log(`FAIL ${name}: ${String(e.message).split('\n')[0]}`); }
+    if (SHOT) await page.screenshot({ path: path.join(LOG, 'shots', `${name}.png`) });
+    await browser.close();
+  }
+  fs.writeFileSync(prevFile, JSON.stringify({ ...prev, ...metrics }, null, 1));
+  server.close(); process.exit(failed ? 1 : 0);
+})();
