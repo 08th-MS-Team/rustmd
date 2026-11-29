@@ -1,0 +1,8 @@
+/* Preview additions for the Sepia theme. */
+.preview {
+  font-family: 'Yu Mincho', 'BIZ UDMincho', serif;
+}
+.preview h1,
+.preview h2 {
+  border-bottom-style: double;
+}

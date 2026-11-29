@@ -1,0 +1,68 @@
+; mdview 設定ファイル (UTF-8)
+; 値を変更したら「ツール > 設定の再読込」で反映できます。主な項目は「ツール > 設定」でも変更できます。
+
+[General]
+Language=ja             ; 表示言語 ja / en（次回の起動から反映）
+SingleInstance=1        ; 1: 起動済みのウィンドウのタブで開く
+HardwareAcceleration=0  ; 1: GPU を使う（メモリが約 5 割増える。次回の起動から反映）
+RestoreSession=1        ; 1: 前回開いていたタブを復元する
+RestoreUntitled=1       ; 1: 無題のタブも内容ごと復元する（終了時に保存を確認しない）
+AutoReload=1            ; 1: 外部で変更されたファイルを、未編集なら確認せずに再読込する
+AutoSave=0              ; 秒。保存済みのファイルの変更を自動で保存する（0 で無効、最短 5）
+Backup=0                ; 1: 保存のたびに直前の内容を <ファイル名>.bak に残す
+Log=0                   ; 1: エラーなどを mdview.data\mdview.log に記録する
+DefaultEncoding=UTF-8   ; 新規文書: UTF-8 / UTF-8-BOM / UTF-16LE / Shift_JIS
+DefaultEol=CRLF         ; 新規文書: CRLF / LF
+Extensions=.md;.markdown;.mdown;.mkd;.txt
+
+[Window]
+ViewMode=Split          ; Split / SplitVertical / EditorOnly / PreviewOnly
+SplitRatio=0.5
+ShowToolbar=1
+ShowStatusbar=1
+ShowSidebar=1
+SidebarWidth=220
+OutlineLevel=6          ; サイドバーに表示する見出しの深さ（1〜6）
+EditorZoom=100          ; %。表示 > ズーム（Ctrl+Plus / Ctrl+- / Ctrl+0）で変わる
+PreviewZoom=100
+
+[Editor]
+FontFamily=BIZ UDGothic, Consolas, monospace
+FontSize=14
+LineHeight=1.6
+TabSize=4
+UseSpaces=1
+WordWrap=1
+LineNumbers=1
+ShowWhitespace=0        ; 1: 空白とタブを表示する
+ViMode=0                ; 1: vi のキー操作（表示 > vi モード）
+
+[Preview]
+FontFamily=Yu Gothic UI, Segoe UI, sans-serif
+CodeFontFamily=Consolas, monospace
+FontSize=16
+MaxWidth=900            ; px。0 で無制限
+SyncScroll=1
+MaxChars=2000000        ; これより長い文書はプレビューしない（文字数）。0 で無制限
+CustomCss=              ; 追加の CSS ファイル（exe からの相対パス可）
+
+[Export]
+PaperSize=A4            ; PDF / 印刷: A3 / A4 / A5 / B4 / B5 / Letter / Legal
+Orientation=Portrait    ; Portrait / Landscape
+Margin=15,15,15,15      ; mm 上,右,下,左
+HeaderFooter=1          ; PDF のヘッダ（文書名）とフッタ（ページ番号）
+EmbedImages=1           ; HTML 書き出し: 画像を埋め込む（0 で相対パスのまま）
+EmbedFonts=1            ; HTML 書き出し: 数式フォントを埋め込む（0 で CDN 参照）
+PrintTheme=Light        ; PDF / 印刷の配色: Light / Current（表示中のテーマ）
+ShowDialog=1            ; 1: 書き出し・印刷のたびに上の項目を確認する画面を出す
+
+[Theme]
+Name=System             ; Light / Dark / System / themes フォルダの *.ini のファイル名
+; 色の個別指定（#RRGGBB）。例:
+; EditorBackground=#1E1E1E
+; Accent=#0078D4
+
+[Keys]
+; コマンド名=キー（複数は | 区切り、空で無効化）。例:
+; FileSave=Ctrl+S
+; Bold=Ctrl+B
