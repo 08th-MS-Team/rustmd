@@ -4,7 +4,7 @@ Windows 向けの軽量な 2 画面 Markdown エディタです。Rust と WebVi
 
 C++ 版 [mdview](https://github.com/08th-MS-Team/mdview) 0.4.0 を Rust に移植したものです（設計書 3.5 章に変更点）。
 
-> **状態**：移植を終えた段階です。Linux ではコアの単体テスト、Web 側のテストとブラウザでの表示確認、Windows 向けの型検査と exe のリンク（x64・ARM64、Linux からのクロスリンク）が通っていますが、Windows での起動・操作はまだ確かめていません。
+> **状態**：移植を終えた段階です。Linux ではコアの単体テスト、Web 側のテストとブラウザでの表示確認、Windows 向けの型検査とクロスリンクが通り、Windows CI でビルド・テスト・起動（WebView2 での文書の描画まで）を確かめました。画面の見た目や操作、印刷は実機ではまだ確かめていません。
 
 ![mdview の画面。左にエディタ、右に数式・図・表を描画したプレビュー、左端に見出しの一覧](docs/images/screenshot-light.png)
 
