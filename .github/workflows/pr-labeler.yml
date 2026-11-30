@@ -1,0 +1,31 @@
+name: pr-labeler
+
+# Labels each PR with type:<kind> from its Conventional Commits title so the generated release
+# notes (.github/release.yml) group changes by kind, like sakura-editor's release notes.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  label:
+    # Fork PRs get a read-only token; their label is set when a maintainer edits the title.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set type label from the title
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ github.event.pull_request.title }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          kind=$(printf '%s' "$TITLE" | sed -nE 's/^(feat|fix|perf|refactor|docs|test|ci|build|chore|style)(\([^)]*\))?!?: .*/\1/p')
+          [ "$kind" = build ] && kind=ci
+          [ -n "$kind" ] || { echo "no Conventional Commits type in title"; exit 0; }
+          current=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json labels -q '.labels[].name' | grep '^type:' || true)
+          for old in $current; do
+            [ "$old" = "type:$kind" ] || gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label "$old"
+          done
+          gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --add-label "type:$kind"

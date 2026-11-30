@@ -1,0 +1,22 @@
+# Categories for automatically generated release notes (gh release create --generate-notes).
+# PRs are labelled from their Conventional Commits title by .github/workflows/pr-labeler.yml.
+changelog:
+  exclude:
+    labels: [type:style]
+  categories:
+    - title: 新機能
+      labels: [type:feat]
+    - title: 高速化・軽量化
+      labels: [type:perf]
+    - title: 不具合修正
+      labels: [type:fix]
+    - title: リファクタリング
+      labels: [type:refactor]
+    - title: ドキュメント
+      labels: [type:docs]
+    - title: テスト
+      labels: [type:test]
+    - title: ビルド・CI・依存更新
+      labels: [type:ci, type:chore]
+    - title: その他
+      labels: ['*']
