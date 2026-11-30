@@ -1,0 +1,293 @@
+// UI resources. Text lives here (not in Rust sources); English is in mdview_en.rc (design doc Q5).
+#pragma code_page(65001)
+#include <winres.h>
+#include "resource.h"
+#include "version.h"
+
+LANGUAGE LANG_JAPANESE, SUBLANG_DEFAULT
+
+// General strings. %1, %2 are replaced by loadString().
+STRINGTABLE
+BEGIN
+    IDS_APP_NAME "mdview"
+    IDS_UNTITLED "無題"
+    IDS_CONFIRM_SAVE "「%1」への変更を保存しますか？"
+    IDS_ERR_OPEN "ファイルを開けませんでした。\n%1\n\n%2"
+    IDS_ERR_SAVE "ファイルを保存できませんでした。編集内容は保持されています。\n%1\n\n%2"
+    IDS_ERR_DECODE "ファイルの文字コードを変換できませんでした。\n%1"
+    IDS_ERR_TOO_LARGE "ファイルが大きすぎるため開けません。\n%1"
+    IDS_ERR_WEBVIEW_MISSING "Microsoft Edge WebView2 Runtime が見つかりません。\n\nhttps://developer.microsoft.com/microsoft-edge/webview2/ から Evergreen Runtime をインストールするか、Fixed Version Runtime を配置してください（README を参照）。"
+    IDS_ERR_WEBVIEW_INIT "WebView2 の初期化に失敗しました。(0x%1)"
+    IDS_WARN_LOSSY "この文字コードでは表現できない文字が含まれています。該当する文字は「?」に置き換えて保存されます。続行しますか？"
+    IDS_FILTER_MARKDOWN "Markdown (*.md;*.markdown;*.mdown;*.mkd)"
+    IDS_FILTER_TEXT "テキスト (*.txt)"
+    IDS_FILTER_ALL "すべてのファイル (*.*)"
+    IDS_ABOUT "ポータブル Markdown エディタ\nCopyright (c) 2026 08th-MS-Team. MIT License.\n\n第三者のライブラリを含みます。ライセンスは「サードパーティのライセンス」ボタンで表示できます。"
+    IDS_ERR_GET_TEXT "エディタから本文を取得できませんでした。\n%1"
+    IDS_STATUS_POSITION "%1 行, %2 列"
+    IDS_STATUS_SELECTION "選択 %1"
+    IDS_STATUS_CHARS "%1 文字"
+    IDS_STATUS_RENDER "%1 ms"
+    IDS_WARN_SETTINGS "設定ファイルに無効な値があります（既定値を使用）: %1"
+    IDS_STATUS_SETTINGS_RELOADED "設定を再読込しました"
+    IDS_ERR_SETTINGS_WRITE "設定ファイルを保存できませんでした: %1"
+    IDS_FILTER_HTML "HTML (*.html;*.htm)"
+    IDS_FILTER_PDF "PDF (*.pdf)"
+    IDS_STATUS_EXPORTED "書き出しました: %1"
+    IDS_STATUS_COPIED "HTML としてコピーしました"
+    IDS_STATUS_EXPORTING "書き出し中..."
+    IDS_ERR_EXPORT "書き出しに失敗しました。\n%1\n\n%2"
+    IDS_ERR_PRINT "印刷を開始できませんでした。(0x%1)"
+    IDS_ERR_BUSY "前の書き出し・印刷がまだ終わっていません。"
+    IDS_PRINT_PREVIEW_TITLE "印刷プレビュー - %1"
+    IDS_CONFIRM_RELOAD "「%1」は他のアプリで変更されました。再読込しますか？"
+    IDS_CONFIRM_RELOAD_DIRTY "「%1」は他のアプリで変更されました。再読込しますか？\n\n再読込すると、このタブで保存していない編集内容は失われます（元に戻すで戻せます）。"
+    IDS_STATUS_RELOADED "再読込しました: %1"
+    IDS_STATUS_FILE_MISSING "ファイルが見つかりません（削除または移動されました）: %1"
+    IDS_ABOUT_TITLE "mdview %1"
+    IDS_ABOUT_NOTICES "サードパーティのライセンス(&L)"
+    IDS_ERR_NOTICES_MISSING "ライセンス表記を表示できませんでした。\n%1"
+    IDS_SETTINGS_INVALID "次の値が正しくありません。\n%1"
+    IDS_OPT_UTF8_BOM "UTF-8（BOM 付き）"
+    IDS_OPT_PORTRAIT "縦"
+    IDS_OPT_LANDSCAPE "横"
+    IDS_OPT_THEME_SYSTEM "システムに合わせる"
+    IDS_OPT_THEME_LIGHT "ライト"
+    IDS_OPT_THEME_DARK "ダーク"
+    IDS_OPT_PRINT_LIGHT "ライト"
+    IDS_OPT_PRINT_CURRENT "表示中のテーマ"
+    IDS_STATUS_RECOVERING "表示部分を再起動しています..."
+    IDS_STATUS_RECOVERED "表示部分（WebView2）が異常終了したため再起動しました"
+    IDS_WARN_RECOVER_LOST "表示部分（WebView2）が異常終了したため再起動しました。次のタブは保存していない編集内容を復元できず、ファイルの内容で開き直しました: %1"
+    IDS_ERR_WEBVIEW_CRASHED "表示部分（WebView2）が短い間に繰り返し異常終了したため、再起動を中止しました。mdview を起動し直してください。"
+    IDS_STATUS_AUTOSAVED "自動保存しました: %1"
+    IDS_STATUS_AUTOSAVE_FAILED "自動保存できませんでした: %1"
+    IDS_ERR_RECENT_MISSING "ファイルが見つかりません。最近使ったファイルの一覧から削除します。\n%1"
+    IDS_RECENT_EMPTY "（なし）"
+    IDS_ASSOC_TYPE_NAME "Markdown 文書"
+    IDS_ASSOC_REGISTERED "mdview を「プログラムから開く」の候補に登録しました（%1）。\n\n既定のアプリにするには、エクスプローラーでファイルを右クリックし、「プログラムから開く」>「別のプログラムを選択」で mdview を選んで「常に使う」を選んでください。\n\nexe を移動したときは登録し直してください。"
+    IDS_ASSOC_UNREGISTERED "関連付けの登録を解除しました。"
+    IDS_ERR_ASSOC "レジストリに書き込めませんでした。\n%1"
+    IDS_OUTLINE_FILTER_CUE "見出しを絞り込む"
+    IDS_OUTLINE_LEVEL "見出し %1 まで"
+    IDS_OUTLINE_LEVELS "表示する見出しレベル(&L)"
+    IDS_OUTLINE_EXPAND_ALL "すべて展開(&E)"
+    IDS_OUTLINE_COLLAPSE_ALL "すべて折りたたむ(&C)"
+    IDS_EXPORT_TITLE_HTML "HTML として書き出す"
+    IDS_EXPORT_TITLE_PDF "PDF として書き出す"
+    IDS_EXPORT_TITLE_PRINT "印刷"
+    IDS_STATUS_ZOOM "ズーム: エディタ %1%、プレビュー %2%"
+    IDS_OPT_LANG_JA "日本語"
+    IDS_OPT_LANG_EN "English"
+    IDS_STATUS_LANGUAGE_RESTART "表示言語や GPU の設定の変更は、mdview を起動し直すと反映されます"
+    IDS_CONFIRM_RELOAD_COMMAND "「%1」をファイルから読み直しますか？\n\n保存していない編集内容は失われます（元に戻すで戻せます）。"
+END
+
+STRINGTABLE
+BEGIN
+    IDS_MENU_FILE "ファイル(&F)"
+    IDS_MENU_EDIT "編集(&E)"
+    IDS_MENU_FORMAT "書式(&O)"
+    IDS_MENU_VIEW "表示(&V)"
+    IDS_MENU_TOOLS "ツール(&T)"
+    IDS_MENU_HELP "ヘルプ(&H)"
+    IDS_MENU_RECENT "最近使ったファイル(&F)"
+    IDS_MENU_REOPEN "エンコードを指定して再読込(&E)"
+    IDS_MENU_ASSOC "ファイルの関連付け(&A)"
+END
+
+// Command titles: string id == command id. Used for menu items and toolbar tooltips.
+STRINGTABLE
+BEGIN
+    CMD_FILE_NEW "新規(&N)"
+    CMD_FILE_OPEN "開く(&O)..."
+    CMD_FILE_SAVE "保存(&S)"
+    CMD_FILE_SAVE_AS "名前を付けて保存(&A)..."
+    CMD_FILE_SAVE_ALL "すべて保存(&L)"
+    CMD_TAB_CLOSE "タブを閉じる(&C)"
+    CMD_FILE_EXIT "終了(&X)"
+    CMD_EXPORT_HTML "HTML として書き出す(&H)..."
+    CMD_EXPORT_PDF "PDF として書き出す(&D)..."
+    CMD_PRINT_PREVIEW "印刷プレビュー(&V)..."
+    CMD_PRINT "印刷(&P)..."
+    CMD_FILE_RELOAD "再読込(&R)"
+    CMD_REOPEN_UTF8 "UTF-8(&U)"
+    CMD_REOPEN_UTF16LE "UTF-16 LE(&L)"
+    CMD_REOPEN_UTF16BE "UTF-16 BE(&B)"
+    CMD_REOPEN_SJIS "Shift_JIS(&S)"
+    CMD_RECENT_CLEAR "一覧を消去(&C)"
+    CMD_TAB_NEXT "次のタブ(&N)"
+    CMD_TAB_PREV "前のタブ(&P)"
+    CMD_EDIT_UNDO "元に戻す(&U)"
+    CMD_EDIT_REDO "やり直し(&R)"
+    CMD_EDIT_FIND "検索(&F)..."
+    CMD_EDIT_REPLACE "置換(&H)..."
+    CMD_EDIT_SELECT_ALL "すべて選択(&A)"
+    CMD_COPY_HTML "HTML としてコピー(&C)"
+    CMD_BOLD "太字(&B)"
+    CMD_ITALIC "斜体(&I)"
+    CMD_STRIKETHROUGH "取消線(&S)"
+    CMD_INLINE_CODE "インラインコード(&C)"
+    40064 "見出し 1(&1)"
+    40065 "見出し 2(&2)"
+    40066 "見出し 3(&3)"
+    40067 "見出し 4(&4)"
+    40068 "見出し 5(&5)"
+    40069 "見出し 6(&6)"
+    CMD_LINK "リンク(&L)"
+    CMD_IMAGE "画像(&M)"
+    CMD_BULLET_LIST "箇条書き(&U)"
+    CMD_NUMBERED_LIST "番号付きリスト(&N)"
+    CMD_TASK_LIST "タスクリスト(&T)"
+    CMD_QUOTE "引用(&Q)"
+    CMD_CODE_BLOCK "コードブロック(&K)"
+    CMD_HORIZONTAL_RULE "水平線(&R)"
+    CMD_VIEW_SPLIT "2 画面（左右）(&S)"
+    CMD_VIEW_SPLIT_VERTICAL "2 画面（上下）(&V)"
+    CMD_VIEW_EDITOR_ONLY "エディタのみ(&E)"
+    CMD_VIEW_PREVIEW_ONLY "プレビューのみ(&P)"
+    CMD_TOGGLE_TOOLBAR "ツールバー(&T)"
+    CMD_TOGGLE_STATUSBAR "ステータスバー(&B)"
+    CMD_TOGGLE_SYNC_SCROLL "スクロール同期(&Y)"
+    CMD_TOGGLE_SIDEBAR "サイドバー(&D)"
+    CMD_THEME_LIGHT "ライトテーマ(&L)"
+    CMD_THEME_DARK "ダークテーマ(&K)"
+    CMD_THEME_SYSTEM "システムに合わせる(&M)"
+    CMD_ZOOM_IN "拡大(&I)"
+    CMD_ZOOM_OUT "縮小(&O)"
+    CMD_ZOOM_RESET "ズームを元に戻す(&Z)"
+    CMD_TOGGLE_WORD_WRAP "折り返し(&W)"
+    CMD_TOGGLE_LINE_NUMBERS "行番号(&N)"
+    CMD_TOGGLE_WHITESPACE "空白文字を表示(&H)"
+    CMD_TOGGLE_VIM "vi モード(&I)"
+    CMD_OPEN_SETTINGS_FILE "設定ファイルを開く(&O)"
+    CMD_RELOAD_SETTINGS "設定の再読込(&R)"
+    CMD_SETTINGS "設定(&S)..."
+    CMD_ASSOC_REGISTER "「プログラムから開く」に登録(&R)"
+    CMD_ASSOC_UNREGISTER "登録を解除(&U)"
+    CMD_HELP_ABOUT "バージョン情報(&A)"
+    CMD_TAB_CLOSE_OTHERS "他のタブを閉じる(&O)"
+    CMD_TAB_CLOSE_RIGHT "右側のタブを閉じる(&R)"
+    CMD_TAB_COPY_PATH "パスをコピー(&P)"
+    CMD_TAB_SHOW_IN_EXPLORER "エクスプローラーで表示(&E)"
+END
+
+// Settings dialog (design doc 4.1). Values that are not here are edited in mdview.ini directly.
+IDD_SETTINGS DIALOGEX 0, 0, 404, 259
+STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "設定"
+FONT 9, "MS Shell Dlg", 0, 0, 0x1
+BEGIN
+    GROUPBOX "全般", -1, 7, 7, 192, 96
+    AUTOCHECKBOX "起動済みのウィンドウのタブで開く", IDC_SINGLE_INSTANCE, 15, 22, 176, 10
+    AUTOCHECKBOX "前回開いていたタブを復元する", IDC_RESTORE_SESSION, 15, 35, 176, 10
+    AUTOCHECKBOX "無題のタブも内容ごと復元する", IDC_RESTORE_UNTITLED, 15, 48, 176, 10
+    AUTOCHECKBOX "外部で変更されたら自動で再読込（未編集時）", IDC_AUTO_RELOAD, 15, 61, 176, 10
+    LTEXT "新規の文字コード", -1, 15, 77, 52, 8
+    COMBOBOX IDC_ENCODING, 69, 75, 64, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT "改行", -1, 139, 77, 20, 8
+    COMBOBOX IDC_EOL, 159, 75, 32, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    GROUPBOX "エディタ", -1, 7, 109, 192, 92
+    LTEXT "フォント", -1, 15, 125, 40, 8
+    EDITTEXT IDC_EDITOR_FONT, 57, 123, 134, 12, ES_AUTOHSCROLL
+    LTEXT "サイズ", -1, 15, 141, 40, 8
+    EDITTEXT IDC_EDITOR_SIZE, 57, 139, 30, 12, ES_AUTOHSCROLL
+    LTEXT "行間", -1, 99, 141, 30, 8
+    EDITTEXT IDC_EDITOR_LINE_HEIGHT, 131, 139, 30, 12, ES_AUTOHSCROLL
+    LTEXT "タブ幅", -1, 15, 157, 40, 8
+    EDITTEXT IDC_TAB_SIZE, 57, 155, 30, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX "スペースでインデント", IDC_USE_SPACES, 99, 156, 92, 10
+    AUTOCHECKBOX "折り返す", IDC_WORD_WRAP, 15, 172, 80, 10
+    AUTOCHECKBOX "行番号を表示", IDC_LINE_NUMBERS, 99, 172, 92, 10
+    LTEXT "自動保存", -1, 15, 189, 40, 8
+    LTEXT "秒", -1, 89, 189, 9, 8
+    EDITTEXT IDC_AUTO_SAVE, 57, 187, 30, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX "保存時に .bak を残す", IDC_BACKUP, 99, 188, 92, 10
+    GROUPBOX "プレビュー", -1, 205, 7, 192, 96
+    LTEXT "フォント", -1, 213, 23, 48, 8
+    EDITTEXT IDC_PREVIEW_FONT, 263, 21, 126, 12, ES_AUTOHSCROLL
+    LTEXT "コードのフォント", -1, 213, 39, 48, 8
+    EDITTEXT IDC_PREVIEW_CODE_FONT, 263, 37, 126, 12, ES_AUTOHSCROLL
+    LTEXT "サイズ", -1, 213, 55, 48, 8
+    EDITTEXT IDC_PREVIEW_SIZE, 263, 53, 30, 12, ES_AUTOHSCROLL
+    LTEXT "最大幅 (px)", -1, 301, 55, 52, 8
+    EDITTEXT IDC_PREVIEW_MAX_WIDTH, 353, 53, 36, 12, ES_AUTOHSCROLL
+    LTEXT "テーマ", -1, 213, 71, 48, 8
+    COMBOBOX IDC_THEME, 263, 69, 126, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "エディタとプレビューのスクロールを同期", IDC_SYNC_SCROLL, 213, 86, 176, 10
+    GROUPBOX "印刷・書き出し", -1, 205, 109, 192, 92
+    LTEXT "用紙", -1, 213, 125, 48, 8
+    COMBOBOX IDC_PAPER, 263, 123, 50, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT "向き", -1, 321, 125, 20, 8
+    COMBOBOX IDC_ORIENTATION, 343, 123, 46, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT "余白 (mm)", -1, 213, 141, 48, 8
+    EDITTEXT IDC_MARGIN, 263, 139, 70, 12, ES_AUTOHSCROLL
+    LTEXT "上,右,下,左", -1, 337, 141, 52, 8
+    LTEXT "印刷の配色", -1, 213, 157, 48, 8
+    COMBOBOX IDC_PRINT_THEME, 263, 155, 126, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "PDF にヘッダ（文書名）とフッタ（ページ番号）", IDC_HEADER_FOOTER, 213, 172, 176, 10
+    AUTOCHECKBOX "HTML に画像を埋め込む", IDC_EMBED_IMAGES, 213, 184, 90, 10
+    AUTOCHECKBOX "数式フォントも埋め込む", IDC_EMBED_FONTS, 305, 184, 84, 10
+    AUTOCHECKBOX "GPU で描画する（オンにするとメモリが約 5 割増える。起動し直すと反映）", IDC_HARDWARE_ACCELERATION, 7, 207, 390, 10
+    LTEXT "その他の項目（キー割り当て、配色の個別指定など）は設定ファイルで変更できます。", -1, 7, 224, 390, 8
+    PUSHBUTTON "設定ファイルを開く(&F)", IDC_OPEN_SETTINGS_FILE, 7, 238, 90, 14
+    LTEXT "言語 / Language", -1, 104, 241, 52, 8
+    COMBOBOX IDC_LANGUAGE, 158, 238, 70, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON "OK", IDOK, 247, 238, 70, 14
+    PUSHBUTTON "キャンセル", IDCANCEL, 322, 238, 75, 14
+END
+
+// Export options (design doc 4.1). The title is set per output kind.
+IDD_EXPORT DIALOGEX 0, 0, 232, 162
+STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "書き出し"
+FONT 9, "MS Shell Dlg", 0, 0, 0x1
+BEGIN
+    LTEXT "用紙", -1, 10, 12, 50, 8
+    COMBOBOX IDC_PAPER, 64, 10, 60, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT "向き", -1, 132, 12, 24, 8
+    COMBOBOX IDC_ORIENTATION, 158, 10, 64, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT "余白 (mm)", -1, 10, 30, 50, 8
+    EDITTEXT IDC_MARGIN, 64, 28, 70, 12, ES_AUTOHSCROLL
+    LTEXT "上,右,下,左", -1, 140, 30, 80, 8
+    LTEXT "配色", -1, 10, 48, 50, 8
+    COMBOBOX IDC_PRINT_THEME, 64, 46, 110, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "ヘッダ（文書名）とフッタ（ページ番号）を付ける", IDC_HEADER_FOOTER, 10, 66, 212, 10
+    AUTOCHECKBOX "画像を HTML に埋め込む", IDC_EMBED_IMAGES, 10, 80, 212, 10
+    AUTOCHECKBOX "数式のフォントを HTML に埋め込む（オフで CDN を参照）", IDC_EMBED_FONTS, 10, 94, 212, 10
+    AUTOCHECKBOX "書き出し・印刷のたびにこの画面を表示する", IDC_EXPORT_SHOW_DIALOG, 10, 114, 212, 10
+    LTEXT "選んだ値は次回の既定値になります（ツール > 設定でも変更できます）。", -1, 10, 128, 212, 8
+    DEFPUSHBUTTON "OK", IDOK, 96, 142, 60, 14
+    PUSHBUTTON "キャンセル", IDCANCEL, 162, 142, 60, 14
+END
+
+// English resources (selected with [General] Language=en through SetThreadUILanguage).
+#include "mdview_en.rc"
+
+LANGUAGE LANG_JAPANESE, SUBLANG_DEFAULT
+IDI_APP ICON "app.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION MDVIEW_VERSION_COMMA
+PRODUCTVERSION MDVIEW_VERSION_COMMA
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "041104B0"
+        BEGIN
+            VALUE "FileDescription", "mdview Markdown Editor"
+            VALUE "FileVersion", MDVIEW_VERSION
+            VALUE "InternalName", "mdview"
+            VALUE "LegalCopyright", "Copyright (c) 2026 08th-MS-Team. MIT License."
+            VALUE "OriginalFilename", "mdview.exe"
+            VALUE "ProductName", "mdview"
+            VALUE "ProductVersion", MDVIEW_VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0411, 0x04B0
+    END
+END
