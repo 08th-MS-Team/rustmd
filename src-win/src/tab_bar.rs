@@ -8,11 +8,10 @@ use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC,
-    CreateFontIndirectW, CreatePen, DeleteDC, DeleteObject, DrawTextW, EndPaint, FillRect,
-    GetStockObject, InvalidateRect, LineTo, MoveToEx, PtInRect, SelectObject, SetBkMode,
-    SetDCBrushColor, SetTextColor, DC_BRUSH, DEFAULT_GUI_FONT, DT_CENTER, DT_END_ELLIPSIS,
-    DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, HBRUSH, HDC, HFONT, PAINTSTRUCT, PS_SOLID, SRCCOPY,
-    TRANSPARENT,
+    CreateFontIndirectW, CreatePen, DeleteDC, DeleteObject, EndPaint, FillRect, GetStockObject,
+    InvalidateRect, LineTo, MoveToEx, PtInRect, SelectObject, SetBkMode, SetDCBrushColor,
+    SetTextColor, DC_BRUSH, DEFAULT_GUI_FONT, DT_CENTER, DT_END_ELLIPSIS, DT_NOPREFIX,
+    DT_SINGLELINE, DT_VCENTER, HBRUSH, HDC, HFONT, PAINTSTRUCT, PS_SOLID, SRCCOPY, TRANSPARENT,
 };
 use windows::Win32::UI::HiDpi::SystemParametersInfoForDpi;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -30,6 +29,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 
 use crate::ui_colors::UiColors;
+use crate::util::draw_text;
 
 /// Sent to the parent: wParam = tab id.
 pub const WM_TAB_SELECT: u32 = WM_APP + 20;
@@ -319,7 +319,6 @@ impl TabBar {
                     bottom: rc.bottom,
                 };
                 let label = format!("{}{}", if item.dirty { "● " } else { "" }, item.title);
-                let mut label: Vec<u16> = label.encode_utf16().collect();
                 SetTextColor(
                     dc,
                     if active {
@@ -328,9 +327,9 @@ impl TabBar {
                         self.colors.muted
                     },
                 );
-                DrawTextW(
+                draw_text(
                     dc,
-                    &mut label,
+                    &label,
                     &mut text,
                     DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX,
                 );
@@ -349,10 +348,9 @@ impl TabBar {
                             self.colors.text
                         },
                     );
-                    let mut x: Vec<u16> = "×".encode_utf16().collect();
-                    DrawTextW(
+                    draw_text(
                         dc,
-                        &mut x,
+                        "×",
                         &mut glyph,
                         DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX,
                     );

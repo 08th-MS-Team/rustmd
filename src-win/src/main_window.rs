@@ -39,10 +39,9 @@ use windows::Win32::Foundation::{
     GlobalFree, ERROR_FILE_NOT_FOUND, ERROR_FILE_TOO_LARGE, ERROR_SUCCESS, HINSTANCE, HWND, LPARAM,
     LRESULT, POINT, RECT, WPARAM,
 };
-use windows::Win32::Globalization::CompareStringOrdinal;
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
 use windows::Win32::Graphics::Gdi::{
-    DrawTextW, FillRect, GetStockObject, InvalidateRect, MonitorFromRect, PtInRect, RedrawWindow,
+    FillRect, GetStockObject, InvalidateRect, MonitorFromRect, PtInRect, RedrawWindow,
     ScreenToClient, SetBkMode, SetDCBrushColor, SetTextColor, UpdateWindow, DC_BRUSH,
     DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, HBRUSH, HDC, MONITOR_DEFAULTTONULL,
     RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME, RDW_INVALIDATE, TRANSPARENT, WHITE_BRUSH,
@@ -93,7 +92,9 @@ use crate::strings::{error_message, hex, load_string, wide};
 use crate::tab_bar::{self, x_lparam, y_lparam, TabBar};
 use crate::toolbar::Toolbar;
 use crate::ui_colors::UiColors;
-use crate::util::{hiword, loword, makewparam, mul_div, reentrant, scale};
+use crate::util::{
+    draw_text, equal_ignore_case, hiword, loword, makewparam, mul_div, reentrant, scale,
+};
 use crate::web_host::{Callbacks, WebHost};
 
 pub const WINDOW_CLASS: PCWSTR = w!("mdview.MainWindow");
@@ -273,8 +274,7 @@ fn full_path(path: &str) -> String {
 }
 
 fn same_path(a: &str, b: &str) -> bool {
-    let (a, b): (Vec<u16>, Vec<u16>) = (a.encode_utf16().collect(), b.encode_utf16().collect());
-    unsafe { CompareStringOrdinal(&a, &b, true) }.0 == 2 // CSTR_EQUAL
+    equal_ignore_case(a, b)
 }
 
 fn attributes(path: &str) -> u32 {
@@ -842,7 +842,7 @@ impl MainWindow {
                     folder.encode_utf16().collect(),
                 );
                 if p.len() <= f.len() + 1
-                    || unsafe { CompareStringOrdinal(&p[..f.len()], &f, true) }.0 != 2
+                    || !equal_ignore_case(&String::from_utf16_lossy(&p[..f.len()]), folder)
                     || p[f.len()] != b'\\' as u16
                 {
                     return None;
@@ -941,10 +941,9 @@ impl MainWindow {
                             text.left += scale(4, self.dpi());
                             SetBkMode(draw.hDC, TRANSPARENT);
                             SetTextColor(draw.hDC, self.colors.text);
-                            let mut t: Vec<u16> = self.status_texts[part].encode_utf16().collect();
-                            DrawTextW(
+                            draw_text(
                                 draw.hDC,
-                                &mut t,
+                                &self.status_texts[part],
                                 &mut text,
                                 DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX,
                             );
@@ -1047,11 +1046,14 @@ impl MainWindow {
                         return zero;
                     }
                     let data = &*data;
-                    let units = std::slice::from_raw_parts(
-                        data.lpData as *const u16,
-                        data.cbData as usize / 2,
-                    );
-                    let all = String::from_utf16_lossy(units);
+                    let all = if data.lpData.is_null() || data.cbData < 2 {
+                        String::new()
+                    } else {
+                        String::from_utf16_lossy(std::slice::from_raw_parts(
+                            data.lpData as *const u16,
+                            data.cbData as usize / 2,
+                        ))
+                    };
                     for path in all.split('\n').filter(|p| !p.is_empty()) {
                         if self.web_ready {
                             self.open_path(path, OpenOptions::default());

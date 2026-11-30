@@ -180,7 +180,9 @@ impl PrintView {
             let (Some(args), Some(environment)) = (args, &(*this).environment) else {
                 return Ok(());
             };
-            if let Some(stream) = SHCreateMemStream(Some(&(*this).html)) {
+            // Never an empty slice: its pointer is dangling (see util::utf16_buffer).
+            let html: &[u8] = &(*this).html;
+            if let Some(stream) = SHCreateMemStream((!html.is_empty()).then_some(html)) {
                 if let Ok(response) = environment.CreateWebResourceResponse(
                     &stream,
                     200,

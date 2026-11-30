@@ -44,3 +44,38 @@ pub fn makewparam(lo: u32, hi: u32) -> WPARAM {
 pub fn reentrant<T>(value: &mut T) {
     std::hint::black_box(value as *mut T);
 }
+
+/// A NUL-terminated UTF-16 copy of `text` and its length without the NUL.
+///
+/// Win32 functions that take a pointer and a length may read the pointer even when the length is 0. An
+/// empty Rust slice points at a dangling, non-null address (0x2 for u16), so passing one crashed in
+/// DrawTextW (the C++ std::wstring always has a real buffer with a NUL). Slices handed to Win32 are
+/// therefore always taken from a buffer like this one, which exists even for an empty string.
+pub fn utf16_buffer(text: &str) -> (Vec<u16>, usize) {
+    let buffer: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    let len = buffer.len() - 1;
+    (buffer, len)
+}
+
+/// DrawTextW on a UTF-8 string; nothing is drawn for an empty one.
+pub fn draw_text(
+    dc: windows::Win32::Graphics::Gdi::HDC,
+    text: &str,
+    rect: &mut windows::Win32::Foundation::RECT,
+    format: windows::Win32::Graphics::Gdi::DRAW_TEXT_FORMAT,
+) {
+    if text.is_empty() {
+        return;
+    }
+    let (mut buffer, len) = utf16_buffer(text);
+    unsafe {
+        windows::Win32::Graphics::Gdi::DrawTextW(dc, &mut buffer[..len], rect, format);
+    }
+}
+
+/// Ordinal, case-insensitive comparison of two strings (CompareStringOrdinal), as Windows compares paths.
+pub fn equal_ignore_case(a: &str, b: &str) -> bool {
+    let ((wa, la), (wb, lb)) = (utf16_buffer(a), utf16_buffer(b));
+    unsafe { windows::Win32::Globalization::CompareStringOrdinal(&wa[..la], &wb[..lb], true) }.0
+        == 2 // CSTR_EQUAL
+}

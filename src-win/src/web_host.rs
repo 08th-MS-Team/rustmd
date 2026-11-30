@@ -467,7 +467,9 @@ impl WebHost {
                 };
                 Some((path, data))
             });
-            match found.and_then(|(path, data)| SHCreateMemStream(Some(&data)).map(|s| (path, s))) {
+            match found.and_then(|(path, data)| {
+                SHCreateMemStream((!data.is_empty()).then_some(&data[..])).map(|s| (path, s))
+            }) {
                 Some((path, stream)) => {
                     let headers = wide(&format!(
                         "Content-Type: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff",

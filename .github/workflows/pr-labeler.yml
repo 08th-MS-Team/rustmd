@@ -8,6 +8,8 @@ on:
 
 permissions:
   pull-requests: write
+  # Creating a missing type: label (a new repository has none yet).
+  issues: write
 
 jobs:
   label:
@@ -28,4 +30,6 @@ jobs:
           for old in $current; do
             [ "$old" = "type:$kind" ] || gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label "$old"
           done
+          # The label may not exist yet in a new repository; --force keeps an existing one as it is.
+          gh label create "type:$kind" --repo "$GITHUB_REPOSITORY" --color ededed --force >/dev/null
           gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --add-label "type:$kind"
