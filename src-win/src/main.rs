@@ -159,6 +159,13 @@ mod app {
             }
             let mut config = AppConfig::default();
             config.load();
+            // Opened before any window exists so a crash during start-up is logged too (Log=1).
+            crate::log::open(
+                &format!("{}\\mdview.log", crate::main_window::data_directory()),
+                config.settings.log,
+            );
+            crate::log::install_crash_log();
+            crate::log::write("startup: settings loaded");
             // The exe carries Japanese and English resources; the thread UI language picks which ones
             // LoadString, menus and dialogs use. Set before any window or string is created.
             let _ = SetThreadUILanguage(if config.settings.language == "en" {

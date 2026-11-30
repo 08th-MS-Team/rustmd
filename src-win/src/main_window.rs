@@ -237,7 +237,7 @@ fn s(id: u32) -> String {
 
 /// <exe dir>\mdview.data, or %LOCALAPPDATA%\mdview when the exe folder is read-only (design doc 3.3).
 /// Holds the WebView2 profile and session.json.
-fn data_directory() -> &'static str {
+pub fn data_directory() -> &'static str {
     static DIR: OnceLock<String> = OnceLock::new();
     DIR.get_or_init(|| {
         let portable = format!("{}\\mdview.data", exe_directory());
@@ -697,6 +697,7 @@ impl MainWindow {
             if RegisterClassExW(&wc) == 0 {
                 return false;
             }
+            log::write("startup: window class registered");
 
             // Restore the saved placement when it is still on a connected monitor.
             let st = &self.config.settings;
@@ -737,6 +738,7 @@ impl MainWindow {
             }
 
             let dpi = self.dpi();
+            log::write("startup: main window created");
             self.toolbar.create(self.hwnd, instance, dpi);
             self.tabs.create(self.hwnd, instance, dpi);
             self.sidebar.create(self.hwnd, instance);
@@ -756,6 +758,7 @@ impl MainWindow {
             )
             .unwrap_or_default();
             DragAcceptFiles(self.hwnd, true);
+            log::write("startup: child windows created");
 
             self.apply_settings(false);
             self.update_title();
@@ -769,6 +772,7 @@ impl MainWindow {
             };
             let _ = ShowWindow(self.hwnd, command);
             let _ = UpdateWindow(self.hwnd);
+            log::write("startup: window shown");
 
             SetTimer(Some(self.hwnd), TIMER_FILE_CHECK, FILE_CHECK_MS, None);
             SetTimer(Some(self.hwnd), TIMER_SNAPSHOT, SNAPSHOT_MS, None);
@@ -847,6 +851,7 @@ impl MainWindow {
             }),
         };
         let user_data = format!("{}\\WebView2", data_directory());
+        log::write("startup: creating the WebView2 environment");
         let hr = self.web.create(
             self.hwnd,
             &user_data,

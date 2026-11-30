@@ -136,7 +136,10 @@ $null = $proc.Handle  # keeps a handle so that ExitCode can be read after an ear
 try {
   $deadline = (Get-Date).AddSeconds($TimeoutSec)
   while ($null -eq (Read-Mark $log 'first.render')) {
-    if ($proc.HasExited) { throw "mdview.exe exited early (code $($proc.ExitCode))" }
+    if ($proc.HasExited) {
+      if (Test-Path $log) { Get-Content $log | Write-Host }
+      throw "mdview.exe exited early (code $($proc.ExitCode))"
+    }
     if ((Get-Date) -gt $deadline) {
       if (Test-Path $log) { Get-Content $log | Write-Host }
       throw "no first.render mark within $TimeoutSec s"
