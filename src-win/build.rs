@@ -8,7 +8,9 @@
 //!     license texts and the manifest.
 //!
 //! On other hosts (`cargo check --target x86_64-pc-windows-msvc` from the Linux container) only the
-//! Rust side of the asset table is generated, without packing or resources.
+//! Rust side of the asset table is generated, without packing or resources. With MDVIEW_XWIN_SDK set to
+//! the output of `xwin splat`, the resources are compiled with llvm-rc too (assets stored uncompressed),
+//! so the exe can be linked with lld-link from Linux to check the build (see the test-core skill).
 
 use std::env;
 use std::fs;
@@ -31,6 +33,11 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=resources");
     println!("cargo:rerun-if-env-changed=MDVIEW_WEB_BUILD");
+    println!("cargo:rerun-if-env-changed=MDVIEW_XWIN_SDK");
+    let xwin_sdk = env::var("MDVIEW_XWIN_SDK")
+        .ok()
+        .filter(|_| !host_windows)
+        .map(PathBuf::from);
 
     let version = env::var("CARGO_PKG_VERSION").unwrap();
     let parts: Vec<&str> = version.split('.').collect();
@@ -60,7 +67,7 @@ fn main() {
     let mut files = Vec::new();
     list_files(&dist, &dist, &mut files);
     files.sort();
-    if host_windows && files.is_empty() {
+    if (host_windows || xwin_sdk.is_some()) && files.is_empty() {
         panic!("web/dist is empty. Run `npm ci && npm run build` in web/ first.");
     }
 
@@ -93,11 +100,11 @@ fn main() {
     }
     table.push_str("]\n");
     write_if_changed(&out_dir.join("assets_table.rs"), &table);
-    if !host_windows {
+    if !host_windows && xwin_sdk.is_none() {
         return;
     }
 
-    if !packed_files.is_empty() {
+    if host_windows && !packed_files.is_empty() {
         let status = Command::new("powershell")
             .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
             .arg(root.join("tools").join("pack-assets.ps1"))
@@ -141,6 +148,29 @@ fn main() {
     let all_rc = out_dir.join("mdview_all.rc");
     write_if_changed(&all_rc, &all);
     let include_dirs = [resources.clone(), out_dir.clone()];
+    if let Some(sdk) = xwin_sdk {
+        // Cross build from Linux: llvm-rc with the SDK headers from xwin; lld-link takes the .res as is.
+        // llvm-rc does not honour `#pragma code_page(65001)`, so the code page is given on the command line.
+        let res = out_dir.join("mdview.res");
+        let mut rc = Command::new(env::var("MDVIEW_LLVM_RC").unwrap_or_else(|_| "llvm-rc".into()));
+        rc.args(["/C", "65001"]);
+        for dir in include_dirs
+            .iter()
+            .cloned()
+            .chain(["um", "shared", "ucrt"].map(|d| sdk.join("sdk/include").join(d)))
+        {
+            rc.arg("/I").arg(dir);
+        }
+        let status = rc
+            .arg("/FO")
+            .arg(&res)
+            .arg(&all_rc)
+            .status()
+            .expect("llvm-rc not found");
+        assert!(status.success(), "llvm-rc failed");
+        println!("cargo:rustc-link-arg-bins={}", res.display());
+        return;
+    }
     embed_resource::compile(&all_rc, embed_resource::ParamsIncludeDirs(&include_dirs))
         .manifest_required()
         .unwrap();
