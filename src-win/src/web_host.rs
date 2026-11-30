@@ -56,7 +56,13 @@ extern "system" {
         environment_created_handler: *mut c_void,
     ) -> HRESULT;
 }
-// System libraries the static loader refers to.
+// The static loader is C++ and refers to the C++ standard library (std::nothrow, operator new). A C++
+// build links it implicitly; rustc does not, so the static (libcpmt, with +crt-static as configured in
+// .cargo/config.toml) or DLL (msvcprt) variant is named here. Only what is referenced is pulled in.
+#[cfg_attr(target_feature = "crt-static", link(name = "libcpmt"))]
+#[cfg_attr(not(target_feature = "crt-static"), link(name = "msvcprt"))]
+extern "C" {}
+// System libraries the static loader refers to (uuid.lib comes as its own /DEFAULTLIB).
 #[link(name = "advapi32")]
 #[link(name = "ole32")]
 #[link(name = "oleaut32")]
