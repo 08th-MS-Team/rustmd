@@ -4,7 +4,7 @@ Windows 向けポータブル Markdown エディタ（Rust + Win32 + WebView2、
 C++ 版 mdview 0.4.0（M7 まで）を移植したもの。仕様の正は `docs/basic-design.md`（移植で変えた点は 3.5 章）。仕様変更を伴う実装をしたら設計書も同じコミットで更新し、決定は 15 章の表に 1 行足す。
 `docs/handoff.md` は Rust 版を始めたときの要件メモ（出典）。
 
-**現状：C++ 版の M7 までを移植済み。** Linux では `test-core`（Windows ターゲットでの型検査を含む）、`test-web`、`check-preview` が通る。Windows 向けの exe は xwin＋lld-link でリンクまで確かめた（x64・ARM64、test-core スキル参照）。起動・操作は未確認（CI でも未実行）。
+**現状：C++ 版の M7 までを移植済み。** Linux では `test-core`（Windows ターゲットでの型検査を含む）、`test-web`、`check-preview` が通る。Windows CI（PR #1）で `build.cmd --test` と起動・描画の計測が通った（設計書 14 章）。Linux でも xwin＋lld-link でリンクまで確かめられる（test-core スキル）。画面の見た目・操作・IME・印刷は実機で未確認。
 `check-preview` は引数なしで全シナリオが通る状態を保つ。
 
 ## 応答・文書

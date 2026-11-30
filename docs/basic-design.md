@@ -779,7 +779,17 @@ exe にはコード署名をしない。初回起動時に SmartScreen の警告
 
 M7 以降に追加：メニューバーとドロップダウンのダーク表示（7.3 章のテーマの項）、印刷プレビュー（6.8 章）。
 
-Rust 版：上の M1〜M7 を C++ 版から移植した（3.5）。Linux では `crates/core` のテスト、`web/` の test-web・check-preview、`src-win` の Windows ターゲットでの型検査が通ることに加え、xwin で取得した MSVC の CRT と Windows SDK、llvm-rc、lld-link で x64・ARM64 の exe をリンクできること（依存 DLL は OS 標準だけで WebView2Loader.dll と VC++ ランタイムを含まない、リソースがそろう）を確かめた（test-core スキルの「Windows 向けのリンク」）。起動と、画面・操作・印刷・性能の値は Windows CI と実機で確かめる必要がある（6.4 の計測値は C++ 版のもの）。
+Rust 版：上の M1〜M7 を C++ 版から移植した（3.5）。Linux では `crates/core` のテスト、`web/` の test-web・check-preview、`src-win` の Windows ターゲットでの型検査が通ることに加え、xwin で取得した MSVC の CRT と Windows SDK、llvm-rc、lld-link で x64・ARM64 の exe をリンクできること（依存 DLL は OS 標準だけで WebView2Loader.dll と VC++ ランタイムを含まない、リソースがそろう）を確かめた（test-core スキルの「Windows 向けのリンク」）。Windows CI（PR #1、windows-latest）では `build.cmd --test` が通り、exe が起動して WebView2 がページを読み込み、文書の描画（`first.render`）まで届いた。計測値（初回の CI。main の基準値はまだない）：
+
+| 文書 | 起動 ms | 初回描画 ms | 編集可能 ms | 最長停止 ms | Private MB | 最小化時 Private MB |
+|---|---:|---:|---:|---:|---:|---:|
+| basic | 6030 | 6574 | 484 | 484 | 118.4 | 117.5 |
+| 1MB | 1698 | 3021 | 71 | 102 | 290.6 | 290.8 |
+| 10MB（`MaxChars=0`） | 6371 | 11804 | 232 | 284 | 1092.6 | 414.7 |
+
+basic は最初の計測で、WebView2 のプロファイルの作成を含む。画面の見た目・操作・IME・印刷・PDF は実機で確かめる必要がある。
+
+移植後の Windows CI で見つけて直した言語の違いによる不具合：空の文字列を `DrawTextW` に渡したとき、空の Rust スライスの実在しない番地（0x2）を読ませて起動直後に落ちていた（3.5）。原因はログの例外記録（`[General] Log=1` のときアクセス違反などのスタックを書く。`log.rs`）で特定した。
 
 表示言語：日本語（既定）と英語。`[General] Language=ja|en`（設定ダイアログの「言語 / Language」）で選び、次回の起動から反映する。英語の文字列とダイアログは `src-win/resources/mdview_en.rc`（`LANGUAGE LANG_ENGLISH`）にあり、起動時に `SetThreadUILanguage` で使うリソースを選ぶ。ページ側（検索パネルなど）は `config.apply` の `language` で同じ言語にする（起動時の言語を送るので、ネイティブとページの言語は常に一致する）。
 
