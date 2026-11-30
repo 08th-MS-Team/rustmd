@@ -1,14 +1,13 @@
 [workspace]
 resolver = "2"
-members = ["crates/core"]
-# src-tauri is added in M0.
+members = ["crates/core", "src-win"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.4.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/08th-MS-Team/rustmd"
-rust-version = "1.80"
+rust-version = "1.82"
 
 [profile.release]
 opt-level = 3

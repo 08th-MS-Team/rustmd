@@ -1,0 +1,254 @@
+// English UI resources, included from mdview.rc. Keep the same ids and dialog layout as the Japanese
+// resources; [General] Language=en selects these through SetThreadUILanguage (src/win/main.cpp).
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+
+STRINGTABLE
+BEGIN
+    IDS_APP_NAME "mdview"
+    IDS_UNTITLED "Untitled"
+    IDS_CONFIRM_SAVE "Save changes to ""%1""?"
+    IDS_ERR_OPEN "Could not open the file.\n%1\n\n%2"
+    IDS_ERR_SAVE "Could not save the file. Your edits are kept.\n%1\n\n%2"
+    IDS_ERR_DECODE "Could not convert the character encoding of the file.\n%1"
+    IDS_ERR_TOO_LARGE "The file is too large to open.\n%1"
+    IDS_ERR_WEBVIEW_MISSING "Microsoft Edge WebView2 Runtime was not found.\n\nInstall the Evergreen Runtime from https://developer.microsoft.com/microsoft-edge/webview2/ or place a Fixed Version Runtime (see README)."
+    IDS_ERR_WEBVIEW_INIT "WebView2 failed to initialize. (0x%1)"
+    IDS_WARN_LOSSY "Some characters cannot be represented in this encoding. They will be saved as ""?"". Continue?"
+    IDS_FILTER_MARKDOWN "Markdown (*.md;*.markdown;*.mdown;*.mkd)"
+    IDS_FILTER_TEXT "Text (*.txt)"
+    IDS_FILTER_ALL "All files (*.*)"
+    IDS_ABOUT "Portable Markdown editor\nCopyright (c) 2026 08th-MS-Team. MIT License.\n\nIncludes third-party libraries. Use the ""Third-party licenses"" button to view their licenses."
+    IDS_ERR_GET_TEXT "Could not get the text from the editor.\n%1"
+    IDS_STATUS_POSITION "Ln %1, Col %2"
+    IDS_STATUS_SELECTION "%1 selected"
+    IDS_STATUS_CHARS "%1 chars"
+    IDS_STATUS_RENDER "%1 ms"
+    IDS_WARN_SETTINGS "The settings file has invalid values (defaults used): %1"
+    IDS_STATUS_SETTINGS_RELOADED "Settings reloaded"
+    IDS_ERR_SETTINGS_WRITE "Could not save the settings file: %1"
+    IDS_FILTER_HTML "HTML (*.html;*.htm)"
+    IDS_FILTER_PDF "PDF (*.pdf)"
+    IDS_STATUS_EXPORTED "Exported: %1"
+    IDS_STATUS_COPIED "Copied as HTML"
+    IDS_STATUS_EXPORTING "Exporting..."
+    IDS_ERR_EXPORT "Export failed.\n%1\n\n%2"
+    IDS_ERR_PRINT "Could not start printing. (0x%1)"
+    IDS_ERR_BUSY "The previous export or print has not finished yet."
+    IDS_PRINT_PREVIEW_TITLE "Print Preview - %1"
+    IDS_CONFIRM_RELOAD """%1"" was changed by another app. Reload it?"
+    IDS_CONFIRM_RELOAD_DIRTY """%1"" was changed by another app. Reload it?\n\nUnsaved edits in this tab will be lost (Undo brings them back)."
+    IDS_STATUS_RELOADED "Reloaded: %1"
+    IDS_STATUS_FILE_MISSING "File not found (deleted or moved): %1"
+    IDS_ABOUT_TITLE "mdview %1"
+    IDS_ABOUT_NOTICES "Third-party &licenses"
+    IDS_ERR_NOTICES_MISSING "Could not show the license texts.\n%1"
+    IDS_SETTINGS_INVALID "The following values are not valid.\n%1"
+    IDS_OPT_UTF8_BOM "UTF-8 (with BOM)"
+    IDS_OPT_PORTRAIT "Portrait"
+    IDS_OPT_LANDSCAPE "Landscape"
+    IDS_OPT_THEME_SYSTEM "Follow system"
+    IDS_OPT_THEME_LIGHT "Light"
+    IDS_OPT_THEME_DARK "Dark"
+    IDS_OPT_PRINT_LIGHT "Light"
+    IDS_OPT_PRINT_CURRENT "Current theme"
+    IDS_STATUS_RECOVERING "Restarting the view..."
+    IDS_STATUS_RECOVERED "The view (WebView2) stopped unexpectedly and was restarted"
+    IDS_WARN_RECOVER_LOST "The view (WebView2) stopped unexpectedly and was restarted. Unsaved edits of these tabs could not be restored; they were reopened from their files: %1"
+    IDS_ERR_WEBVIEW_CRASHED "The view (WebView2) stopped repeatedly in a short time, so it is no longer restarted. Please restart mdview."
+    IDS_STATUS_AUTOSAVED "Auto-saved: %1"
+    IDS_STATUS_AUTOSAVE_FAILED "Auto-save failed: %1"
+    IDS_ERR_RECENT_MISSING "File not found. It is removed from the recent files.\n%1"
+    IDS_RECENT_EMPTY "(none)"
+    IDS_ASSOC_TYPE_NAME "Markdown document"
+    IDS_ASSOC_REGISTERED "mdview was added to ""Open with"" (%1).\n\nTo make it the default app, right-click a file in Explorer, choose ""Open with"" > ""Choose another app"", select mdview and choose ""Always"".\n\nRegister again after moving the exe."
+    IDS_ASSOC_UNREGISTERED "The file association was removed."
+    IDS_ERR_ASSOC "Could not write to the registry.\n%1"
+    IDS_OUTLINE_FILTER_CUE "Filter headings"
+    IDS_OUTLINE_LEVEL "Up to heading %1"
+    IDS_OUTLINE_LEVELS "Heading &levels"
+    IDS_OUTLINE_EXPAND_ALL "&Expand all"
+    IDS_OUTLINE_COLLAPSE_ALL "&Collapse all"
+    IDS_EXPORT_TITLE_HTML "Export as HTML"
+    IDS_EXPORT_TITLE_PDF "Export as PDF"
+    IDS_EXPORT_TITLE_PRINT "Print"
+    IDS_STATUS_ZOOM "Zoom: editor %1%, preview %2%"
+    IDS_OPT_LANG_JA "日本語"
+    IDS_OPT_LANG_EN "English"
+    IDS_STATUS_LANGUAGE_RESTART "Language and GPU changes take effect when mdview is restarted"
+    IDS_CONFIRM_RELOAD_COMMAND "Reload ""%1"" from the file?\n\nUnsaved edits will be lost (Undo brings them back)."
+END
+
+STRINGTABLE
+BEGIN
+    IDS_MENU_FILE "&File"
+    IDS_MENU_EDIT "&Edit"
+    IDS_MENU_FORMAT "F&ormat"
+    IDS_MENU_VIEW "&View"
+    IDS_MENU_TOOLS "&Tools"
+    IDS_MENU_HELP "&Help"
+    IDS_MENU_RECENT "Recent &files"
+    IDS_MENU_REOPEN "Reopen with &encoding"
+    IDS_MENU_ASSOC "File &association"
+END
+
+// Command titles: string id == command id. Used for menu items and toolbar tooltips.
+STRINGTABLE
+BEGIN
+    CMD_FILE_NEW "&New"
+    CMD_FILE_OPEN "&Open..."
+    CMD_FILE_SAVE "&Save"
+    CMD_FILE_SAVE_AS "Save &As..."
+    CMD_FILE_SAVE_ALL "Save A&ll"
+    CMD_TAB_CLOSE "&Close Tab"
+    CMD_FILE_EXIT "E&xit"
+    CMD_EXPORT_HTML "Export as &HTML..."
+    CMD_EXPORT_PDF "Export as P&DF..."
+    CMD_PRINT_PREVIEW "Print Pre&view..."
+    CMD_PRINT "&Print..."
+    CMD_FILE_RELOAD "&Reload"
+    CMD_REOPEN_UTF8 "&UTF-8"
+    CMD_REOPEN_UTF16LE "UTF-16 &LE"
+    CMD_REOPEN_UTF16BE "UTF-16 &BE"
+    CMD_REOPEN_SJIS "&Shift_JIS"
+    CMD_RECENT_CLEAR "&Clear List"
+    CMD_TAB_NEXT "&Next Tab"
+    CMD_TAB_PREV "&Previous Tab"
+    CMD_EDIT_UNDO "&Undo"
+    CMD_EDIT_REDO "&Redo"
+    CMD_EDIT_FIND "&Find..."
+    CMD_EDIT_REPLACE "Replace (&H)..."
+    CMD_EDIT_SELECT_ALL "Select &All"
+    CMD_COPY_HTML "&Copy as HTML"
+    CMD_BOLD "&Bold"
+    CMD_ITALIC "&Italic"
+    CMD_STRIKETHROUGH "&Strikethrough"
+    CMD_INLINE_CODE "Inline &Code"
+    40064 "Heading &1"
+    40065 "Heading &2"
+    40066 "Heading &3"
+    40067 "Heading &4"
+    40068 "Heading &5"
+    40069 "Heading &6"
+    CMD_LINK "&Link"
+    CMD_IMAGE "I&mage"
+    CMD_BULLET_LIST "B&ulleted List"
+    CMD_NUMBERED_LIST "&Numbered List"
+    CMD_TASK_LIST "&Task List"
+    CMD_QUOTE "&Quote"
+    CMD_CODE_BLOCK "Code Bloc&k"
+    CMD_HORIZONTAL_RULE "Horizontal &Rule"
+    CMD_VIEW_SPLIT "&Split (side by side)"
+    CMD_VIEW_SPLIT_VERTICAL "Split (&vertical)"
+    CMD_VIEW_EDITOR_ONLY "&Editor Only"
+    CMD_VIEW_PREVIEW_ONLY "&Preview Only"
+    CMD_TOGGLE_TOOLBAR "&Toolbar"
+    CMD_TOGGLE_STATUSBAR "Status &Bar"
+    CMD_TOGGLE_SYNC_SCROLL "S&ync Scrolling"
+    CMD_TOGGLE_SIDEBAR "Si&debar"
+    CMD_THEME_LIGHT "&Light Theme"
+    CMD_THEME_DARK "Dar&k Theme"
+    CMD_THEME_SYSTEM "Follow Syste&m"
+    CMD_ZOOM_IN "Zoom &In"
+    CMD_ZOOM_OUT "Zoom &Out"
+    CMD_ZOOM_RESET "Reset &Zoom"
+    CMD_TOGGLE_WORD_WRAP "&Word Wrap"
+    CMD_TOGGLE_LINE_NUMBERS "Line &Numbers"
+    CMD_TOGGLE_WHITESPACE "S&how Whitespace"
+    CMD_TOGGLE_VIM "v&i Mode"
+    CMD_OPEN_SETTINGS_FILE "&Open Settings File"
+    CMD_RELOAD_SETTINGS "&Reload Settings"
+    CMD_SETTINGS "&Settings..."
+    CMD_ASSOC_REGISTER "&Register in ""Open with"""
+    CMD_ASSOC_UNREGISTER "&Unregister"
+    CMD_HELP_ABOUT "&About mdview"
+    CMD_TAB_CLOSE_OTHERS "Close &Other Tabs"
+    CMD_TAB_CLOSE_RIGHT "Close Tabs to the &Right"
+    CMD_TAB_COPY_PATH "Copy &Path"
+    CMD_TAB_SHOW_IN_EXPLORER "Show in &Explorer"
+END
+
+IDD_SETTINGS DIALOGEX 0, 0, 404, 259
+STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Settings"
+FONT 9, "MS Shell Dlg", 0, 0, 0x1
+BEGIN
+    GROUPBOX "General", -1, 7, 7, 192, 96
+    AUTOCHECKBOX "Open files in the running window", IDC_SINGLE_INSTANCE, 15, 22, 176, 10
+    AUTOCHECKBOX "Restore the tabs of the last session", IDC_RESTORE_SESSION, 15, 35, 176, 10
+    AUTOCHECKBOX "Restore untitled tabs with their text", IDC_RESTORE_UNTITLED, 15, 48, 176, 10
+    AUTOCHECKBOX "Reload files changed on disk (if unedited)", IDC_AUTO_RELOAD, 15, 61, 176, 10
+    LTEXT "Encoding", -1, 15, 77, 52, 8
+    COMBOBOX IDC_ENCODING, 69, 75, 64, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT "EOL", -1, 139, 77, 20, 8
+    COMBOBOX IDC_EOL, 159, 75, 32, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    GROUPBOX "Editor", -1, 7, 109, 192, 92
+    LTEXT "Font", -1, 15, 125, 40, 8
+    EDITTEXT IDC_EDITOR_FONT, 57, 123, 134, 12, ES_AUTOHSCROLL
+    LTEXT "Size", -1, 15, 141, 40, 8
+    EDITTEXT IDC_EDITOR_SIZE, 57, 139, 30, 12, ES_AUTOHSCROLL
+    LTEXT "Line height", -1, 93, 141, 36, 8
+    EDITTEXT IDC_EDITOR_LINE_HEIGHT, 131, 139, 30, 12, ES_AUTOHSCROLL
+    LTEXT "Tab size", -1, 15, 157, 40, 8
+    EDITTEXT IDC_TAB_SIZE, 57, 155, 30, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX "Indent with spaces", IDC_USE_SPACES, 99, 156, 92, 10
+    AUTOCHECKBOX "Word wrap", IDC_WORD_WRAP, 15, 172, 80, 10
+    AUTOCHECKBOX "Line numbers", IDC_LINE_NUMBERS, 99, 172, 92, 10
+    LTEXT "Auto-save (s)", -1, 15, 189, 42, 8
+    EDITTEXT IDC_AUTO_SAVE, 57, 187, 30, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX "Keep .bak on save", IDC_BACKUP, 99, 188, 92, 10
+    GROUPBOX "Preview", -1, 205, 7, 192, 96
+    LTEXT "Font", -1, 213, 23, 48, 8
+    EDITTEXT IDC_PREVIEW_FONT, 263, 21, 126, 12, ES_AUTOHSCROLL
+    LTEXT "Code font", -1, 213, 39, 48, 8
+    EDITTEXT IDC_PREVIEW_CODE_FONT, 263, 37, 126, 12, ES_AUTOHSCROLL
+    LTEXT "Size", -1, 213, 55, 48, 8
+    EDITTEXT IDC_PREVIEW_SIZE, 263, 53, 30, 12, ES_AUTOHSCROLL
+    LTEXT "Max width (px)", -1, 301, 55, 52, 8
+    EDITTEXT IDC_PREVIEW_MAX_WIDTH, 353, 53, 36, 12, ES_AUTOHSCROLL
+    LTEXT "Theme", -1, 213, 71, 48, 8
+    COMBOBOX IDC_THEME, 263, 69, 126, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "Sync editor and preview scrolling", IDC_SYNC_SCROLL, 213, 86, 176, 10
+    GROUPBOX "Print and export", -1, 205, 109, 192, 92
+    LTEXT "Paper", -1, 213, 125, 48, 8
+    COMBOBOX IDC_PAPER, 263, 123, 50, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT "Orient.", -1, 317, 125, 24, 8
+    COMBOBOX IDC_ORIENTATION, 343, 123, 46, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT "Margins (mm)", -1, 213, 141, 48, 8
+    EDITTEXT IDC_MARGIN, 263, 139, 70, 12, ES_AUTOHSCROLL
+    LTEXT "T, R, B, L", -1, 337, 141, 52, 8
+    LTEXT "Print colors", -1, 213, 157, 48, 8
+    COMBOBOX IDC_PRINT_THEME, 263, 155, 126, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "PDF header (title) and footer (page no.)", IDC_HEADER_FOOTER, 213, 172, 176, 10
+    AUTOCHECKBOX "Embed images in HTML", IDC_EMBED_IMAGES, 213, 184, 90, 10
+    AUTOCHECKBOX "Embed math fonts", IDC_EMBED_FONTS, 305, 184, 84, 10
+    AUTOCHECKBOX "Render with the GPU (uses about 50% more memory; applies after a restart)", IDC_HARDWARE_ACCELERATION, 7, 207, 390, 10
+    LTEXT "Other items (key bindings, individual colors, etc.) can be changed in the settings file.", -1, 7, 224, 390, 8
+    PUSHBUTTON "Open settings &file", IDC_OPEN_SETTINGS_FILE, 7, 238, 90, 14
+    LTEXT "言語 / Language", -1, 104, 241, 52, 8
+    COMBOBOX IDC_LANGUAGE, 158, 238, 70, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON "OK", IDOK, 247, 238, 70, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 322, 238, 75, 14
+END
+
+IDD_EXPORT DIALOGEX 0, 0, 232, 162
+STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Export"
+FONT 9, "MS Shell Dlg", 0, 0, 0x1
+BEGIN
+    LTEXT "Paper", -1, 10, 12, 50, 8
+    COMBOBOX IDC_PAPER, 64, 10, 60, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT "Orientation", -1, 128, 12, 30, 8
+    COMBOBOX IDC_ORIENTATION, 158, 10, 64, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT "Margins (mm)", -1, 10, 30, 50, 8
+    EDITTEXT IDC_MARGIN, 64, 28, 70, 12, ES_AUTOHSCROLL
+    LTEXT "top,right,bottom,left", -1, 140, 30, 80, 8
+    LTEXT "Colors", -1, 10, 48, 50, 8
+    COMBOBOX IDC_PRINT_THEME, 64, 46, 110, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX "Add a header (title) and footer (page number)", IDC_HEADER_FOOTER, 10, 66, 212, 10
+    AUTOCHECKBOX "Embed images in the HTML", IDC_EMBED_IMAGES, 10, 80, 212, 10
+    AUTOCHECKBOX "Embed math fonts in the HTML (off: use a CDN)", IDC_EMBED_FONTS, 10, 94, 212, 10
+    AUTOCHECKBOX "Show this dialog for every export and print", IDC_EXPORT_SHOW_DIALOG, 10, 114, 212, 10
+    LTEXT "The values become the defaults (also in Tools > Settings).", -1, 10, 128, 212, 8
+    DEFPUSHBUTTON "OK", IDOK, 96, 142, 60, 14
+    PUSHBUTTON "Cancel", IDCANCEL, 162, 142, 60, 14
+END
