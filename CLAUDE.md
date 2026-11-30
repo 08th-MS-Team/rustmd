@@ -1,4 +1,4 @@
-# mdview（Rust 版）— Claude 向け作業ガイド
+# rustmd（Rust 版）— Claude 向け作業ガイド
 
 Windows 向けポータブル Markdown エディタ（Rust + Win32 + WebView2、エディタ/プレビューは CodeMirror 6 + markdown-it）。
 C++ 版 mdview 0.4.0（M7 まで）を移植したもの。仕様の正は `docs/basic-design.md`（移植で変えた点は 3.5 章）。仕様変更を伴う実装をしたら設計書も同じコミットで更新し、決定は 15 章の表に 1 行足す。
@@ -33,21 +33,21 @@ cd web && npm ci && npm run build      # dist/ を生成（exe に RCDATA とし
 ### Rust（Linux、この開発コンテナ）
 ```sh
 cargo test --workspace                                            # crates/core の単体テストなど
-cargo clippy -p mdview --target x86_64-pc-windows-msvc -- -D warnings   # src-win の型検査（リンクしない）
+cargo clippy -p rustmd --target x86_64-pc-windows-msvc -- -D warnings   # src-win の型検査（リンクしない）
 ```
 手で組み立てず `test-core` スキルを使う。Windows ターゲットが無ければ `rustup target add x86_64-pc-windows-msvc`。
 
 ### Windows 本体（Windows + Rust MSVC ツールチェーン + VS / Build Tools、または GitHub Actions `windows-latest`）
 ```bat
-build.cmd                 :: target\x86_64-pc-windows-msvc\release\mdview.exe（+crt-static、LTO、WebView2LoaderStatic）
+build.cmd                 :: target\x86_64-pc-windows-msvc\release\rustmd.exe（+crt-static、LTO、WebView2LoaderStatic）
 build.cmd --test          :: テストも実行（CI と同じ）
 build.cmd --arch arm64    :: ARM64 版
 ```
 - WebView2 の静的ローダーとバインディングは `webview2-com-sys` に入っている。`webview2-com-sys` はローダー関数を DLL の import として宣言するので、使うのは `web_host.rs` の `WebView2LoaderStatic` 向けの宣言だけにする（webview2-com のローダー関数を直接呼ばない。追加 DLL を作らないこと）。
 - `web/dist/` の全ファイルが RCDATA として列挙される。Web 資産のファイル名は固定（`index.html`, `main.js`, `main.css`, `render.worker.js`, `mermaid.js` と `mermaid/*.js`（ハッシュ付きチャンク）, `katex.js`, `vim.js`, `katex.css`, `fonts/*.woff2`）。
 - 依存パッケージを変えたら：npm は `cd web && npm run notices`、Rust は `python3 tools/rust-notices.py`（CI は両方の差分を検出する）。ELK（EPL/GPL）は `build.mjs` でスタブに、lang-html の JavaScript / CSS 文法は `src/editor/plain-lang.ts` に置き換えている。
-- UI に出す文字列は `src-win/resources/mdview.rc`（日本語）と `mdview_en.rc`（英語）の STRINGTABLE に同じ ID で置き、`load_string()` で読む（Rust ソースに日本語の UI 文言を直書きしない）。ダイアログも両方に同じレイアウトで置く。ページ側の文言は `web/src/i18n.ts`。
-- コマンドを追加するときは 5 か所を揃える：`crates/core/src/command_ids.rs` と `src-win/resources/command_ids.h`（ID。テストが一致を確かめる）、`crates/core/src/keymap.rs`（名前・既定キー・実行先）、`mdview.rc` と `mdview_en.rc`（ID と同じ番号の STRINGTABLE にタイトル）、`main_window.rs`（メニュー配置と、ネイティブ実行なら `on_command`）。エディタ側で実行するものは `web/src/editor/commands.ts` に同名で実装する。リソース ID を足したら `resource.h` と `src-win/src/resource.rs` の両方に書く（同じくテストで照合）。
+- UI に出す文字列は `src-win/resources/rustmd.rc`（日本語）と `rustmd_en.rc`（英語）の STRINGTABLE に同じ ID で置き、`load_string()` で読む（Rust ソースに日本語の UI 文言を直書きしない）。ダイアログも両方に同じレイアウトで置く。ページ側の文言は `web/src/i18n.ts`。
+- コマンドを追加するときは 5 か所を揃える：`crates/core/src/command_ids.rs` と `src-win/resources/command_ids.h`（ID。テストが一致を確かめる）、`crates/core/src/keymap.rs`（名前・既定キー・実行先）、`rustmd.rc` と `rustmd_en.rc`（ID と同じ番号の STRINGTABLE にタイトル）、`main_window.rs`（メニュー配置と、ネイティブ実行なら `on_command`）。エディタ側で実行するものは `web/src/editor/commands.ts` に同名で実装する。リソース ID を足したら `resource.h` と `src-win/src/resource.rs` の両方に書く（同じくテストで照合）。
 - **この開発コンテナ（Linux）では Windows 本体をリンク・実行できない。** `src-win` を変えたら `test-core` の `win-clippy` で型検査し、動作は `ci-windows` スキルで CI に確かめさせる（CI の回数には上限があるので、まとめて 1 回にする）。
 
 ## 効率化の指針

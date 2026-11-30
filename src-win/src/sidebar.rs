@@ -7,7 +7,7 @@
 
 use std::collections::HashSet;
 
-use mdview_core::outline::{
+use rustmd_core::outline::{
     outline_keys, outline_parents, same_outline_structure, visible_outline, OutlineItem,
 };
 use windows::core::{w, PCWSTR, PWSTR};

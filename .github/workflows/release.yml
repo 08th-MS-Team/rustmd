@@ -1,6 +1,6 @@
 name: release
 
-# Pushing tag vX.Y.Z publishes release vX.Y.Z with mdview.exe, mdview-arm64.exe, their checksums
+# Pushing tag vX.Y.Z publishes release vX.Y.Z with rustmd.exe, rustmd-arm64.exe, their checksums
 # and the license texts (design doc 12.3). The tag must match the workspace version in
 # Cargo.toml and the version in web/package.json. If release vX.Y.Z already exists (for
 # example one published by hand), the files are attached to it instead (re-runs replace them).
@@ -65,24 +65,24 @@ jobs:
           fi
       - uses: actions/download-artifact@v8
         with:
-          name: mdview-${{ needs.ci.outputs.version }}-win-x64
+          name: rustmd-${{ needs.ci.outputs.version }}-win-x64
           path: out
       - uses: actions/download-artifact@v8
         with:
-          name: mdview-${{ needs.ci.outputs.version }}-win-arm64
+          name: rustmd-${{ needs.ci.outputs.version }}-win-arm64
           path: out
       - name: Checksums
         working-directory: out
         run: |
-          sha256sum mdview.exe > mdview.exe.sha256
-          sha256sum mdview-arm64.exe > mdview-arm64.exe.sha256
+          sha256sum rustmd.exe > rustmd.exe.sha256
+          sha256sum rustmd-arm64.exe > rustmd-arm64.exe.sha256
       - name: Create the release or attach to the existing one
         working-directory: out
         run: |
-          files=(mdview.exe mdview.exe.sha256 mdview-arm64.exe mdview-arm64.exe.sha256 THIRD-PARTY-NOTICES.txt WebView2-LICENSE.txt)
+          files=(rustmd.exe rustmd.exe.sha256 rustmd-arm64.exe rustmd-arm64.exe.sha256 THIRD-PARTY-NOTICES.txt WebView2-LICENSE.txt)
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
-              --generate-notes --title "mdview $VERSION" "${files[@]}"
+              --generate-notes --title "rustmd $VERSION" "${files[@]}"
           fi

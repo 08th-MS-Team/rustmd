@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rewrites the Rust section of THIRD-PARTY-NOTICES.txt from `cargo metadata`.
 
-Lists every crate linked into mdview.exe for the Windows targets (normal dependencies, without the
+Lists every crate linked into rustmd.exe for the Windows targets (normal dependencies, without the
 build-time-only proc-macro crates and what only they use), with its license and the full text of the
 license files it ships. Fails on copyleft licenses (CLAUDE.md). Usage: python3 tools/rust-notices.py [--check]
 """
@@ -38,7 +38,7 @@ def linked_packages(triple):
         cwd=ROOT))
     packages = {p['id']: p for p in meta['packages']}
     nodes = {n['id']: n for n in meta['resolve']['nodes']}
-    root = next(p['id'] for p in meta['packages'] if p['name'] == 'mdview')
+    root = next(p['id'] for p in meta['packages'] if p['name'] == 'rustmd')
 
     def is_proc_macro(pid):
         return any('proc-macro' in t['kind'] for t in packages[pid]['targets'])

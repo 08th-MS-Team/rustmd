@@ -1,6 +1,6 @@
-use mdview_core::ini::IniFile;
-use mdview_core::settings::*;
-use mdview_core::text_codec::*;
+use rustmd_core::ini::IniFile;
+use rustmd_core::settings::*;
+use rustmd_core::text_codec::*;
 
 #[test]
 fn recent_files_list() {

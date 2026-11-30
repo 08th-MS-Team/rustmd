@@ -1,5 +1,5 @@
-use mdview_core::ini::IniFile;
-use mdview_core::theme::*;
+use rustmd_core::ini::IniFile;
+use rustmd_core::theme::*;
 
 fn pairs(v: &[(&str, &str)]) -> Vec<(String, String)> {
     v.iter()

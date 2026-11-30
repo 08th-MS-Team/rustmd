@@ -1,6 +1,6 @@
 ---
 name: check-preview
-description: mdview の Web UI（web/dist）をヘッドレス Chromium で起動し、モックブリッジ経由で文書を開いて、プレビュー描画・数式・Mermaid・スクロール同期・アウトライン・描画時間を自動確認する。描画パイプライン、プレビュー、エディタ、テーマを変更した後に使う。
+description: rustmd の Web UI（web/dist）をヘッドレス Chromium で起動し、モックブリッジ経由で文書を開いて、プレビュー描画・数式・Mermaid・スクロール同期・アウトライン・描画時間を自動確認する。描画パイプライン、プレビュー、エディタ、テーマを変更した後に使う。
 ---
 
 # check-preview

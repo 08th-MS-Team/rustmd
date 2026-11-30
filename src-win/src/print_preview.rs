@@ -22,7 +22,7 @@ use crate::print_view::PrintView;
 use crate::resource::IDI_APP;
 use crate::strings::wide;
 
-const WINDOW_CLASS: PCWSTR = w!("mdview.PrintPreview");
+const WINDOW_CLASS: PCWSTR = w!("rustmd.PrintPreview");
 
 /// Called when the document could not be shown or the print dialog could not be opened.
 pub type Failed = Box<dyn Fn(HRESULT)>;

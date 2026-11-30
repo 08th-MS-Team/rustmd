@@ -1,4 +1,4 @@
-use mdview_core::outline::*;
+use rustmd_core::outline::*;
 use serde_json::json;
 
 fn it(level: i32, text: &str, line: i32) -> OutlineItem {

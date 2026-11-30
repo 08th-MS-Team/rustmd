@@ -1,4 +1,4 @@
-use mdview_core::ini::IniFile;
+use rustmd_core::ini::IniFile;
 
 const SAMPLE: &str = "\u{FEFF}; header comment\r\n\
 root=1\r\n\
