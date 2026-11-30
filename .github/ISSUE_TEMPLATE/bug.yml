@@ -1,0 +1,41 @@
+name: 不具合報告
+description: 期待どおりに動かない
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 起きたこと
+      description: 何をしたら、何が起きたか。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期待した動作
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現手順
+      placeholder: |
+        1. ...
+        2. ...
+  - type: input
+    id: version
+    attributes:
+      label: mdview のバージョン
+      description: ヘルプ > バージョン情報
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      placeholder: Windows 11 24H2 x64
+  - type: textarea
+    id: log
+    attributes:
+      label: ログ・スクリーンショット
+      description: '`[General] Log=1` で mdview.data\mdview.log に出力される。個人情報は消してから貼る。'

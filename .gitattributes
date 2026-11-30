@@ -10,3 +10,8 @@
 tests/fixtures/** -text
 *.png binary
 *.ico binary
+*.rc text eol=crlf
+*.manifest text eol=crlf
+mdview.ini.sample text eol=crlf
+themes/*.ini text eol=crlf
+*.woff2 binary

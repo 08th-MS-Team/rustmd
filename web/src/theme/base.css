@@ -1,0 +1,263 @@
+/* App layout and editor. Rendered-Markdown styles and the theme variables are in preview.css. */
+
+/* Japanese fonts such as BIZ UDGothic draw U+005C as a yen sign, which makes TeX and escapes hard to
+   read. This face covers only the backslash, so every other character keeps the configured font. */
+@font-face {
+  font-family: 'mdview Backslash';
+  src: local('Cascadia Mono'), local('Consolas'), local('Courier New');
+  unicode-range: U+005C;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--editor-bg);
+  color: var(--editor-fg);
+}
+
+#app {
+  display: grid;
+  height: 100%;
+  grid-template: 'editor splitter preview' minmax(0, 1fr) / var(--split) 5px minmax(0, 1fr);
+}
+#app[data-mode='SplitVertical'] {
+  grid-template:
+    'editor' var(--split)
+    'splitter' 5px
+    'preview' minmax(0, 1fr) / minmax(0, 1fr);
+}
+#app[data-mode='EditorOnly'] {
+  grid-template: 'editor' minmax(0, 1fr) / minmax(0, 1fr);
+}
+#app[data-mode='PreviewOnly'] {
+  grid-template: 'preview' minmax(0, 1fr) / minmax(0, 1fr);
+}
+#app[data-mode='EditorOnly'] > :is(#splitter, #preview),
+#app[data-mode='PreviewOnly'] > :is(#splitter, #editor) {
+  display: none;
+}
+
+#editor {
+  grid-area: editor;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#splitter {
+  grid-area: splitter;
+  background: color-mix(in srgb, var(--ui-fg) 15%, var(--ui-bg));
+  cursor: col-resize;
+  touch-action: none;
+}
+#app[data-mode='SplitVertical'] > #splitter {
+  cursor: row-resize;
+}
+
+#preview {
+  grid-area: preview;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+
+.cm-editor {
+  height: 100%;
+  background: var(--editor-bg);
+  color: var(--editor-fg);
+}
+.cm-editor.cm-focused {
+  outline: none;
+}
+.cm-editor .cm-scroller {
+  font-family: 'mdview Backslash', var(--editor-font);
+  font-size: var(--editor-font-size);
+  line-height: var(--editor-line-height);
+}
+.cm-editor .cm-gutters {
+  background: var(--gutter-bg);
+  color: var(--editor-muted);
+  border-right: 1px solid color-mix(in srgb, var(--editor-fg) 12%, var(--editor-bg));
+}
+.cm-editor .cm-activeLine,
+.cm-editor .cm-activeLineGutter {
+  background: var(--active-line);
+}
+
+#preview > .preview {
+  /* View > Zoom for the preview; not part of preview.css so exported HTML is not affected. */
+  font-size: calc(var(--preview-font-size) * var(--preview-zoom, 1));
+  /* One pane per tab; also the offset parent of its blocks (scroll sync reads offsetTop). */
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  padding-bottom: 40vh;
+}
+.md-block {
+  /* Own formatting context: spacing does not depend on whether neighbours share a section. */
+  display: flow-root;
+}
+/* Only very large documents get lazily laid-out sections (see preview.ts). */
+.md-lazy {
+  /* Skip style/layout of off-screen groups so large documents stay responsive. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 4000px;
+}
+/* Shown instead of a document longer than [Preview] MaxChars. */
+.preview .preview-notice {
+  margin: 2em auto;
+  max-width: 40em;
+  white-space: pre-line;
+  opacity: 0.75;
+  text-align: center;
+}
+/* Current-heading highlight requested from the outline. */
+.preview .md-flash {
+  animation: md-flash 1.2s ease-out;
+}
+@keyframes md-flash {
+  from {
+    background: color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+  to {
+    background: transparent;
+  }
+}
+
+/* Completion popup: flat, theme colors (dark themes included). */
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete {
+  background: var(--editor-bg);
+  color: var(--editor-fg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.18);
+  overflow: hidden;
+}
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul {
+  font-family: 'mdview Backslash', var(--editor-font);
+  max-height: 16em;
+}
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li {
+  padding: 2px 10px;
+  line-height: 1.6;
+}
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: var(--accent);
+  color: #fff;
+}
+.cm-editor .cm-tooltip-autocomplete .cm-completionMatchedText {
+  text-decoration: none;
+  font-weight: 600;
+}
+
+/* Search / replace panel: flat controls in the theme colors, like the rest of the UI. */
+.cm-editor .cm-panels {
+  background: var(--ui-bg);
+  color: var(--ui-fg);
+}
+.cm-editor .cm-panels.cm-panels-top {
+  border-bottom: 1px solid var(--border);
+}
+.cm-editor .cm-panel.cm-search {
+  padding: 6px 32px 6px 8px;
+  font-family: inherit;
+  font-size: 13px;
+}
+.cm-editor .cm-panel.cm-search .cm-textfield {
+  background: var(--editor-bg);
+  color: var(--editor-fg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 3px 6px;
+  font-size: 13px;
+  outline: none;
+}
+.cm-editor .cm-panel.cm-search .cm-textfield:focus {
+  border-color: var(--accent);
+}
+.cm-editor .cm-panel.cm-search .cm-button {
+  background: transparent;
+  background-image: none;
+  color: var(--ui-fg);
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 3px 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.cm-editor .cm-panel.cm-search .cm-button:hover {
+  background: color-mix(in srgb, var(--ui-fg) 10%, transparent);
+}
+.cm-editor .cm-panel.cm-search .cm-button:active {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+  background-image: none;
+}
+.cm-editor .cm-panel.cm-search label {
+  font-size: 13px;
+  margin-left: 6px;
+}
+.cm-editor .cm-panel.cm-search input[type='checkbox'] {
+  accent-color: var(--accent);
+  vertical-align: middle;
+}
+.cm-editor .cm-panel.cm-search button[name='close'] {
+  color: var(--ui-fg);
+  font-size: 18px;
+  right: 8px;
+  top: 4px;
+}
+
+/* vi mode status / command line (dist/vim.js): flat, theme colors. */
+.cm-editor .cm-panels-bottom .cm-vim-panel {
+  background: var(--ui-bg);
+  color: var(--ui-fg);
+  border-top: 1px solid var(--border);
+  padding: 2px 8px;
+  font-family: 'mdview Backslash', var(--editor-font);
+}
+.cm-editor .cm-vim-panel input {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+/* Task list checkboxes are clickable in the app (not in exported HTML). */
+.preview .task-list-item-checkbox {
+  cursor: pointer;
+}
+
+/* Copy button over the code block under the mouse (preview/copy-code.ts). A child of #preview, not of the
+   preview content, so it is never exported; hidden in print as well. */
+.code-copy {
+  position: absolute;
+  z-index: 2;
+  padding: 2px 8px;
+  font:
+    12px / 1.5 system-ui,
+    sans-serif;
+  color: var(--ui-fg);
+  background: color-mix(in srgb, var(--ui-bg) 85%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-fg) 25%, transparent);
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0.85;
+}
+.code-copy:hover {
+  opacity: 1;
+  background: var(--ui-bg);
+}
+.code-copy[data-state='copied'] {
+  border-color: var(--accent);
+}
+.code-copy[data-state='failed'] {
+  color: #d1242f;
+}
+.code-copy[hidden] {
+  display: none;
+}
+@media print {
+  .code-copy {
+    display: none !important;
+  }
+}
