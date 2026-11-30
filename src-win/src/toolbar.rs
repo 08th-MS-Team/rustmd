@@ -4,8 +4,8 @@
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateDIBSection, CreateFontIndirectW, DeleteDC, DeleteObject, DrawTextW,
-    FillRect, GdiFlush, GetDC, GetStockObject, ReleaseDC, SelectObject, SetBkMode, SetDCBrushColor,
+    CreateCompatibleDC, CreateDIBSection, CreateFontIndirectW, DeleteDC, DeleteObject, FillRect,
+    GdiFlush, GetDC, GetStockObject, ReleaseDC, SelectObject, SetBkMode, SetDCBrushColor,
     SetTextColor, ANTIALIASED_QUALITY, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLACK_BRUSH, DC_BRUSH,
     DEFAULT_CHARSET, DIB_RGB_COLORS, DT_CENTER, DT_NOCLIP, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER,
     FW_BOLD, HBITMAP, HBRUSH, HDC, HFONT, LOGFONTW, TRANSPARENT,
@@ -214,10 +214,9 @@ fn render_glyph(screen: HDC, button: &Button, size: i32, color: COLORREF) -> Opt
         FillRect(dc, &rc, HBRUSH(GetStockObject(BLACK_BRUSH).0));
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, rgb(255, 255, 255));
-        let mut glyph: Vec<u16> = button.glyph.encode_utf16().collect();
-        DrawTextW(
+        crate::util::draw_text(
             dc,
-            &mut glyph,
+            button.glyph,
             &mut rc,
             DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_NOCLIP,
         );

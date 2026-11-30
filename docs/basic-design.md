@@ -145,6 +145,7 @@ flowchart LR
 | 窓手続きへの再入 | メッセージボックスなどの後で文書を探し直す | 同じく探し直す。加えて、モーダルループ・ダイアログ・`DestroyWindow` などの前に `util::reentrant(self)` で self を逃がし、コンパイラが「外の `&mut self` は変わらない」と見なして値を使い回さないようにする |
 | 例外 | 窓手続き・ダイアログ・Bridge の受信で `catch` | Rust は例外を使わない。ページからの JSON は型を確かめて読み、不正でも panic しない（リリースビルドは `panic = "abort"`） |
 | 文字列 | 内部は UTF-16（`std::wstring`）、境界で UTF-8 | 内部は UTF-8（`String`）、Win32 の境界で UTF-16。不正な UTF-8 を含む JSON を置き換える処理は不要になった（`String` は常に UTF-8） |
+| Win32 に渡す文字列・配列 | `std::wstring` は空でも NUL のある実在のバッファ | 空の Rust スライスのポインタは実在しない番地（u16 なら 0x2）を指し、長さ 0 でもポインタを読む API（`DrawTextW` など）で落ちた。`util::utf16_buffer` / `draw_text` / `equal_ignore_case` で常に NUL 付きのバッファから渡し、空のバイト列は渡さない |
 | 印刷用ビューの完了通知 | `std::function` を複製して呼ぶ | 一度だけ呼ぶクロージャを取り出して呼び、ジョブの終わりは別のフラグで持つ |
 | ビルド | CMake（`web_assets.cmake` など） | `src-win/build.rs` が同じ手順（npm、`pack-assets.ps1`、RCDATA の列挙、rc.exe）を行う。Linux では `cargo check --target x86_64-pc-windows-msvc` で型検査だけを行う |
 | 単体テスト | doctest（`tests/core`） | `cargo test`（`crates/core/tests`）。`resource.h` / `command_ids.h` と Rust 側の定数が一致することもテストする |
