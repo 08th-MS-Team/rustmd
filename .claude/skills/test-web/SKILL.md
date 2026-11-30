@@ -1,6 +1,6 @@
 ---
 name: test-web
-description: mdview の Web 側（web/、TypeScript）の型チェック・lint・vitest 単体テストを実行する。web/ 以下を変更した後、コミット前に使う。
+description: rustmd の Web 側（web/、TypeScript）の型チェック・lint・vitest 単体テストを実行する。web/ 以下を変更した後、コミット前に使う。
 ---
 
 # test-web

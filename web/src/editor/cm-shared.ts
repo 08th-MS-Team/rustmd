@@ -42,10 +42,10 @@ export const SHARED_MODULES = {
 
 declare global {
   interface Window {
-    __mdviewCodeMirror?: typeof SHARED_MODULES;
+    __rustmdCodeMirror?: typeof SHARED_MODULES;
   }
 }
 
 export function shareCodeMirror(): void {
-  window.__mdviewCodeMirror = SHARED_MODULES;
+  window.__rustmdCodeMirror = SHARED_MODULES;
 }

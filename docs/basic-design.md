@@ -1,11 +1,11 @@
-# mdview 概要設計書
+# rustmd 概要設計書
 
 | 項目 | 内容 |
 |---|---|
 | 文書 | 概要設計書（基本設計） |
 | 版 | 1.0（Rust 版。C++ 版 mdview 0.4.0（M7）の移植） |
 | 作成日 | 2026-11-16 |
-| 対象 | mdview — Windows 向けポータブル Markdown エディタ |
+| 対象 | rustmd — Windows 向けポータブル Markdown エディタ |
 
 ---
 
@@ -46,7 +46,7 @@ C++ 版（mdview 0.4.0、M7 まで実装済み）の構成と機能をそのま�
 
 | 項目 | 内容 |
 |---|---|
-| OS | Windows 10 (1809 以降) / Windows 11、x64 / ARM64（`mdview-arm64.exe`） |
+| OS | Windows 10 (1809 以降) / Windows 11、x64 / ARM64（`rustmd-arm64.exe`） |
 | ランタイム | Microsoft Edge WebView2 Runtime（Evergreen）。Windows 11 は標準搭載 |
 | 追加ランタイム | 不要（CRT は静的リンク） |
 | 配置 | 任意フォルダ（USB メモリ可）。レジストリ書き込みなし |
@@ -79,7 +79,7 @@ C++ 版（mdview 0.4.0、M7 まで実装済み）の構成と機能をそのま�
 
 ```mermaid
 flowchart LR
-  subgraph Native["mdview.exe（Rust / Win32）"]
+  subgraph Native["rustmd.exe（Rust / Win32）"]
     MW[MainWindow]
     TB[Toolbar]
     TAB[TabBar]
@@ -107,7 +107,7 @@ flowchart LR
   BR <-->|postMessage| ED
   ED -->|テキスト| WK -->|HTML ブロック| PV
   PV --> MATH & MER
-  RES -->|https://app.mdview/| WV
+  RES -->|https://app.rustmd/| WV
   DM --> IO & FW
   EXP -->|エクスポート HTML| PWV
 ```
@@ -116,9 +116,9 @@ flowchart LR
 
 | 項目 | 方式 |
 |---|---|
-| 設定 | `<exe dir>\mdview.ini` |
-| WebView2 ユーザーデータ | `<exe dir>\mdview.data\WebView2\`（書込不可時は `%LOCALAPPDATA%\mdview\` にフォールバックし、ステータスバーに通知） |
-| セッション（開いていたタブ等） | `<exe dir>\mdview.data\session.json`（WebView2 ユーザーデータと同じくフォールバックあり） |
+| 設定 | `<exe dir>\rustmd.ini` |
+| WebView2 ユーザーデータ | `<exe dir>\rustmd.data\WebView2\`（書込不可時は `%LOCALAPPDATA%\rustmd\` にフォールバックし、ステータスバーに通知） |
+| セッション（開いていたタブ等） | `<exe dir>\rustmd.data\session.json`（WebView2 ユーザーデータと同じくフォールバックあり） |
 | レジストリ | 使用しない（ファイル関連付けは任意機能として「ツール > ファイルの関連付け」で明示実行したときだけ、`HKCU\Software\Classes` に「プログラムから開く」の候補として登録する。既定のアプリは変更しない。値の一覧は `crates/core/src/association.rs`） |
 | 依存 DLL | なし（`WebView2LoaderStatic.lib` を静的リンク、CRT は `+crt-static`） |
 
@@ -147,6 +147,7 @@ flowchart LR
 | 文字列 | 内部は UTF-16（`std::wstring`）、境界で UTF-8 | 内部は UTF-8（`String`）、Win32 の境界で UTF-16。不正な UTF-8 を含む JSON を置き換える処理は不要になった（`String` は常に UTF-8） |
 | Win32 に渡す文字列・配列 | `std::wstring` は空でも NUL のある実在のバッファ | 空の Rust スライスのポインタは実在しない番地（u16 なら 0x2）を指し、長さ 0 でもポインタを読む API（`DrawTextW` など）で落ちた。`util::utf16_buffer` / `draw_text` / `equal_ignore_case` で常に NUL 付きのバッファから渡し、空のバイト列は渡さない |
 | 印刷用ビューの完了通知 | `std::function` を複製して呼ぶ | 一度だけ呼ぶクロージャを取り出して呼び、ジョブの終わりは別のフラグで持つ |
+| アプリ名 | mdview（`mdview.exe`、`mdview.ini`、`mdview.data`） | rustmd（`rustmd.exe`、`rustmd.ini`、`rustmd.data`）。C++ 版の設定・セッションは引き継がない（別アプリとして扱う） |
 | ビルド | CMake（`web_assets.cmake` など） | `src-win/build.rs` が同じ手順（npm、`pack-assets.ps1`、RCDATA の列挙、rc.exe）を行う。Linux では `cargo check --target x86_64-pc-windows-msvc` で型検査だけを行う |
 | 単体テスト | doctest（`tests/core`） | `cargo test`（`crates/core/tests`）。`resource.h` / `command_ids.h` と Rust 側の定数が一致することもテストする |
 
@@ -255,12 +256,12 @@ sequenceDiagram
   participant W as MainWindow
   participant H as WebHost
   participant J as Web(JS)
-  U->>A: mdview.exe [files...]
+  U->>A: rustmd.exe [files...]
   A->>A: 多重起動チェック（既存あればWM_COPYDATAで転送し終了）
   A->>A: INI 読込
   A->>W: ウィンドウ生成・表示（ネイティブ部のみ先に描画）
   W->>H: CreateCoreWebView2Environment（非同期）
-  H->>J: https://app.mdview/index.html 読込
+  H->>J: https://app.rustmd/index.html 読込
   J-->>H: ready
   H->>J: config（テーマ・フォント・キーマップ）
   A->>J: openDocument（引数ファイル or セッション復元）
@@ -345,7 +346,7 @@ flowchart LR
 | タブ切替 | 50ms 以内 |
 | メモリ（1 タブ、小文書） | 150MB 以下（WebView2 プロセス合計） |
 
-計測は CI の windows ジョブで毎回行う（`tools/perf-probe.ps1`）。exe を `[General] Log=1` で起動し、`log::mark` が書く `perf: app.ready` / `perf: first.render`（プロセス生成からの経過 ms）と、`mdview.exe` とその子孫プロセス（WebView2 のブラウザー・レンダラー・GPU など）の Private Bytes 合計を、小文書（`tests/fixtures/basic.md`）と約 1MB の生成文書で記録する。最小化して 5 秒後の値も記録する（最小化中はページを非表示にし、WebView2 に `MemoryUsageTargetLevel=LOW` を指示する）。main の直近の値と比べ、Private Bytes が 10% を超えて増えたら警告を出す。時間はホストランナーのぶれが大きいため参考値とする。
+計測は CI の windows ジョブで毎回行う（`tools/perf-probe.ps1`）。exe を `[General] Log=1` で起動し、`log::mark` が書く `perf: app.ready` / `perf: first.render`（プロセス生成からの経過 ms）と、`rustmd.exe` とその子孫プロセス（WebView2 のブラウザー・レンダラー・GPU など）の Private Bytes 合計を、小文書（`tests/fixtures/basic.md`）と約 1MB の生成文書で記録する。最小化して 5 秒後の値も記録する（最小化中はページを非表示にし、WebView2 に `MemoryUsageTargetLevel=LOW` を指示する）。main の直近の値と比べ、Private Bytes が 10% を超えて増えたら警告を出す。時間はホストランナーのぶれが大きいため参考値とする。
 ページは `doc.open` を受けてから、エディタに本文が出た最初のフレーム（`editableMs`）、プレビュー全体の反映（`previewMs`）、その間のフレームの最長間隔（`maxStallMs`。この間は入力が待たされる）を測り、`perf.load` で Rust 側に送る。Rust 側はログに `perf: load.editableMs N ms` などと書き、perf-probe が読む（`web/src/load-probe.ts`）。
 約 10MB の文書は `perf-large` ジョブで測る。Windows の実行時間が 2 倍に数えられる非公開リポジトリのため、手動実行（`workflow_dispatch`）と、文書の読み込み・描画に関わるファイル（`web/src/preview` / `worker` / `editor` / `ext`、`main.ts`、`web_host.rs`、`sidebar.rs` など）を変えた PR と main への push のときだけ走らせる（`perf-scope` ジョブが判定）。main への push と main での手動実行の値を基準値として保存し（`actions/cache`、windows ジョブと同じ方式）、PR ではその最新の値と比べる。編集可能まで 3 秒を超えたら警告を出す。
 
@@ -418,7 +419,7 @@ M5 時点の計測（`check-preview`、Linux のヘッドレス Chromium。実�
   書き出した HTML ではチェックボックスを操作できないようにする。
 - **コードハイライト**：highlight.js。主要 26 言語を Worker に同梱し、Worker 内でハイライトする（遅延読込はしない）。
 - **コードのコピー**：プレビューのコードブロック（`pre`）にマウスを乗せると、右上に「コピー」ボタンを出す。押すとブロックの表示テキスト（末尾の改行を除く）をクリップボードに入れ、約 1.5 秒「コピーしました」と出す。ボタンは全タブで 1 つだけ、プレビューの中身の外（`#preview` の子）に置いてブロックの上に重ねるので、書き出し・HTML としてコピー・スクロール同期には入らない。印刷では CSS で隠す（`web/src/preview/copy-code.ts`）。
-- 画像のローカル参照：文書フォルダを仮想ホスト `https://doc.mdview/<tabId>/` にマップし、
+- 画像のローカル参照：文書フォルダを仮想ホスト `https://doc.rustmd/<tabId>/` にマップし、
   `WebResourceRequested` で文書フォルダ配下のみ配信（フォルダ外アクセスは拒否）。
   - URL の検証は `crates/core/src/asset_path.rs`（`..`・ドライブ指定・`\`・`:`・制御文字・エンコードされた `/` を拒否）、
     実パスが文書フォルダ配下かの確認は Rust 側で正規化後にもう一度行う。
@@ -438,10 +439,10 @@ M5 時点の計測（`check-preview`、Linux のヘッドレス Chromium。実�
 - PDF・印刷の配色は `[Export] PrintTheme`（`Light`：組み込みライト／`Current`：表示中のテーマ）。図もその配色で描き直す。
 - エクスポート・印刷用 CSS は `@media print` で改ページ制御（見出し直後・表や図やコードの途中での改ページを避ける、`<!-- pagebreak -->` で強制改ページ。画面では点線で表示）。
 - 書き出し HTML は不活性な文書上で組み立て、相対パスの画像をアプリのページから読み込ませない。
-- 印刷用 WebView2 は `https://print.mdview/document.html` だけを読み込み、他への遷移は拒否する。
+- 印刷用 WebView2 は `https://print.rustmd/document.html` だけを読み込み、他への遷移は拒否する。
 - 印刷プレビューウィンドウは、ページの `afterprint`（印刷ダイアログを閉じた＝印刷またはキャンセル）と Esc キーで自動的に閉じる。
   開いたまま再度実行すると、同じウィンドウに最新の内容を読み込み直す。メインウィンドウは操作できる（モーダルにしない）。
-- システムの印刷ダイアログ（Windows 11 では PrintDialog.exe）を一度出すと、mdview の終了後も WebView2 のブラウザープロセスが残り、次に起動した mdview がそれに接続して何も表示されなくなる。このため終了時にブラウザープロセスの終了を最大 3 秒待ち、残っていれば終了させる（他の mdview が動いているときは共有しているので何もしない）。
+- システムの印刷ダイアログ（Windows 11 では PrintDialog.exe）を一度出すと、rustmd の終了後も WebView2 のブラウザープロセスが残り、次に起動した rustmd がそれに接続して何も表示されなくなる。このため終了時にブラウザープロセスの終了を最大 3 秒待ち、残っていれば終了させる（他の rustmd が動いているときは共有しているので何もしない）。
 - エクスポートダイアログ：HTML / PDF 書き出しと印刷の前に、用紙・向き・余白・配色・ヘッダ/フッタ・画像とフォントの埋め込みを確認する
   （出力の種類に関係する項目だけ変更可）。選んだ値は `[Export]` に保存して次回の既定値にする。`[Export] ShowDialog=0` で表示しない。
 - `EmbedImages=0` で文書と別のフォルダへ書き出すと、相対パスの画像はリンク切れになる。
@@ -475,12 +476,12 @@ M5 時点の計測（`check-preview`、Linux のヘッドレス Chromium。実�
 ## 7. 設定（INI）
 
 ### 7.1 方針
-- ファイル：`<exe dir>\mdview.ini`、**UTF-8（BOM 有無どちらも可）**。
+- ファイル：`<exe dir>\rustmd.ini`、**UTF-8（BOM 有無どちらも可）**。
   `GetPrivateProfileString` は UTF-8 非対応のため、独自の軽量パーサを実装する。
 - 書き戻し時はコメント・未知キー・キー順を保持する。
 - 存在しない場合は既定値で起動し、終了時に生成（既定値はコメント付きで出力）。
 - 「設定の再読込」でアプリ再起動なしに反映（ウィンドウ位置等の一部を除く）。
-  「設定ファイルを開く」でタブに開いた `mdview.ini` を保存した場合も、その場で再読込する。
+  「設定ファイルを開く」でタブに開いた `rustmd.ini` を保存した場合も、その場で再読込する。
 - ウィンドウ位置・サイズ（`[Window] X/Y/Width/Height/Maximized`）、表示モード、スプリッタ比率、各バーの表示、
   スクロール同期の状態は終了時にアプリが書き戻す。
 - 不正値は既定値にフォールバックし、ステータスバーに警告。
@@ -502,7 +503,7 @@ M5 時点の計測（`check-preview`、Linux のヘッドレス Chromium。実�
 ### 7.3 設定例
 
 ```ini
-; mdview 設定ファイル (UTF-8)
+; rustmd 設定ファイル (UTF-8)
 [General]
 SingleInstance=1
 RestoreSession=1
@@ -576,12 +577,12 @@ ToggleSidebar=Ctrl+Shift+B
 
 [WebView]
 RuntimePath=            ; 空: Evergreen。Fixed Version 使用時はフォルダを指定
-UserDataFolder=mdview.data\WebView2
+UserDataFolder=rustmd.data\WebView2
 ```
 
 - テーマは `themes\*.ini`（色定義）と `themes\*.css`（プレビュー用 CSS）を追加することで拡張可能。
   - テーマファイルは `[Theme]` 節に `Base=Light|Dark`（元にする組み込みテーマ）と変えたい色だけを書く（例：`themes\Sepia.ini`）。
-  - 適用順は「組み込みテーマ → テーマファイル → mdview.ini の `[Theme]` の色指定」。`[Preview] CustomCss` は最後に追加される。
+  - 適用順は「組み込みテーマ → テーマファイル → rustmd.ini の `[Theme]` の色指定」。`[Preview] CustomCss` は最後に追加される。
   - `Name=System` は Windows の「アプリモード」（ライト/ダーク）に従い、Windows 側の切り替えにも追従する。
   - 不明なキー・不正な色・存在しないテーマ名はステータスバーに警告を出して無視する。
 - 色は Rust 側（ツールバー・タブ・サイドバー・ステータスバー、タイトルバーのダークモード `DwmSetWindowAttribute`）と
@@ -672,9 +673,9 @@ UserDataFolder=mdview.data\WebView2
 | 項目 | 対策 |
 |---|---|
 | プレビュー内の任意 HTML/スクリプト | DOMPurify でサニタイズ。`<script>`・イベント属性を除去 |
-| ナビゲーション | `NavigationStarting` で `app.mdview` 以外への遷移を拒否。外部リンクは既定ブラウザで開く |
+| ナビゲーション | `NavigationStarting` で `app.rustmd` 以外への遷移を拒否。外部リンクは既定ブラウザで開く |
 | ローカルファイルアクセス | 文書フォルダ配下のみ配信。`..` を含むパスや外部フォルダは拒否 |
-| CSP | `web/src/index.html` の meta で `default-src 'self'; script-src 'self' blob:; img-src * data: blob:; connect-src 'self' https://doc.mdview` 等。`connect-src` の `doc.mdview` は、書き出しと「HTML としてコピー」で文書フォルダの画像を data URL に埋め込むための `fetch` に要る（リモート画像は取得せず、URL のまま残す） |
+| CSP | `web/src/index.html` の meta で `default-src 'self'; script-src 'self' blob:; img-src * data: blob:; connect-src 'self' https://doc.rustmd` 等。`connect-src` の `doc.rustmd` は、書き出しと「HTML としてコピー」で文書フォルダの画像を data URL に埋め込むための `fetch` に要る（リモート画像は取得せず、URL のまま残す） |
 | 開発者ツール等 | リリースビルドで DevTools・既定コンテキストメニュー・ステータスバー・ズーム（独自実装に置換）を無効化 |
 | 外部通信 | 既定で行わない（リモート画像の表示は設定で許可/拒否） |
 
@@ -686,7 +687,7 @@ UserDataFolder=mdview.data\WebView2
   未保存のタブは、Rust 側が 5 秒ごとに取得するスナップショット（`status.update` の `rev` が変わったタブだけ `doc.getText` で取得。100 万文字を超える文書は 30 秒ごと）から復元する。
   スナップショットのない未保存タブはファイルの内容で開き直し、ステータスバーで知らせる。1 分間に 3 回を超えて落ちた場合は再生成を中止する。
 - ファイル読み書き失敗：メッセージダイアログで理由を表示、編集内容は保持。
-- ログ：`mdview.data\mdview.log`（既定 OFF、`[General] Log=1` で有効化）。エラーダイアログの内容、WebView2 の初期化失敗・異常終了、
+- ログ：`rustmd.data\rustmd.log`（既定 OFF、`[General] Log=1` で有効化）。エラーダイアログの内容、WebView2 の初期化失敗・異常終了、
   受け付けなかった Bridge メッセージ、自動保存やセッション保存の失敗を時刻付きで記録する。1MB を超えたら起動時に `.old` へ移す。
 
 ---
@@ -699,8 +700,8 @@ UserDataFolder=mdview.data\WebView2
 rustmd/
 ├─ Cargo.toml        workspace（crates/core, src-win）。版はここと web/package.json
 ├─ .cargo/config.toml  Windows MSVC ターゲットに +crt-static
-├─ crates/core/      mdview-core：OS 非依存ロジック（Linux でもテスト可。tests/ に単体テスト）
-├─ src-win/          mdview.exe：Win32 / WebView2 依存（app, ui, webhost, export）
+├─ crates/core/      rustmd-core：OS 非依存ロジック（Linux でもテスト可。tests/ に単体テスト）
+├─ src-win/          rustmd.exe：Win32 / WebView2 依存（app, ui, webhost, export）
 │  ├─ build.rs       Web 資産のビルド・圧縮・RCDATA 列挙、.rc のコンパイル
 │  ├─ src/           Rust ソース（C++ 版の src/win/*.cpp と 1 対 1）
 │  └─ resources/     .rc（日英）, resource.h, command_ids.h, アイコン, マニフェスト, WebView2 SDK のライセンス
@@ -714,40 +715,40 @@ rustmd/
 ```
 
 ### 12.2 ビルド手順（概要）
-1. `web/` で `npm ci && npm run build` → `web/dist/`（minify 済みバンドル）。Windows 本体のビルドでは `src-win/build.rs` がこれを受け持つ（`MDVIEW_WEB_BUILD=0` で止められる）。`npm ci` は `package-lock.json` の SHA-1 が `node_modules/.lock-hash` と違うときだけ実行し（test-web スキルと同じ印）、`npm run build` は `dist/main.js` が `web/src` などより古いときに実行する。`web/` を直して `cargo build` だけを実行しても、古い `dist/` が埋め込まれることはない（`build.rs` は `web/src` と `web/dist` の変更で再実行される）
-2. `build.rs` が `web/dist/` の全ファイルを `.rc` の RCDATA として列挙し（`OUT_DIR/assets.rc`）、Rust 側の対応表（`OUT_DIR/assets_table.rs`）を作り、`resources/mdview.rc`・ライセンス・マニフェストとまとめて rc.exe でコンパイルする（`embed-resource`）
+1. `web/` で `npm ci && npm run build` → `web/dist/`（minify 済みバンドル）。Windows 本体のビルドでは `src-win/build.rs` がこれを受け持つ（`RUSTMD_WEB_BUILD=0` で止められる）。`npm ci` は `package-lock.json` の SHA-1 が `node_modules/.lock-hash` と違うときだけ実行し（test-web スキルと同じ印）、`npm run build` は `dist/main.js` が `web/src` などより古いときに実行する。`web/` を直して `cargo build` だけを実行しても、古い `dist/` が埋め込まれることはない（`build.rs` は `web/src` と `web/dist` の変更で再実行される）
+2. `build.rs` が `web/dist/` の全ファイルを `.rc` の RCDATA として列挙し（`OUT_DIR/assets.rc`）、Rust 側の対応表（`OUT_DIR/assets_table.rs`）を作り、`resources/rustmd.rc`・ライセンス・マニフェストとまとめて rc.exe でコンパイルする（`embed-resource`）
    - 通常のコマンドプロンプトからは `build.cmd`（cargo が MSVC のリンカを、`embed-resource` が Windows SDK の rc.exe を探すので、開発者コマンドプロンプトは要らない）。`build.cmd --test` はテストまで実行し、CI もこれを使う。`build.cmd --arch arm64` は x64 の PC で ARM64 版をクロスビルドする（`aarch64-pc-windows-msvc`、「ARM64 用 C++ ビルドツール」が必要。WebView2 の静的ローダーは `webview2-com-sys` がアーキテクチャに合わせて選ぶ）。CI は `windows-arm64` ジョブでビルドし、PE ヘッダが ARM64 であることを確かめる（ARM64 のテストと計測は ARM64 の実機が必要なため行わない）
-3. `--release`（`opt-level = 3`、LTO、`codegen-units = 1`、`panic = "abort"`）、`+crt-static` でビルド → `target/<triple>/release/mdview.exe` 単体
+3. `--release`（`opt-level = 3`、LTO、`codegen-units = 1`、`panic = "abort"`）、`+crt-static` でビルド → `target/<triple>/release/rustmd.exe` 単体
 4. GitHub Actions の `ci` ワークフローで、Web（型チェック・lint・vitest とカバレッジ）、コア（Linux、fmt・clippy・テスト、Windows ターゲットでの clippy、ライセンス表記の確認）、Windows 本体（`build.cmd --test`）を並列に検証する。npm、`node_modules`、cargo のキャッシュは `actions/cache` で再利用する
-5. `v<版>` タグの push で `release` ワークフローが `ci` を呼び、`mdview.exe` を GitHub Release に公開する（12.3）
+5. `v<版>` タグの push で `release` ワークフローが `ci` を呼び、`rustmd.exe` を GitHub Release に公開する（12.3）
 
 ### 12.3 配布物
 
-配布物は **`mdview.exe` 1 ファイル**とする（zip にまとめない。インストーラも作らない）。Web 資産は RCDATA、CRT は `+crt-static`、WebView2 Loader は静的リンクなので exe 単体で動作する。リリースには次を添付する。
+配布物は **`rustmd.exe` 1 ファイル**とする（zip にまとめない。インストーラも作らない）。Web 資産は RCDATA、CRT は `+crt-static`、WebView2 Loader は静的リンクなので exe 単体で動作する。リリースには次を添付する。
 
 | ファイル | 内容 |
 |---|---|
-| `mdview.exe` | 本体（x64） |
-| `mdview-arm64.exe` | 本体（ARM64。Snapdragon などの Windows on ARM 用） |
+| `rustmd.exe` | 本体（x64） |
+| `rustmd-arm64.exe` | 本体（ARM64。Snapdragon などの Windows on ARM 用） |
 | `*.sha256` | チェックサム |
 | `THIRD-PARTY-NOTICES.txt` | 第三者ライセンス表示 |
 | `WebView2-LICENSE.txt` | WebView2 SDK のライセンス原文 |
 
 exe にはコード署名をしない。初回起動時に SmartScreen の警告が出ることがあるため、README に「詳細情報 → 実行」で起動できることと、`*.sha256` で確かめる方法を書く。
 
-`mdview.ini.sample` と `themes/` はリポジトリから入手する。`mdview.ini` が無いときは、既定値のテンプレート（コメント付き）を終了時に exe と同じフォルダへ書き出す（7 章）。
+`rustmd.ini.sample` と `themes/` はリポジトリから入手する。`rustmd.ini` が無いときは、既定値のテンプレート（コメント付き）を終了時に exe と同じフォルダへ書き出す（7 章）。
 
 - 本体は MIT License。
 - exe には第三者ライブラリ（CodeMirror, markdown-it, KaTeX, Mermaid, DOMPurify, highlight.js, windows / webview2-com / serde_json などのクレート, WebView2 SDK 等）を埋め込むため、
   各ライセンスの著作権表示を `THIRD-PARTY-NOTICES.txt` にまとめて同梱する。npm 依存分は `web/tools/notices.mjs`、Rust のクレート分は `tools/rust-notices.py`（`cargo metadata` から exe にリンクされるクレートを集める。手続き的マクロなどビルド時だけのものは除く）で生成し、WebView2 SDK の項は手書きで管理する。CI は両方の生成結果と差がないことを確かめる。
-- `THIRD-PARTY-NOTICES.txt` と WebView2 SDK のライセンス原文は exe に RCDATA（900, 901）として埋め込む。「ヘルプ > バージョン情報」のボタンで両者をつないだテキストをデータフォルダ（`mdview.data`）に書き出し、既定のアプリで開く。exe 単体で配布してもライセンス表記を表示できる。
+- `THIRD-PARTY-NOTICES.txt` と WebView2 SDK のライセンス原文は exe に RCDATA（900, 901）として埋め込む。「ヘルプ > バージョン情報」のボタンで両者をつないだテキストをデータフォルダ（`rustmd.data`）に書き出し、既定のアプリで開く。exe 単体で配布してもライセンス表記を表示できる。
 - GPL 等のコピーレフト系ライセンスの依存は追加しない。
 - Web 資産のうち js / css / html は、Windows の圧縮 API（`cabinet.dll`）で圧縮して埋め込む（`tools/pack-assets.ps1`）。ページが要求したときに exe が同じ API で展開して返す。起動時に読むものは展開の速い XPRESS_HUFF、初回利用時に読む `mermaid.js` / `katex.js` / `vim.js` は縮む LZMS を使う。追加のライブラリは要らず、exe は約 5.8 MB から約 2.8 MB になる。フォント（woff2）は圧縮済みなのでそのまま埋め込む。
   WebView2 は `WebResourceRequested` の応答に付けた `Content-Encoding` を展開しないため、ヘッダーでの圧縮配信は使えない。
 
 ---
 
-- **配布物の作成**：CI（`.github/workflows/ci.yml` の windows ジョブ）が上記のファイルをアーティファクト `mdview-<版>-win-x64` として毎回作る。
+- **配布物の作成**：CI（`.github/workflows/ci.yml` の windows ジョブ）が上記のファイルをアーティファクト `rustmd-<版>-win-x64` として毎回作る。
   リリースはタグの push でだけ行う。`Cargo.toml` の `[workspace.package] version` と `web/package.json` の `version` を上げて main にマージしたあと、そのコミットに `v<版>` タグを付けて push すると、`release` ワークフローがリリースを作り、x64 と ARM64 の exe、チェックサム、ライセンス原文を添付して公開する。版を上げてマージしただけではリリースしない。
   タグと 2 つの版が一致しないと失敗する。同じ版のリリースが既にあれば、そこへ添付する（再実行は Actions 画面から ref にタグを選んで手動実行する）。
 - ローカルでは `build.cmd`（Web 資産と exe をビルド）を使う。
@@ -791,7 +792,7 @@ basic は最初の計測で、WebView2 のプロファイルの作成を含む�
 
 移植後の Windows CI で見つけて直した言語の違いによる不具合：空の文字列を `DrawTextW` に渡したとき、空の Rust スライスの実在しない番地（0x2）を読ませて起動直後に落ちていた（3.5）。原因はログの例外記録（`[General] Log=1` のときアクセス違反などのスタックを書く。`log.rs`）で特定した。
 
-表示言語：日本語（既定）と英語。`[General] Language=ja|en`（設定ダイアログの「言語 / Language」）で選び、次回の起動から反映する。英語の文字列とダイアログは `src-win/resources/mdview_en.rc`（`LANGUAGE LANG_ENGLISH`）にあり、起動時に `SetThreadUILanguage` で使うリソースを選ぶ。ページ側（検索パネルなど）は `config.apply` の `language` で同じ言語にする（起動時の言語を送るので、ネイティブとページの言語は常に一致する）。
+表示言語：日本語（既定）と英語。`[General] Language=ja|en`（設定ダイアログの「言語 / Language」）で選び、次回の起動から反映する。英語の文字列とダイアログは `src-win/resources/rustmd_en.rc`（`LANGUAGE LANG_ENGLISH`）にあり、起動時に `SetThreadUILanguage` で使うリソースを選ぶ。ページ側（検索パネルなど）は `config.apply` の `language` で同じ言語にする（起動時の言語を送るので、ネイティブとページの言語は常に一致する）。
 
 vi モード：「表示 > vi モード」（`[Editor] ViMode`）で CodeMirror に vi のキー操作（`@replit/codemirror-vim`）を加える。ライブラリは `dist/vim.js` に分け、オンにしたときに初めて読み込む（オフのままなら起動時間とメモリに影響しない）。`dist/vim.js` は本体と同じ CodeMirror のモジュールを使う必要があるため、`build.mjs` の `shared-codemirror` プラグインが `@codemirror/*` の import を `src/editor/cm-shared.ts` が公開する本体側のモジュールに差し替える。
 
@@ -833,11 +834,12 @@ Rust 版での決定：
 | 2026-11-29 | 初期化時の Tauri v2 による設計（UI をすべて Web 側に置く案）をやめ、C++ 版 mdview をそのまま移植する。Win32 の外枠と WebView2 1 つの構成、Bridge の形式、`web/` は C++ 版と同じにし、言語の違いで要る変更だけを加える（3.5） | 動いている実装と設計を引き継ぎ、作り直しの手戻りを避ける |
 | 2026-11-29 | Win32 / WebView2 は `windows` と `webview2-com` クレート、ローダーは `WebView2LoaderStatic.lib` を自前の宣言で静的リンクする | DLL を増やさない（3.3）。`webview2-com-sys` のローダー宣言は DLL の import のため |
 | 2026-11-29 | ビルドは cargo の `build.rs` に CMake の役を移す。Linux の開発コンテナでは Windows ターゲットの clippy で型検査し、実行は Windows CI で確かめる | Linux では exe を実行できない |
-| 2026-11-30 | Linux からも xwin（MSVC の CRT と Windows SDK）＋llvm-rc＋lld-link で exe をリンクできるようにする（`MDVIEW_XWIN_SDK`）。静的 WebView2 ローダーは C++ 標準ライブラリを要るので libcpmt を明示的にリンクする | Windows CI の回数を抑えつつ、リンクとリソースの誤りを手元で見つける |
+| 2026-11-30 | Linux からも xwin（MSVC の CRT と Windows SDK）＋llvm-rc＋lld-link で exe をリンクできるようにする（`RUSTMD_XWIN_SDK`）。静的 WebView2 ローダーは C++ 標準ライブラリを要るので libcpmt を明示的にリンクする | Windows CI の回数を抑えつつ、リンクとリソースの誤りを手元で見つける |
+| 2026-11-30 | アプリ名を mdview から rustmd に変える。exe・設定ファイル・データフォルダ・関連付けの ProgID・内部の仮想ホスト（`app.rustmd` など）・クレート名もそろえる。`mdview.ini` / `mdview.data` は読まない | C++ 版 mdview と区別するため。移行処理は持たず、コードを単純に保つ |
 
 ## 16. 実装上の構成ルール（テスト容易性）
 
 - OS 非依存のロジック（INI パーサ、エンコード判定、キー文字列解析、パス検証、セッション JSON 等）は
   `crates/core/` に置き、`windows` クレートに依存しない。Linux 上でも `cargo test` を実行できるようにする。
-- Win32 / WebView2 依存コードは `src-win/` に置き、`crates/core/` のトレイト（`LegacyCodec` など）を実装する。`src-win` のモジュールは `#[cfg(windows)]`。Linux では `cargo clippy -p mdview --target x86_64-pc-windows-msvc` で型検査する。
+- Win32 / WebView2 依存コードは `src-win/` に置き、`crates/core/` のトレイト（`LegacyCodec` など）を実装する。`src-win` のモジュールは `#[cfg(windows)]`。Linux では `cargo clippy -p rustmd --target x86_64-pc-windows-msvc` で型検査する。
 - Web 側は `chrome.webview` への依存を `bridge.ts` に閉じ込め、テスト時はモックに差し替えてヘッドレス Chromium で動作確認できるようにする。

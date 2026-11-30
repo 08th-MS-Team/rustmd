@@ -1,4 +1,4 @@
-use mdview_core::text_codec::*;
+use rustmd_core::text_codec::*;
 
 /// Stand-in for the Win32 code page conversion: knows exactly one CP932 string.
 struct FakeLegacy;

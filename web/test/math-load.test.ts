@@ -20,7 +20,7 @@ describe('loadMath', () => {
 
   it('katex.js と katex.css が読み込まれたとき、同じ API を返し、以後は同期で描画できる', async () => {
     const pending = loadMath();
-    window.__mdviewKatex = katex;
+    window.__rustmdKatex = katex;
     document.head.querySelector('script[src="katex.js"]')!.dispatchEvent(new Event('load'));
     expect(isMathReady()).toBe(false);
     document.head.querySelector('link[href="katex.css"]')!.dispatchEvent(new Event('load'));

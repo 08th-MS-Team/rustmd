@@ -1,4 +1,4 @@
-use mdview_core::utf::*;
+use rustmd_core::utf::*;
 
 #[test]
 fn valid_utf8() {

@@ -1,4 +1,4 @@
-use mdview_core::file_change::*;
+use rustmd_core::file_change::*;
 
 #[test]
 fn external_change_classification() {

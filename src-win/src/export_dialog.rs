@@ -1,8 +1,8 @@
 //! Options asked before an export or print (design doc 4.1 / 6.8). They are the [Export] settings and are
 //! kept as the new defaults.
 
-use mdview_core::ini::IniFile;
-use mdview_core::settings::{
+use rustmd_core::ini::IniFile;
+use rustmd_core::settings::{
     load_settings, margins_text, parse_margins, store_settings, ExportSettings,
 };
 use windows::core::PCWSTR;

@@ -1,4 +1,4 @@
-use mdview_core::path_util::*;
+use rustmd_core::path_util::*;
 
 #[test]
 fn parent_directory_and_file_name() {

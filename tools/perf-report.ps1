@@ -44,7 +44,7 @@ foreach ($file in Get-ChildItem $Current -Filter *.json | Sort-Object Name) {
   }
 }
 $exe = (Get-ChildItem $Current -Filter *.json | Select-Object -First 1 | ForEach-Object { Get-Content $_.FullName -Raw | ConvertFrom-Json }).exeMB
-$header = "### 性能（mdview.exe $exe MB）"
+$header = "### 性能（rustmd.exe $exe MB）"
 if (-not $Baseline -or -not (Test-Path $Baseline)) { $header += "`n`nmain の基準値がまだ無いため、比較なし。" }
 $md = (@($header, '') + $rows) -join "`n"
 Write-Output $md

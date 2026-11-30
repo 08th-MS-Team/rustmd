@@ -1,4 +1,4 @@
-// Resource identifiers shared by mdview.rc and the Rust code (src-win/src/resource.rs mirrors them; a test keeps both equal).
+// Resource identifiers shared by rustmd.rc and the Rust code (src-win/src/resource.rs mirrors them; a test keeps both equal).
 // Command titles live in the STRINGTABLE under the command id itself (see command_ids.h).
 #pragma once
 

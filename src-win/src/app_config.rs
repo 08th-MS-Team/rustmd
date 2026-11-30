@@ -1,8 +1,8 @@
-//! mdview.ini next to the exe: loading, typed settings, key map and write-back (design doc ch.7).
+//! rustmd.ini next to the exe: loading, typed settings, key map and write-back (design doc ch.7).
 
-use mdview_core::ini::IniFile;
-use mdview_core::keymap::KeyMap;
-use mdview_core::settings::{default_ini_text, load_settings, store_view_state, Settings};
+use rustmd_core::ini::IniFile;
+use rustmd_core::keymap::KeyMap;
+use rustmd_core::settings::{default_ini_text, load_settings, store_view_state, Settings};
 
 use crate::file_io::{read_file, write_file_atomic};
 
@@ -29,9 +29,9 @@ pub struct AppConfig {
 }
 
 impl AppConfig {
-    /// Reads <exe dir>\mdview.ini. A missing file yields the commented default template.
+    /// Reads <exe dir>\rustmd.ini. A missing file yields the commented default template.
     pub fn load(&mut self) {
-        self.path = format!("{}\\mdview.ini", exe_directory());
+        self.path = format!("{}\\rustmd.ini", exe_directory());
         let bytes = read_file(&self.path);
         self.exists = bytes.is_ok();
         let text = match bytes {

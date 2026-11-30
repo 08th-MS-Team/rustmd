@@ -25,7 +25,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: mdview のバージョン
+      label: rustmd のバージョン
       description: ヘルプ > バージョン情報
     validations:
       required: true
@@ -38,4 +38,4 @@ body:
     id: log
     attributes:
       label: ログ・スクリーンショット
-      description: '`[General] Log=1` で mdview.data\mdview.log に出力される。個人情報は消してから貼る。'
+      description: '`[General] Log=1` で rustmd.data\rustmd.log に出力される。個人情報は消してから貼る。'

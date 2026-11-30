@@ -1,7 +1,7 @@
-﻿# Measures mdview.exe startup and memory for one document (design doc 6.4). Used by CI.
-#   pwsh tools/perf-probe.ps1 -Exe target/x86_64-pc-windows-msvc/release/mdview.exe -Doc tests/fixtures/basic.md -Label basic -Out perf/basic.json
+﻿# Measures rustmd.exe startup and memory for one document (design doc 6.4). Used by CI.
+#   pwsh tools/perf-probe.ps1 -Exe target/x86_64-pc-windows-msvc/release/rustmd.exe -Doc tests/fixtures/basic.md -Label basic -Out perf/basic.json
 # The exe is copied into a scratch folder with [General] Log=1 so its perf marks (log::mark) are
-# written to mdview.data/mdview.log. Memory is the sum over mdview.exe and all of its descendants
+# written to rustmd.data/rustmd.log. Memory is the sum over rustmd.exe and all of its descendants
 # (the WebView2 browser, renderer, GPU and utility processes), sampled after the page settles.
 # The window is shown without activation (it never takes the focus) and, when there is more than one
 # display, placed on a secondary one so a local run does not cover the desktop (-Display picks another).
@@ -27,7 +27,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace MdviewPerf {
+namespace RustmdPerf {
   public static class Win {
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
 
@@ -38,7 +38,7 @@ namespace MdviewPerf {
     [DllImport("user32.dll")] static extern bool GetMonitorInfoW(IntPtr monitor, ref MONITORINFO info);
     [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
 
-    // Work areas in physical pixels (the coordinates mdview saves in [Window]): primary first, then left to right.
+    // Work areas in physical pixels (the coordinates rustmd saves in [Window]): primary first, then left to right.
     public static RECT[] WorkAreas() {
       IntPtr old = SetThreadDpiAwarenessContext(new IntPtr(-4));  // PER_MONITOR_AWARE_V2
       var primary = new List<RECT>();
@@ -108,14 +108,14 @@ function Read-Mark([string]$LogPath, [string]$Name) {
   return $null
 }
 
-$work = Join-Path ([IO.Path]::GetTempPath()) "mdview-perf-$Label-$PID"
+$work = Join-Path ([IO.Path]::GetTempPath()) "rustmd-perf-$Label-$PID"
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
-$exeCopy = Join-Path $work 'mdview.exe'
+$exeCopy = Join-Path $work 'rustmd.exe'
 Copy-Item $Exe $exeCopy
 $extra = ($General | ForEach-Object { "$_`r`n" }) -join ''
 if ($Preview) { $extra += "[Preview]`r`n" + (($Preview | ForEach-Object { "$_`r`n" }) -join '') }
-$areas = [MdviewPerf.Win]::WorkAreas()
+$areas = [RustmdPerf.Win]::WorkAreas()
 $index = if ($Display -gt 0) { $Display - 1 } elseif ($areas.Count -gt 1) { 1 } else { -1 }
 if ($index -ge $areas.Count) { throw "no display $Display (found $($areas.Count))" }
 if ($index -ge 0) {
@@ -126,19 +126,19 @@ if ($index -ge 0) {
   $extra += "[Window]`r`nX=$($a.Left)`r`nY=$($a.Top)`r`nWidth=$w`r`nHeight=$h`r`nMaximized=0`r`n"
   Write-Host "window: display $($index + 1) of $($areas.Count) at ($($a.Left), $($a.Top)), ${w}x${h}"
 }
-Set-Content -Path (Join-Path $work 'mdview.ini') -Value "[General]`r`nLog=1`r`nSingleInstance=0`r`n$extra" -Encoding utf8
-$log = Join-Path $work 'mdview.data\mdview.log'
+Set-Content -Path (Join-Path $work 'rustmd.ini') -Value "[General]`r`nLog=1`r`nSingleInstance=0`r`n$extra" -Encoding utf8
+$log = Join-Path $work 'rustmd.data\rustmd.log'
 $docPath = (Resolve-Path $Doc).Path
 
 # SW_SHOWNOACTIVATE: the window appears behind the active one and never takes the focus.
-$proc = Get-Process -Id ([MdviewPerf.Win]::Start($exeCopy, "`"$docPath`"", 4))
+$proc = Get-Process -Id ([RustmdPerf.Win]::Start($exeCopy, "`"$docPath`"", 4))
 $null = $proc.Handle  # keeps a handle so that ExitCode can be read after an early exit
 try {
   $deadline = (Get-Date).AddSeconds($TimeoutSec)
   while ($null -eq (Read-Mark $log 'first.render')) {
     if ($proc.HasExited) {
       if (Test-Path $log) { Get-Content $log | Write-Host }
-      throw "mdview.exe exited early (code $($proc.ExitCode))"
+      throw "rustmd.exe exited early (code $($proc.ExitCode))"
     }
     if ((Get-Date) -gt $deadline) {
       if (Test-Path $log) { Get-Content $log | Write-Host }
@@ -150,7 +150,7 @@ try {
   $tree = Get-ProcessTree $proc.Id
   # Minimized: the app hides the page and asks WebView2 for MemoryUsageTargetLevel LOW.
   $proc.Refresh()
-  [void][MdviewPerf.Win]::ShowWindow($proc.MainWindowHandle, 7)  # SW_SHOWMINNOACTIVE (SW_MINIMIZE activates another window)
+  [void][RustmdPerf.Win]::ShowWindow($proc.MainWindowHandle, 7)  # SW_SHOWMINNOACTIVE (SW_MINIMIZE activates another window)
   Start-Sleep -Seconds $SettleSec
   $minimized = Get-ProcessTree $proc.Id
   $result = [ordered]@{

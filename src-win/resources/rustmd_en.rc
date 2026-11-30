@@ -1,10 +1,10 @@
-// English UI resources, included from mdview.rc. Keep the same ids and dialog layout as the Japanese
+// English UI resources, included from rustmd.rc. Keep the same ids and dialog layout as the Japanese
 // resources; [General] Language=en selects these through SetThreadUILanguage (src/win/main.cpp).
 LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 
 STRINGTABLE
 BEGIN
-    IDS_APP_NAME "mdview"
+    IDS_APP_NAME "rustmd"
     IDS_UNTITLED "Untitled"
     IDS_CONFIRM_SAVE "Save changes to ""%1""?"
     IDS_ERR_OPEN "Could not open the file.\n%1\n\n%2"
@@ -39,7 +39,7 @@ BEGIN
     IDS_CONFIRM_RELOAD_DIRTY """%1"" was changed by another app. Reload it?\n\nUnsaved edits in this tab will be lost (Undo brings them back)."
     IDS_STATUS_RELOADED "Reloaded: %1"
     IDS_STATUS_FILE_MISSING "File not found (deleted or moved): %1"
-    IDS_ABOUT_TITLE "mdview %1"
+    IDS_ABOUT_TITLE "rustmd %1"
     IDS_ABOUT_NOTICES "Third-party &licenses"
     IDS_ERR_NOTICES_MISSING "Could not show the license texts.\n%1"
     IDS_SETTINGS_INVALID "The following values are not valid.\n%1"
@@ -54,13 +54,13 @@ BEGIN
     IDS_STATUS_RECOVERING "Restarting the view..."
     IDS_STATUS_RECOVERED "The view (WebView2) stopped unexpectedly and was restarted"
     IDS_WARN_RECOVER_LOST "The view (WebView2) stopped unexpectedly and was restarted. Unsaved edits of these tabs could not be restored; they were reopened from their files: %1"
-    IDS_ERR_WEBVIEW_CRASHED "The view (WebView2) stopped repeatedly in a short time, so it is no longer restarted. Please restart mdview."
+    IDS_ERR_WEBVIEW_CRASHED "The view (WebView2) stopped repeatedly in a short time, so it is no longer restarted. Please restart rustmd."
     IDS_STATUS_AUTOSAVED "Auto-saved: %1"
     IDS_STATUS_AUTOSAVE_FAILED "Auto-save failed: %1"
     IDS_ERR_RECENT_MISSING "File not found. It is removed from the recent files.\n%1"
     IDS_RECENT_EMPTY "(none)"
     IDS_ASSOC_TYPE_NAME "Markdown document"
-    IDS_ASSOC_REGISTERED "mdview was added to ""Open with"" (%1).\n\nTo make it the default app, right-click a file in Explorer, choose ""Open with"" > ""Choose another app"", select mdview and choose ""Always"".\n\nRegister again after moving the exe."
+    IDS_ASSOC_REGISTERED "rustmd was added to ""Open with"" (%1).\n\nTo make it the default app, right-click a file in Explorer, choose ""Open with"" > ""Choose another app"", select rustmd and choose ""Always"".\n\nRegister again after moving the exe."
     IDS_ASSOC_UNREGISTERED "The file association was removed."
     IDS_ERR_ASSOC "Could not write to the registry.\n%1"
     IDS_OUTLINE_FILTER_CUE "Filter headings"
@@ -74,7 +74,7 @@ BEGIN
     IDS_STATUS_ZOOM "Zoom: editor %1%, preview %2%"
     IDS_OPT_LANG_JA "日本語"
     IDS_OPT_LANG_EN "English"
-    IDS_STATUS_LANGUAGE_RESTART "Language and GPU changes take effect when mdview is restarted"
+    IDS_STATUS_LANGUAGE_RESTART "Language and GPU changes take effect when rustmd is restarted"
     IDS_CONFIRM_RELOAD_COMMAND "Reload ""%1"" from the file?\n\nUnsaved edits will be lost (Undo brings them back)."
 END
 
@@ -160,7 +160,7 @@ BEGIN
     CMD_SETTINGS "&Settings..."
     CMD_ASSOC_REGISTER "&Register in ""Open with"""
     CMD_ASSOC_UNREGISTER "&Unregister"
-    CMD_HELP_ABOUT "&About mdview"
+    CMD_HELP_ABOUT "&About rustmd"
     CMD_TAB_CLOSE_OTHERS "Close &Other Tabs"
     CMD_TAB_CLOSE_RIGHT "Close Tabs to the &Right"
     CMD_TAB_COPY_PATH "Copy &Path"
