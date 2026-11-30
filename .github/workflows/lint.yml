@@ -1,0 +1,65 @@
+name: lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prettier:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run format:check
+
+  # Lints the workflow files themselves (expressions, shell snippets via shellcheck).
+  actionlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run actionlint
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          ./actionlint -color
+
+  # Developers run tools/*.ps1 with the Windows PowerShell 5.1 that ships with Windows, while CI steps
+  # use pwsh 7. Check the scripts parse in 5.1 and smoke-test make-large-doc.ps1 there, so .NET Core-only
+  # APIs (such as the two-argument Path.GetFullPath) are caught.
+  powershell-5:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Parse tools/*.ps1 with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          $failed = $false
+          foreach ($file in Get-ChildItem tools -Filter *.ps1) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$errors) | Out-Null
+            foreach ($e in $errors) { Write-Output "::error file=tools/$($file.Name),line=$($e.Extent.StartLineNumber)::$($e.Message)"; $failed = $true }
+          }
+          if ($failed) { exit 1 }
+      - name: Run make-large-doc.ps1 with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          .\tools\make-large-doc.ps1 -Out perf-docs\relative.md -TargetKB 32
+          .\tools\make-large-doc.ps1 -Out (Join-Path $env:RUNNER_TEMP 'absolute.md') -TargetKB 32
+          if (-not (Test-Path perf-docs\relative.md) -or -not (Test-Path (Join-Path $env:RUNNER_TEMP 'absolute.md'))) { exit 1 }
