@@ -29,6 +29,17 @@ updates:
       windows:
         patterns: ['windows*', 'webview2-com*']
     open-pull-requests-limit: 5
+    ignore:
+      # windows / windows-core must stay on the version webview2-com is built against: a second
+      # windows-core in Cargo.lock breaks the COM types shared with webview2-com. Dependabot bumps them
+      # one by one (e.g. windows-core 0.62 -> 0.100 alone), so 0.x minor/major updates are done by hand
+      # together with webview2-com. Patch updates still come in.
+      - dependency-name: 'windows'
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: 'windows-core'
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: 'webview2-com*'
+        update-types: [version-update:semver-major, version-update:semver-minor]
 
   - package-ecosystem: github-actions
     directory: /
