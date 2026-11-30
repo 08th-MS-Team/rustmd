@@ -1,10 +1,10 @@
 //! Maps request URLs of the embedded web UI to asset names (design doc ch.10: no path may escape the asset set).
 
 /// Origin the embedded UI is served from.
-pub const APP_ORIGIN: &str = "https://app.mdview";
+pub const APP_ORIGIN: &str = "https://app.rustmd";
 
-/// Origin under which a tab's document folder is served: https://doc.mdview/<tabId>/<relative path>.
-pub const DOC_ORIGIN: &str = "https://doc.mdview";
+/// Origin under which a tab's document folder is served: https://doc.rustmd/<tabId>/<relative path>.
+pub const DOC_ORIGIN: &str = "https://doc.rustmd";
 
 fn starts_with_no_case(s: &str, prefix: &str) -> bool {
     s.len() >= prefix.len() && s.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes())
@@ -24,7 +24,7 @@ pub fn asset_path_from_url(url: &str, origin: &str) -> Option<String> {
         return None;
     }
     let rest = &url[origin.len()..];
-    // Also rejects "https://app.mdview.evil/".
+    // Also rejects "https://app.rustmd.evil/".
     let rest = rest.strip_prefix('/')?;
     let rest = strip_query(rest);
     if rest.is_empty() {
@@ -167,7 +167,7 @@ pub fn doc_file_from_url(url: &str) -> Option<DocFileRequest> {
     })
 }
 
-/// Base URL handed to the page for a tab ("https://doc.mdview/3/").
+/// Base URL handed to the page for a tab ("https://doc.rustmd/3/").
 pub fn doc_base_url(tab_id: i32) -> String {
     format!("{DOC_ORIGIN}/{tab_id}/")
 }

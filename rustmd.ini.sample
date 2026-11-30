@@ -1,4 +1,4 @@
-; mdview 設定ファイル (UTF-8)
+; rustmd 設定ファイル (UTF-8)
 ; 値を変更したら「ツール > 設定の再読込」で反映できます。主な項目は「ツール > 設定」でも変更できます。
 
 [General]
@@ -10,7 +10,7 @@ RestoreUntitled=1       ; 1: 無題のタブも内容ごと復元する（終了
 AutoReload=1            ; 1: 外部で変更されたファイルを、未編集なら確認せずに再読込する
 AutoSave=0              ; 秒。保存済みのファイルの変更を自動で保存する（0 で無効、最短 5）
 Backup=0                ; 1: 保存のたびに直前の内容を <ファイル名>.bak に残す
-Log=0                   ; 1: エラーなどを mdview.data\mdview.log に記録する
+Log=0                   ; 1: エラーなどを rustmd.data\rustmd.log に記録する
 DefaultEncoding=UTF-8   ; 新規文書: UTF-8 / UTF-8-BOM / UTF-16LE / Shift_JIS
 DefaultEol=CRLF         ; 新規文書: CRLF / LF
 Extensions=.md;.markdown;.mdown;.mkd;.txt

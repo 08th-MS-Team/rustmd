@@ -14,8 +14,8 @@ node_modules/
 /tests/fixtures/generated/
 
 # Runtime data created next to the exe during local runs
-mdview.data/
-mdview.ini.bak
+rustmd.data/
+rustmd.ini.bak
 
 # Editors / OS
 .vscode/

@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 
 use crate::ini::IniFile;
 
-/// Keys accepted in [Theme] (mdview.ini and themes\*.ini), in display order.
+/// Keys accepted in [Theme] (rustmd.ini and themes\*.ini), in display order.
 pub const THEME_COLOR_KEYS: [&str; 14] = [
     "EditorBackground",
     "EditorForeground",
@@ -147,7 +147,7 @@ fn apply_entries(
 ///  - `name`: Light / Dark / System / the base name of a theme file.
 ///  - `theme_file`: parsed themes\<name>.ini when `name` refers to a file that exists, else None.
 ///    Its [Theme] section may set Base=Light|Dark and any color key.
-///  - `overrides`: the [Theme] entries of mdview.ini (Name is ignored).
+///  - `overrides`: the [Theme] entries of rustmd.ini (Name is ignored).
 ///
 /// Unknown keys and invalid colors are reported in `warnings` and skipped.
 pub fn resolve_theme(

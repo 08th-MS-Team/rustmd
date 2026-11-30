@@ -3,8 +3,8 @@
 use std::io::{Read, Write};
 use std::os::windows::fs::OpenOptionsExt;
 
-use mdview_core::file_change::FileStamp;
-use mdview_core::text_codec::{Encoding, LegacyCodec};
+use rustmd_core::file_change::FileStamp;
+use rustmd_core::text_codec::{Encoding, LegacyCodec};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{GetLastError, ERROR_FILE_TOO_LARGE, ERROR_WRITE_FAULT};
 use windows::Win32::Globalization::{
@@ -48,7 +48,7 @@ pub fn read_file(path: &str) -> Result<Vec<u8>, u32> {
 /// Writes to a temporary file in the same folder, then replaces the target, so a failed save never
 /// leaves a truncated file behind. With `backup`, the previous content is kept as <path>.bak.
 pub fn write_file_atomic(path: &str, bytes: &[u8], backup: bool) -> Result<(), u32> {
-    let temp = format!("{path}.~mdview-{}.tmp", std::process::id());
+    let temp = format!("{path}.~rustmd-{}.tmp", std::process::id());
     let written = (|| {
         let mut file = std::fs::OpenOptions::new()
             .write(true)

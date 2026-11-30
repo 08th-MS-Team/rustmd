@@ -1,4 +1,4 @@
-use mdview_core::bridge_message::*;
+use rustmd_core::bridge_message::*;
 use serde_json::{json, Value};
 
 #[test]

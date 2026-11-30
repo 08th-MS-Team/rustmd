@@ -42,7 +42,7 @@ pub const WM_TAB_MOVE: u32 = WM_APP + 23;
 /// Sent to the parent: double click on the empty area.
 pub const WM_TAB_NEW: u32 = WM_APP + 24;
 
-const CLASS: PCWSTR = w!("mdview.TabBar");
+const CLASS: PCWSTR = w!("rustmd.TabBar");
 
 #[derive(Clone, Debug, Default)]
 pub struct Item {

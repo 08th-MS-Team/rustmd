@@ -1,7 +1,7 @@
-//! OS-independent logic for mdview (port of the C++ `src/core`).
+//! OS-independent logic for rustmd (port of the C++ `src/core`).
 //!
 //! Nothing in this crate may depend on Windows APIs or a GUI toolkit,
-//! so that `cargo test -p mdview-core` runs on Linux (design doc ch.16).
+//! so that `cargo test -p rustmd-core` runs on Linux (design doc ch.16).
 
 pub mod asset_path;
 pub mod association;
@@ -19,8 +19,8 @@ pub mod text_codec;
 pub mod theme;
 pub mod utf;
 
-/// Application name used for file names such as `mdview.ini`.
-pub const APP_NAME: &str = "mdview";
+/// Application name used for file names such as `rustmd.ini`.
+pub const APP_NAME: &str = "rustmd";
 
 /// Crate version (same as the workspace version).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -1,4 +1,4 @@
-//! mdview.exe: entry point (port of src/win/main.cpp). Settings, single-instance hand-over, message loop.
+//! rustmd.exe: entry point (port of src/win/main.cpp). Settings, single-instance hand-over, message loop.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 // A constant that fails to resolve in a `match` arm would become a catch-all binding.
 #![deny(unreachable_patterns, non_snake_case, bindings_with_variant_name)]
@@ -46,7 +46,7 @@ mod web_host;
 
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("mdview.exe needs Windows. On other systems only crates/core is built and tested.");
+    eprintln!("rustmd.exe needs Windows. On other systems only crates/core is built and tested.");
     std::process::exit(1);
 }
 
@@ -161,7 +161,7 @@ mod app {
             config.load();
             // Opened before any window exists so a crash during start-up is logged too (Log=1).
             crate::log::open(
-                &format!("{}\\mdview.log", crate::main_window::data_directory()),
+                &format!("{}\\rustmd.log", crate::main_window::data_directory()),
                 config.settings.log,
             );
             crate::log::install_crash_log();
@@ -179,7 +179,7 @@ mod app {
             let mutex = CreateMutexW(
                 None,
                 false,
-                windows::core::w!("Local\\mdview.SingleInstance"),
+                windows::core::w!("Local\\rustmd.SingleInstance"),
             );
             let already_running = GetLastError() == ERROR_ALREADY_EXISTS;
             if already_running

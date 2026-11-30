@@ -3,7 +3,7 @@
 
 use std::ffi::c_void;
 
-use mdview_core::asset_path::{
+use rustmd_core::asset_path::{
     asset_path_from_url, doc_file_from_url, is_external_web_url, mime_type_for_path, APP_ORIGIN,
 };
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
@@ -37,9 +37,9 @@ use crate::log;
 use crate::strings::wide;
 use crate::ui_colors::{b_value, g_value, r_value};
 
-const START_URL: PCWSTR = w!("https://app.mdview/index.html");
-const ASSET_FILTER: PCWSTR = w!("https://app.mdview/*");
-const DOC_FILTER: PCWSTR = w!("https://doc.mdview/*");
+const START_URL: PCWSTR = w!("https://app.rustmd/index.html");
+const ASSET_FILTER: PCWSTR = w!("https://app.rustmd/*");
+const DOC_FILTER: PCWSTR = w!("https://doc.rustmd/*");
 const STGM_READ: u32 = 0;
 const STGM_SHARE_DENY_NONE: u32 = 0x40;
 
@@ -72,7 +72,7 @@ extern "C" {}
 #[link(name = "version")]
 extern "system" {}
 
-// Browser features mdview does not use (it shows local documents only): background downloads and
+// Browser features rustmd does not use (it shows local documents only): background downloads and
 // pings, component updates, translation, autofill and SmartScreen lookups, and the spare renderer
 // kept for the next navigation. About 7 MB less memory together (design doc 6.4).
 const LIGHT_BROWSER_ARGUMENTS: &str =
@@ -118,7 +118,7 @@ pub struct Callbacks {
     pub on_process_failed: Box<dyn Fn(COREWEBVIEW2_PROCESS_FAILED_KIND)>,
     /// Environment or controller creation failed.
     pub on_init_failed: Box<dyn Fn(HRESULT)>,
-    /// Absolute path of a file inside the document folder of a tab (https://doc.mdview/<tabId>/...),
+    /// Absolute path of a file inside the document folder of a tab (https://doc.rustmd/<tabId>/...),
     /// or None when the tab has no folder / the file does not exist.
     pub resolve_doc_file: ResolveDocFile,
 }
@@ -266,7 +266,7 @@ impl WebHost {
         let this = self as *mut WebHost;
         let mut token = 0i64;
 
-        // Embedded assets: every request under https://app.mdview/ is answered from RCDATA.
+        // Embedded assets: every request under https://app.rustmd/ is answered from RCDATA.
         let _ = webview
             .AddWebResourceRequestedFilter(ASSET_FILTER, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
         let _ = webview
@@ -445,7 +445,7 @@ impl WebHost {
             match stream {
                 Some(stream) => {
                     let headers = wide(&format!(
-                        "Content-Type: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nAccess-Control-Allow-Origin: https://app.mdview",
+                        "Content-Type: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nAccess-Control-Allow-Origin: https://app.rustmd",
                         mime_type_for_path(&doc.relative_path)
                     ));
                     environment.CreateWebResourceResponse(
@@ -598,7 +598,7 @@ fn eq_no_case(a: &[u16], b: &str) -> bool {
     String::from_utf16_lossy(a).to_lowercase() == b.to_lowercase()
 }
 
-fn other_mdview_running() -> bool {
+fn other_rustmd_running() -> bool {
     unsafe {
         let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
             return true; // unknown: be safe
@@ -635,8 +635,8 @@ fn other_mdview_running() -> bool {
 
 /// Called after the main window is gone: waits briefly for the WebView2 browser process `pid` to exit and
 /// ends it if it does not. A system print dialog (PrintDialog.exe) can keep it alive after the host exits,
-/// and a later mdview would then attach to that stuck process and show nothing. Does nothing while another
-/// mdview process (which shares the browser process) is running.
+/// and a later rustmd would then attach to that stuck process and show nothing. Does nothing while another
+/// rustmd process (which shares the browser process) is running.
 pub fn end_browser_process(pid: u32) {
     if pid == 0 {
         return;
@@ -666,7 +666,7 @@ pub fn end_browser_process(pid: u32) {
                     "WebView2 browser process exited after {} ms",
                     GetTickCount64() - start
                 ));
-            } else if !other_mdview_running() {
+            } else if !other_rustmd_running() {
                 log::write("WebView2 browser process still running at exit; terminating it");
                 let _ = TerminateProcess(process, 0);
             }

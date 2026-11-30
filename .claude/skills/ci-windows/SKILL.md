@@ -1,6 +1,6 @@
 ---
 name: ci-windows
-description: Linux の開発コンテナではリンクまでできない mdview の Windows 本体（src-win、WebView2、リソース埋め込み、+crt-static ビルド）を GitHub Actions の ci ワークフロー（windows ジョブ）で確認し、失敗ログから原因箇所だけを抽出する。src-win、build.rs、.rc、ワークフローを変更して push した後に使う。
+description: Linux の開発コンテナではリンクまでできない rustmd の Windows 本体（src-win、WebView2、リソース埋め込み、+crt-static ビルド）を GitHub Actions の ci ワークフロー（windows ジョブ）で確認し、失敗ログから原因箇所だけを抽出する。src-win、build.rs、.rc、ワークフローを変更して push した後に使う。
 ---
 
 # ci-windows
@@ -24,8 +24,8 @@ description: Linux の開発コンテナではリンクまでできない mdview
 |---|---|
 | `unresolved external symbol CreateCoreWebView2EnvironmentWithOptions` | `src-win/src/web_host.rs` の `WebView2LoaderStatic` の `#[link]` と、webview2-com-sys のリンク検索パス |
 | `RC1015 cannot open include file 'winres.h'` など | Windows SDK の有無（embed-resource が INCLUDE に SDK を足す） |
-| リソースに `web/dist` が無い | build.rs の npm 実行（`MDVIEW_WEB_BUILD=0` になっていないか）、`web/dist` の生成 |
+| リソースに `web/dist` が無い | build.rs の npm 実行（`RUSTMD_WEB_BUILD=0` になっていないか）、`web/dist` の生成 |
 | 実行時に WebView2Loader.dll を要求される | webview2-com の関数を直接呼んでいないか（静的ローダーの宣言だけを使う） |
 
 ## 成果物
-成功時は `mdview-<版>-win-x64` アーティファクト（`mdview.exe`、`THIRD-PARTY-NOTICES.txt`、`WebView2-LICENSE.txt`）がアップロードされる。`v<版>` タグを push したときだけ、`release` ワークフローが x64・ARM64 の exe とチェックサム、ライセンス文を添付したリリースを公開する（タグと `Cargo.toml`・`web/package.json` の版が一致しないと失敗する）。ユーザーに実機確認を頼むときはこの実行の URL を伝える。
+成功時は `rustmd-<版>-win-x64` アーティファクト（`rustmd.exe`、`THIRD-PARTY-NOTICES.txt`、`WebView2-LICENSE.txt`）がアップロードされる。`v<版>` タグを push したときだけ、`release` ワークフローが x64・ARM64 の exe とチェックサム、ライセンス文を添付したリリースを公開する（タグと `Cargo.toml`・`web/package.json` の版が一致しないと失敗する）。ユーザーに実機確認を頼むときはこの実行の URL を伝える。

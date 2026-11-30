@@ -10,27 +10,27 @@ use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 use std::sync::OnceLock;
 
-use mdview_core::asset_path::{doc_base_url, is_external_web_url};
-use mdview_core::association::{association_cleanup, association_values};
-use mdview_core::bridge_message::{
+use rustmd_core::asset_path::{doc_base_url, is_external_web_url};
+use rustmd_core::association::{association_cleanup, association_values};
+use rustmd_core::bridge_message::{
     make_bridge_event, make_bridge_request, parse_bridge_message, BridgeMessage, MessageType,
 };
-use mdview_core::clipboard_html::make_clipboard_html;
-use mdview_core::file_change::{classify_change, ExternalChange, FileStamp};
-use mdview_core::ini::IniFile;
-use mdview_core::keymap::{find_command, CommandTarget, KeyChord};
-use mdview_core::outline::{parse_outline, OutlineItem};
-use mdview_core::path_util::{markdown_link_for, parent_directory};
-use mdview_core::session::{parse_session, serialize_session, Session, SessionTab};
-use mdview_core::settings::{
+use rustmd_core::clipboard_html::make_clipboard_html;
+use rustmd_core::file_change::{classify_change, ExternalChange, FileStamp};
+use rustmd_core::ini::IniFile;
+use rustmd_core::keymap::{find_command, CommandTarget, KeyChord};
+use rustmd_core::outline::{parse_outline, OutlineItem};
+use rustmd_core::path_util::{markdown_link_for, parent_directory};
+use rustmd_core::session::{parse_session, serialize_session, Session, SessionTab};
+use rustmd_core::settings::{
     add_recent_file, has_document_extension, has_image_extension, page_setup, remove_recent_file,
     view_mode_name, web_config, ViewMode, MAX_RECENT_FILES,
 };
-use mdview_core::text_codec::{
+use rustmd_core::text_codec::{
     apply_eol, decode_text, decode_text_as, encode_text, encoding_name, eol_name, Encoding, Eol,
     TextFormat,
 };
-use mdview_core::theme::{builtin_theme, resolve_theme, theme_json, theme_kind, ThemeKind};
+use rustmd_core::theme::{builtin_theme, resolve_theme, theme_json, theme_kind, ThemeKind};
 use serde_json::{json, Value};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::PrintToPdfCompletedHandler;
@@ -97,7 +97,7 @@ use crate::util::{
 };
 use crate::web_host::{Callbacks, WebHost};
 
-pub const WINDOW_CLASS: PCWSTR = w!("mdview.MainWindow");
+pub const WINDOW_CLASS: PCWSTR = w!("rustmd.MainWindow");
 /// WM_COPYDATA dwData for "open these files" sent by a second instance (UTF-16 paths separated by '\n').
 pub const COPY_DATA_OPEN_FILES: usize = 0x4D44_5631; // "MDV1"
 
@@ -236,12 +236,12 @@ fn s(id: u32) -> String {
     load_string(id, &[])
 }
 
-/// <exe dir>\mdview.data, or %LOCALAPPDATA%\mdview when the exe folder is read-only (design doc 3.3).
+/// <exe dir>\rustmd.data, or %LOCALAPPDATA%\rustmd when the exe folder is read-only (design doc 3.3).
 /// Holds the WebView2 profile and session.json.
 pub fn data_directory() -> &'static str {
     static DIR: OnceLock<String> = OnceLock::new();
     DIR.get_or_init(|| {
-        let portable = format!("{}\\mdview.data", exe_directory());
+        let portable = format!("{}\\rustmd.data", exe_directory());
         let created =
             std::fs::create_dir(&portable).is_ok() || std::path::Path::new(&portable).is_dir();
         if created {
@@ -253,7 +253,7 @@ pub fn data_directory() -> &'static str {
         }
         match std::env::var("LOCALAPPDATA") {
             Ok(local) if !local.is_empty() => {
-                let base = format!("{local}\\mdview");
+                let base = format!("{local}\\rustmd");
                 let _ = std::fs::create_dir(&base);
                 base
             }
@@ -3047,7 +3047,7 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
             let _ = settings.SetShouldPrintBackgrounds(true);
             let _ = settings.SetShouldPrintHeaderAndFooter(e.header_footer);
             let _ = settings.SetHeaderTitle(PCWSTR(title_w.as_ptr()));
-            let _ = settings.SetFooterUri(PCWSTR(title_w.as_ptr())); // instead of the internal https://print.mdview/ address
+            let _ = settings.SetFooterUri(PCWSTR(title_w.as_ptr())); // instead of the internal https://print.rustmd/ address
         }
         let ptr = self as *mut MainWindow;
         let target = path.to_owned();
@@ -3105,7 +3105,7 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
 
     fn apply_settings(&mut self, reloaded: bool) {
         log::open(
-            &format!("{}\\mdview.log", data_directory()),
+            &format!("{}\\rustmd.log", data_directory()),
             self.config.settings.log,
         );
         self.sidebar

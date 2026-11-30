@@ -1,6 +1,6 @@
 //! Colors of the native UI parts, derived from the active theme.
 
-use mdview_core::theme::Theme;
+use rustmd_core::theme::Theme;
 use windows::Win32::Foundation::COLORREF;
 
 pub const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {

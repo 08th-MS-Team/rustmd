@@ -3,7 +3,7 @@
 #![allow(dead_code)] // the full set mirrors resource.h
 
 #[allow(unused_imports)] // used by the Windows modules only
-pub use mdview_core::command_ids::*;
+pub use rustmd_core::command_ids::*;
 
 // Strings.
 pub const IDS_APP_NAME: u32 = 1;

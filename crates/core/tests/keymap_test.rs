@@ -1,5 +1,5 @@
-use mdview_core::command_ids::*;
-use mdview_core::keymap::*;
+use rustmd_core::command_ids::*;
+use rustmd_core::keymap::*;
 
 fn kc(ctrl: bool, shift: bool, alt: bool, vk: u32) -> KeyChord {
     KeyChord::new(ctrl, shift, alt, vk)

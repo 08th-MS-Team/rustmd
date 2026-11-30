@@ -11,7 +11,7 @@ fs.mkdirSync(path.join(LOG, 'shots'), { recursive: true });
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 const server = http.createServer((q, r) => {
-  // A stand-in for a document folder (https://doc.mdview/<tab>/ in the app).
+  // A stand-in for a document folder (https://doc.rustmd/<tab>/ in the app).
   if (q.url.startsWith('/__doc/pic.svg')) {
     r.writeHead(200, { 'content-type': 'image/svg+xml' });
     return r.end('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/></svg>');
