@@ -205,6 +205,7 @@ impl WebHost {
             (Ok(()), None) => return self.fail(E_FAIL),
         };
         self.environment = Some(environment.clone());
+        log::write("startup: WebView2 environment created");
         let this = self as *mut WebHost;
         let handler = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(
             move |result, controller| {
@@ -239,6 +240,7 @@ impl WebHost {
         };
         self.controller = Some(controller.clone());
         self.webview = Some(webview.clone());
+        log::write("startup: WebView2 controller created");
         let mut pid = 0u32;
         if webview.BrowserProcessId(&mut pid).is_ok() {
             self.browser_process_id = pid;
@@ -397,6 +399,7 @@ impl WebHost {
         }
         let _ = controller.SetBounds(bounds);
         let _ = controller.SetIsVisible(true);
+        log::write("startup: navigating to the app page");
         if let Err(e) = webview.Navigate(START_URL) {
             self.fail(e.code());
         }
