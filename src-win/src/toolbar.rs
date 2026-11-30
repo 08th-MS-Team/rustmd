@@ -26,6 +26,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::resource::*;
 use crate::ui_colors::{b_value, g_value, r_value, rgb, UiColors};
+use crate::util::{makelparam, scale};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum GlyphFont {
@@ -240,14 +241,6 @@ fn render_glyph(screen: HDC, button: &Button, size: i32, color: COLORREF) -> Opt
     }
 }
 
-fn mul_div(value: i32, dpi: u32) -> i32 {
-    (value as i64 * dpi as i64 / 96) as i32
-}
-
-fn makelparam(lo: i32, hi: i32) -> LPARAM {
-    LPARAM(((lo as u32 & 0xFFFF) | ((hi as u32 & 0xFFFF) << 16)) as isize)
-}
-
 #[derive(Default)]
 pub struct Toolbar {
     hwnd: HWND,
@@ -342,7 +335,7 @@ impl Toolbar {
 
     fn build_images(&mut self, dpi: u32) {
         self.dpi = dpi;
-        let size = mul_div(16, dpi);
+        let size = scale(16, dpi);
         unsafe {
             let images = ImageList_Create(size, size, ILC_COLOR32, BUTTONS.len() as i32, 0);
             let screen = GetDC(None);
@@ -355,7 +348,7 @@ impl Toolbar {
                 }
             }
             ReleaseDC(None, screen);
-            let pad = mul_div(6, dpi);
+            let pad = scale(6, dpi);
             SendMessageW(self.hwnd, TB_SETIMAGELIST, None, Some(LPARAM(images.0)));
             SendMessageW(
                 self.hwnd,

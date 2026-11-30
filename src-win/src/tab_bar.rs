@@ -220,7 +220,7 @@ impl TabBar {
     }
 
     fn scale(&self, value: i32) -> i32 {
-        (value as i64 * self.dpi as i64 / 96) as i32
+        crate::util::scale(value, self.dpi)
     }
 
     fn tab_width(&self, client_width: i32) -> i32 {
