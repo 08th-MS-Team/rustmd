@@ -778,7 +778,7 @@ exe にはコード署名をしない。初回起動時に SmartScreen の警告
 
 M7 以降に追加：メニューバーとドロップダウンのダーク表示（7.3 章のテーマの項）、印刷プレビュー（6.8 章）。
 
-Rust 版：上の M1〜M7 を C++ 版から移植した（3.5）。Linux では `crates/core` のテスト、`web/` の test-web・check-preview、`src-win` の Windows ターゲットでの型検査が通ることを確かめた。exe のリンク・起動と、画面・操作・印刷・性能の値は Windows CI と実機で確かめる必要がある（6.4 の計測値は C++ 版のもの）。
+Rust 版：上の M1〜M7 を C++ 版から移植した（3.5）。Linux では `crates/core` のテスト、`web/` の test-web・check-preview、`src-win` の Windows ターゲットでの型検査が通ることに加え、xwin で取得した MSVC の CRT と Windows SDK、llvm-rc、lld-link で x64・ARM64 の exe をリンクできること（依存 DLL は OS 標準だけで WebView2Loader.dll と VC++ ランタイムを含まない、リソースがそろう）を確かめた（test-core スキルの「Windows 向けのリンク」）。起動と、画面・操作・印刷・性能の値は Windows CI と実機で確かめる必要がある（6.4 の計測値は C++ 版のもの）。
 
 表示言語：日本語（既定）と英語。`[General] Language=ja|en`（設定ダイアログの「言語 / Language」）で選び、次回の起動から反映する。英語の文字列とダイアログは `src-win/resources/mdview_en.rc`（`LANGUAGE LANG_ENGLISH`）にあり、起動時に `SetThreadUILanguage` で使うリソースを選ぶ。ページ側（検索パネルなど）は `config.apply` の `language` で同じ言語にする（起動時の言語を送るので、ネイティブとページの言語は常に一致する）。
 
@@ -821,7 +821,8 @@ Rust 版での決定：
 |---|---|---|
 | 2026-11-29 | 初期化時の Tauri v2 による設計（UI をすべて Web 側に置く案）をやめ、C++ 版 mdview をそのまま移植する。Win32 の外枠と WebView2 1 つの構成、Bridge の形式、`web/` は C++ 版と同じにし、言語の違いで要る変更だけを加える（3.5） | 動いている実装と設計を引き継ぎ、作り直しの手戻りを避ける |
 | 2026-11-29 | Win32 / WebView2 は `windows` と `webview2-com` クレート、ローダーは `WebView2LoaderStatic.lib` を自前の宣言で静的リンクする | DLL を増やさない（3.3）。`webview2-com-sys` のローダー宣言は DLL の import のため |
-| 2026-11-29 | ビルドは cargo の `build.rs` に CMake の役を移す。Linux の開発コンテナでは Windows ターゲットの clippy で型検査し、リンクと実行は Windows CI で確かめる | Linux でリンクまで行うには MSVC と Windows SDK が要る |
+| 2026-11-29 | ビルドは cargo の `build.rs` に CMake の役を移す。Linux の開発コンテナでは Windows ターゲットの clippy で型検査し、実行は Windows CI で確かめる | Linux では exe を実行できない |
+| 2026-11-30 | Linux からも xwin（MSVC の CRT と Windows SDK）＋llvm-rc＋lld-link で exe をリンクできるようにする（`MDVIEW_XWIN_SDK`）。静的 WebView2 ローダーは C++ 標準ライブラリを要るので libcpmt を明示的にリンクする | Windows CI の回数を抑えつつ、リンクとリソースの誤りを手元で見つける |
 
 ## 16. 実装上の構成ルール（テスト容易性）
 
