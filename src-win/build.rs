@@ -139,8 +139,11 @@ fn main() {
     // One script for the resource compiler: UI resources, web assets and the manifest
     // (CREATEPROCESS_MANIFEST_RESOURCE_ID 1, RT_MANIFEST 24).
     let resources = manifest_dir.join("resources");
+    // rc.exe reads the top-level file in the system ANSI code page; a `#pragma code_page(65001)` that only
+    // appears inside an included file is not enough on a Japanese system (CP932), where UTF-8 bytes swallow
+    // the closing quote of a string. The pragma here makes rc read every file as UTF-8 from the start.
     let all = format!(
-        "#include \"{}\"\n#include \"{}\"\n1 24 \"{}\"\n",
+        "#pragma code_page(65001)\n#include \"{}\"\n#include \"{}\"\n1 24 \"{}\"\n",
         rc_path(&resources.join("mdview.rc")),
         rc_path(&out_dir.join("assets.rc")),
         rc_path(&resources.join("mdview.manifest"))
