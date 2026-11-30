@@ -1,0 +1,284 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    outputs:
+      version:
+        description: Project version from Cargo.toml
+        value: ${{ jobs.windows.outputs.version }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Conventional Commits for the PR title (it becomes the squash-merge commit message).
+  pr-title:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check PR title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if ! printf '%s' "$TITLE" | grep -Eq '^(feat|fix|refactor|docs|test|chore|perf|ci|build|style)(\([a-z0-9-]+\))?!?: .+'; then
+            echo "::error::PR title must follow Conventional Commits (e.g. 'fix(build): ...'): $TITLE"
+            exit 1
+          fi
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run lint
+      - name: Unit tests with coverage
+        run: npm run coverage
+      - name: Coverage summary
+        if: always()
+        run: node tools/coverage-summary.mjs >> "$GITHUB_STEP_SUMMARY"
+      - run: npm run build
+      - name: THIRD-PARTY-NOTICES.txt is up to date
+        run: |
+          node tools/notices.mjs > /dev/null
+          git diff --exit-code -- ../THIRD-PARTY-NOTICES.txt
+
+  # OS-independent Rust core: formatting, clippy and the unit tests (the Linux half of test-core).
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cache cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-linux-${{ hashFiles('Cargo.lock') }}
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - name: THIRD-PARTY-NOTICES.txt lists the linked crates
+        run: |
+          rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc
+          python3 tools/rust-notices.py --check
+      # The Windows app is type-checked from Linux too (no resources, no link).
+      - run: cargo clippy -p mdview --target x86_64-pc-windows-msvc -- -D warnings
+
+  windows:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # node_modules carries the .lock-hash marker, so a cache hit lets build.rs skip `npm ci` entirely.
+      - name: Cache node_modules
+        uses: actions/cache@v6
+        with:
+          path: web/node_modules
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('web/package-lock.json') }}
+      - name: Cache cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-windows-x64-${{ hashFiles('Cargo.lock') }}
+      - name: Build and test (build.cmd, same as a local build from a normal prompt)
+        shell: cmd
+        run: build.cmd --test
+      # Distribution is the single mdview.exe plus license texts (design doc 12.3).
+      - name: Package
+        id: package
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "([0-9.]+)"').Matches[0].Groups[1].Value
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/mdview.exe, THIRD-PARTY-NOTICES.txt out
+          Copy-Item src-win/resources/WebView2-LICENSE.txt out/WebView2-LICENSE.txt
+          $size = [math]::Round((Get-Item out/mdview.exe).Length / 1MB, 2)
+          "### mdview.exe ${version}: $size MB" >> $env:GITHUB_STEP_SUMMARY
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mdview-${{ steps.package.outputs.version }}-win-x64
+          path: out
+      # Performance (design doc 6.4): startup, first render and memory of the whole process tree
+      # (mdview.exe + WebView2 processes) for a small and a ~1 MB document. Compared with the last
+      # main run; memory growth above 10% is reported as a warning.
+      - name: Restore performance baseline from main
+        uses: actions/cache/restore@v6
+        with:
+          path: perf-baseline
+          key: perf-baseline-${{ github.sha }}
+          restore-keys: perf-baseline-
+      - name: Measure performance
+        shell: pwsh
+        run: |
+          $exe = 'target/x86_64-pc-windows-msvc/release/mdview.exe'
+          pwsh tools/make-large-doc.ps1 -Out perf-docs/large.md -TargetKB 1024
+          pwsh tools/perf-probe.ps1 -Exe $exe -Doc tests/fixtures/basic.md -Label basic -Out perf/basic.json
+          pwsh tools/perf-probe.ps1 -Exe $exe -Doc perf-docs/large.md -Label large -Out perf/large.json -TimeoutSec 120
+          pwsh tools/perf-report.ps1 -Current perf -Baseline perf-baseline | Tee-Object -FilePath perf-report.md
+          Get-Content perf-report.md | Where-Object { $_ -notlike '::*' } | Add-Content $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: perf-results
+          path: perf
+      - name: Save performance baseline (main only)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force perf-baseline | Out-Null
+          Copy-Item perf/*.json perf-baseline/
+      - uses: actions/cache/save@v6
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        with:
+          path: perf-baseline
+          key: perf-baseline-${{ github.sha }}
+
+  # ARM64 build, cross-compiled on the x64 runner (tests and performance runs need an ARM64 machine).
+  windows-arm64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Cache node_modules
+        uses: actions/cache@v6
+        with:
+          path: web/node_modules
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('web/package-lock.json') }}
+      - name: Cache cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-windows-arm64-${{ hashFiles('Cargo.lock') }}
+      - name: Build (build.cmd --arch arm64)
+        shell: cmd
+        run: build.cmd --arch arm64
+      - name: Package
+        id: package
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "([0-9.]+)"').Matches[0].Groups[1].Value
+          $exe = 'target/aarch64-pc-windows-msvc/release/mdview.exe'
+          # PE header: the machine type must be IMAGE_FILE_MACHINE_ARM64 (0xAA64).
+          $bytes = [IO.File]::ReadAllBytes($exe)
+          $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+          $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
+          if ($machine -ne 0xAA64) { throw ("not an ARM64 image: machine 0x{0:X4}" -f $machine) }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item $exe out/mdview-arm64.exe
+          $size = [math]::Round((Get-Item out/mdview-arm64.exe).Length / 1MB, 2)
+          "### mdview-arm64.exe ${version}: $size MB" >> $env:GITHUB_STEP_SUMMARY
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mdview-${{ steps.package.outputs.version }}-win-arm64
+          path: out
+
+  # Whether to run perf-large: run by hand, or a PR / push to main that touches how documents are opened and
+  # rendered (the push keeps main's baseline current for the next PR). It is not run on every push because
+  # Windows minutes count double on a private repository.
+  perf-scope:
+    runs-on: ubuntu-latest
+    outputs:
+      large: ${{ steps.scope.outputs.large }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        with:
+          fetch-depth: 0
+      - name: Decide
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          large=false
+          pattern='^(web/src/(main|protocol|load-probe)\.ts|web/src/(preview|worker|editor|ext)/|web/build\.mjs|web/package-lock\.json|src-win/src/(main_window|web_host|sidebar)\.rs|tools/(perf-probe|perf-report|make-large-doc)\.ps1)'
+          if [ "$EVENT" = workflow_dispatch ]; then
+            large=true
+          elif [ "$EVENT" = pull_request ]; then
+            if git diff --name-only "$PR_BASE" HEAD | grep -Eq "$pattern"; then large=true; fi
+          elif [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
+            # A first push or a rewritten history has no usable "before": measure.
+            if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              large=true
+            elif git diff --name-only "$BEFORE" HEAD | grep -Eq "$pattern"; then
+              large=true
+            fi
+          fi
+          echo "large=$large" | tee -a "$GITHUB_OUTPUT"
+
+  # Performance with a ~10 MB document (design doc 6.4: editable within 3 s, input not blocked while the
+  # preview fills in). Uses the exe built by the windows job. Compared with the last main run that measured
+  # it (a push to main that touched the files above, or a run by hand on main).
+  perf-large:
+    needs: [windows, perf-scope]
+    if: needs.perf-scope.outputs.large == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: mdview-${{ needs.windows.outputs.version }}-win-x64
+          path: exe
+      - name: Restore performance baseline from main (10 MB)
+        uses: actions/cache/restore@v6
+        with:
+          path: perf-large-baseline
+          key: perf-large-baseline-${{ github.sha }}
+          restore-keys: perf-large-baseline-
+      - name: Measure performance (10 MB)
+        shell: pwsh
+        run: |
+          pwsh tools/make-large-doc.ps1 -Out perf-docs/large10m.md -TargetKB 10240
+          pwsh tools/perf-probe.ps1 -Exe exe/mdview.exe -Doc perf-docs/large10m.md -Label large10m -Out perf-large/large10m.json -TimeoutSec 300 -SettleSec 15 -Preview MaxChars=0
+          pwsh tools/perf-report.ps1 -Current perf-large -Baseline perf-large-baseline | Tee-Object -FilePath perf-report.md
+          Get-Content perf-report.md | Where-Object { $_ -notlike '::*' } | Add-Content $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: perf-large-results
+          path: perf-large
+      - name: Save performance baseline (main only)
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force perf-large-baseline | Out-Null
+          Copy-Item perf-large/*.json perf-large-baseline/
+      - uses: actions/cache/save@v6
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        with:
+          # A rerun on the same commit finds the key taken; the run id keeps each save unique.
+          path: perf-large-baseline
+          key: perf-large-baseline-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
