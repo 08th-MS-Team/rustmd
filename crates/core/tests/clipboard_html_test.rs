@@ -1,4 +1,4 @@
-use mdview_core::clipboard_html::make_clipboard_html;
+use rustmd_core::clipboard_html::make_clipboard_html;
 
 fn field(s: &str, name: &str) -> usize {
     let at = s.find(&format!("{name}:")).expect(name);

@@ -1,4 +1,4 @@
-# Link the MSVC CRT statically so that mdview.exe runs without extra DLLs.
+# Link the MSVC CRT statically so that rustmd.exe runs without extra DLLs.
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
 

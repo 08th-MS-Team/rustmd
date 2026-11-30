@@ -9,7 +9,7 @@ interface MermaidApi {
 
 declare global {
   interface Window {
-    __mdviewMermaid?: MermaidApi;
+    __rustmdMermaid?: MermaidApi;
     /** Number of actual Mermaid renders (used by the automated preview checks). */
     __mermaidRenders?: number;
   }
@@ -30,7 +30,7 @@ function load(): Promise<MermaidApi> {
     script.type = 'module';
     script.src = 'mermaid.js';
     script.onload = () =>
-      window.__mdviewMermaid ? resolve(window.__mdviewMermaid) : reject(new Error('mermaid missing'));
+      window.__rustmdMermaid ? resolve(window.__rustmdMermaid) : reject(new Error('mermaid missing'));
     script.onerror = () => reject(new Error('failed to load mermaid.js'));
     document.head.append(script);
   });
@@ -60,7 +60,7 @@ async function renderSvg(source: string, as = theme): Promise<string> {
     });
     initializedTheme = as;
   }
-  const id = `mdview-mermaid-${++nextId}`;
+  const id = `rustmd-mermaid-${++nextId}`;
   let html: string;
   try {
     const { svg } = await mermaid.render(id, source);

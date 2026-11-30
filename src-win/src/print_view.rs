@@ -13,8 +13,8 @@ use windows::Win32::Foundation::{E_FAIL, HWND, RECT, S_OK};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 use windows::Win32::UI::Shell::SHCreateMemStream;
 
-const DOCUMENT_URL: &str = "https://print.mdview/document.html";
-const FILTER: PCWSTR = w!("https://print.mdview/*");
+const DOCUMENT_URL: &str = "https://print.rustmd/document.html";
+const FILTER: PCWSTR = w!("https://print.rustmd/*");
 
 /// Called with S_OK once the HTML is laid out, or with the error that prevented it.
 pub type Ready = Box<dyn FnMut(HRESULT, Option<ICoreWebView2>)>;
@@ -171,7 +171,7 @@ impl PrintView {
 
         // Tells the host when the print dialog started from ShowPrintUI() is closed (printed or cancelled).
         let _ = webview.AddScriptToExecuteOnDocumentCreated(
-            w!("addEventListener('afterprint', () => chrome.webview.postMessage('mdview:afterprint'))"),
+            w!("addEventListener('afterprint', () => chrome.webview.postMessage('rustmd:afterprint'))"),
             None,
         );
         let _ =
@@ -217,7 +217,7 @@ impl PrintView {
             }
             // Printing does not wait for web fonts (KaTeX); report readiness only once they are loaded.
             let probe = (*this).webview.as_ref().map(|w| {
-                w.ExecuteScript(w!("document.fonts.ready.then(() => chrome.webview.postMessage('mdview:ready'))"), None)
+                w.ExecuteScript(w!("document.fonts.ready.then(() => chrome.webview.postMessage('rustmd:ready'))"), None)
             });
             if !matches!(probe, Some(Ok(()))) {
                 (*this).complete(S_OK); // print anyway
@@ -232,8 +232,8 @@ impl PrintView {
                 return Ok(());
             }
             match take_pwstr(message).as_str() {
-                "mdview:ready" => (*this).complete(S_OK),
-                "mdview:afterprint" => {
+                "rustmd:ready" => (*this).complete(S_OK),
+                "rustmd:afterprint" => {
                     if let Some(f) = &(*this).on_after_print {
                         f();
                     }

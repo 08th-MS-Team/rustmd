@@ -1,4 +1,4 @@
-// UI resources. Text lives here (not in Rust sources); English is in mdview_en.rc (design doc Q5).
+// UI resources. Text lives here (not in Rust sources); English is in rustmd_en.rc (design doc Q5).
 #pragma code_page(65001)
 #include <winres.h>
 #include "resource.h"
@@ -9,7 +9,7 @@ LANGUAGE LANG_JAPANESE, SUBLANG_DEFAULT
 // General strings. %1, %2 are replaced by loadString().
 STRINGTABLE
 BEGIN
-    IDS_APP_NAME "mdview"
+    IDS_APP_NAME "rustmd"
     IDS_UNTITLED "無題"
     IDS_CONFIRM_SAVE "「%1」への変更を保存しますか？"
     IDS_ERR_OPEN "ファイルを開けませんでした。\n%1\n\n%2"
@@ -44,7 +44,7 @@ BEGIN
     IDS_CONFIRM_RELOAD_DIRTY "「%1」は他のアプリで変更されました。再読込しますか？\n\n再読込すると、このタブで保存していない編集内容は失われます（元に戻すで戻せます）。"
     IDS_STATUS_RELOADED "再読込しました: %1"
     IDS_STATUS_FILE_MISSING "ファイルが見つかりません（削除または移動されました）: %1"
-    IDS_ABOUT_TITLE "mdview %1"
+    IDS_ABOUT_TITLE "rustmd %1"
     IDS_ABOUT_NOTICES "サードパーティのライセンス(&L)"
     IDS_ERR_NOTICES_MISSING "ライセンス表記を表示できませんでした。\n%1"
     IDS_SETTINGS_INVALID "次の値が正しくありません。\n%1"
@@ -59,13 +59,13 @@ BEGIN
     IDS_STATUS_RECOVERING "表示部分を再起動しています..."
     IDS_STATUS_RECOVERED "表示部分（WebView2）が異常終了したため再起動しました"
     IDS_WARN_RECOVER_LOST "表示部分（WebView2）が異常終了したため再起動しました。次のタブは保存していない編集内容を復元できず、ファイルの内容で開き直しました: %1"
-    IDS_ERR_WEBVIEW_CRASHED "表示部分（WebView2）が短い間に繰り返し異常終了したため、再起動を中止しました。mdview を起動し直してください。"
+    IDS_ERR_WEBVIEW_CRASHED "表示部分（WebView2）が短い間に繰り返し異常終了したため、再起動を中止しました。rustmd を起動し直してください。"
     IDS_STATUS_AUTOSAVED "自動保存しました: %1"
     IDS_STATUS_AUTOSAVE_FAILED "自動保存できませんでした: %1"
     IDS_ERR_RECENT_MISSING "ファイルが見つかりません。最近使ったファイルの一覧から削除します。\n%1"
     IDS_RECENT_EMPTY "（なし）"
     IDS_ASSOC_TYPE_NAME "Markdown 文書"
-    IDS_ASSOC_REGISTERED "mdview を「プログラムから開く」の候補に登録しました（%1）。\n\n既定のアプリにするには、エクスプローラーでファイルを右クリックし、「プログラムから開く」>「別のプログラムを選択」で mdview を選んで「常に使う」を選んでください。\n\nexe を移動したときは登録し直してください。"
+    IDS_ASSOC_REGISTERED "rustmd を「プログラムから開く」の候補に登録しました（%1）。\n\n既定のアプリにするには、エクスプローラーでファイルを右クリックし、「プログラムから開く」>「別のプログラムを選択」で rustmd を選んで「常に使う」を選んでください。\n\nexe を移動したときは登録し直してください。"
     IDS_ASSOC_UNREGISTERED "関連付けの登録を解除しました。"
     IDS_ERR_ASSOC "レジストリに書き込めませんでした。\n%1"
     IDS_OUTLINE_FILTER_CUE "見出しを絞り込む"
@@ -79,7 +79,7 @@ BEGIN
     IDS_STATUS_ZOOM "ズーム: エディタ %1%、プレビュー %2%"
     IDS_OPT_LANG_JA "日本語"
     IDS_OPT_LANG_EN "English"
-    IDS_STATUS_LANGUAGE_RESTART "表示言語や GPU の設定の変更は、mdview を起動し直すと反映されます"
+    IDS_STATUS_LANGUAGE_RESTART "表示言語や GPU の設定の変更は、rustmd を起動し直すと反映されます"
     IDS_CONFIRM_RELOAD_COMMAND "「%1」をファイルから読み直しますか？\n\n保存していない編集内容は失われます（元に戻すで戻せます）。"
 END
 
@@ -172,7 +172,7 @@ BEGIN
     CMD_TAB_SHOW_IN_EXPLORER "エクスプローラーで表示(&E)"
 END
 
-// Settings dialog (design doc 4.1). Values that are not here are edited in mdview.ini directly.
+// Settings dialog (design doc 4.1). Values that are not here are edited in rustmd.ini directly.
 IDD_SETTINGS DIALOGEX 0, 0, 404, 259
 STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "設定"
@@ -262,14 +262,14 @@ BEGIN
 END
 
 // English resources (selected with [General] Language=en through SetThreadUILanguage).
-#include "mdview_en.rc"
+#include "rustmd_en.rc"
 
 LANGUAGE LANG_JAPANESE, SUBLANG_DEFAULT
 IDI_APP ICON "app.ico"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION MDVIEW_VERSION_COMMA
-PRODUCTVERSION MDVIEW_VERSION_COMMA
+FILEVERSION RUSTMD_VERSION_COMMA
+PRODUCTVERSION RUSTMD_VERSION_COMMA
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -277,13 +277,13 @@ BEGIN
     BEGIN
         BLOCK "041104B0"
         BEGIN
-            VALUE "FileDescription", "mdview Markdown Editor"
-            VALUE "FileVersion", MDVIEW_VERSION
-            VALUE "InternalName", "mdview"
+            VALUE "FileDescription", "rustmd Markdown Editor"
+            VALUE "FileVersion", RUSTMD_VERSION
+            VALUE "InternalName", "rustmd"
             VALUE "LegalCopyright", "Copyright (c) 2026 08th-MS-Team. MIT License."
-            VALUE "OriginalFilename", "mdview.exe"
-            VALUE "ProductName", "mdview"
-            VALUE "ProductVersion", MDVIEW_VERSION
+            VALUE "OriginalFilename", "rustmd.exe"
+            VALUE "ProductName", "rustmd"
+            VALUE "ProductVersion", RUSTMD_VERSION
         END
     END
     BLOCK "VarFileInfo"

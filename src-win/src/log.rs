@@ -1,4 +1,4 @@
-//! Optional diagnostic log (design doc 11): mdview.log in the data folder when [General] Log=1.
+//! Optional diagnostic log (design doc 11): rustmd.log in the data folder when [General] Log=1.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -22,7 +22,7 @@ thread_local! {
     static STATE: RefCell<State> = RefCell::new(State::default());
 }
 
-/// Sets the file and whether lines are written. A log above 1 MB is moved to mdview.log.old first.
+/// Sets the file and whether lines are written. A log above 1 MB is moved to rustmd.log.old first.
 pub fn open(path: &str, enabled: bool) {
     let starting = STATE.with_borrow_mut(|s| {
         let starting = enabled && (!s.enabled || s.path != path);

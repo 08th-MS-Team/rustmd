@@ -8,7 +8,7 @@ type KatexApi = typeof Katex;
 
 declare global {
   interface Window {
-    __mdviewKatex?: KatexApi;
+    __rustmdKatex?: KatexApi;
   }
 }
 
@@ -57,7 +57,7 @@ export function loadMath(): Promise<KatexApi> {
     }
     loading = Promise.all([loadFile(script, 'katex.js'), style ? loadFile(style, 'katex.css') : undefined]).then(
       () => {
-        api = window.__mdviewKatex;
+        api = window.__rustmdKatex;
         if (!api) throw new Error('katex missing');
         return api;
       },

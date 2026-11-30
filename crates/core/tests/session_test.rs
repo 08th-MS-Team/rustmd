@@ -1,4 +1,4 @@
-use mdview_core::session::*;
+use rustmd_core::session::*;
 
 #[test]
 fn session_round_trip() {

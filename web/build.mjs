@@ -49,7 +49,7 @@ const sharedCodeMirror = {
       args.importer.includes('codemirror-vim') ? { path: args.path, namespace: 'shared-cm' } : undefined,
     );
     b.onLoad({ filter: /.*/, namespace: 'shared-cm' }, (args) => ({
-      contents: `module.exports = window.__mdviewCodeMirror[${JSON.stringify(args.path)}];`,
+      contents: `module.exports = window.__rustmdCodeMirror[${JSON.stringify(args.path)}];`,
       loader: 'js',
     }));
   },

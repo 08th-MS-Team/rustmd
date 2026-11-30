@@ -3,7 +3,7 @@
 /* Japanese fonts such as BIZ UDGothic draw U+005C as a yen sign, which makes TeX and escapes hard to
    read. This face covers only the backslash, so every other character keeps the configured font. */
 @font-face {
-  font-family: 'mdview Backslash';
+  font-family: 'rustmd Backslash';
   src: local('Cascadia Mono'), local('Consolas'), local('Courier New');
   unicode-range: U+005C;
 }
@@ -71,7 +71,7 @@ body {
   outline: none;
 }
 .cm-editor .cm-scroller {
-  font-family: 'mdview Backslash', var(--editor-font);
+  font-family: 'rustmd Backslash', var(--editor-font);
   font-size: var(--editor-font-size);
   line-height: var(--editor-line-height);
 }
@@ -135,7 +135,7 @@ body {
   overflow: hidden;
 }
 .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul {
-  font-family: 'mdview Backslash', var(--editor-font);
+  font-family: 'rustmd Backslash', var(--editor-font);
   max-height: 16em;
 }
 .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li {
@@ -214,7 +214,7 @@ body {
   color: var(--ui-fg);
   border-top: 1px solid var(--border);
   padding: 2px 8px;
-  font-family: 'mdview Backslash', var(--editor-font);
+  font-family: 'rustmd Backslash', var(--editor-font);
 }
 .cm-editor .cm-vim-panel input {
   background: transparent;

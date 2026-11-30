@@ -1,11 +1,11 @@
 @echo off
-rem Builds mdview.exe from a normal command prompt (no developer prompt needed: cargo finds the MSVC
+rem Builds rustmd.exe from a normal command prompt (no developer prompt needed: cargo finds the MSVC
 rem linker and build.rs finds rc.exe of the Windows SDK). build.rs also runs npm for web/dist
 rem (npm ci only when package-lock.json changed, npm run build only when web sources changed).
 rem   build.cmd                build (x64)
 rem   build.cmd --test         build, then run the unit tests (used by CI)
 rem   build.cmd --arch arm64   cross-compile for ARM64 on an x64 machine (tests cannot run there)
-rem Output: target\x86_64-pc-windows-msvc\release\mdview.exe or target\aarch64-pc-windows-msvc\release\mdview.exe
+rem Output: target\x86_64-pc-windows-msvc\release\rustmd.exe or target\aarch64-pc-windows-msvc\release\rustmd.exe
 setlocal
 set "ROOT=%~dp0"
 set "ARCH=x64"
@@ -51,7 +51,7 @@ if errorlevel 1 (
 pushd "%ROOT%"
 rustup target add %TARGET%
 if errorlevel 1 goto failed
-cargo build --release --target %TARGET% -p mdview
+cargo build --release --target %TARGET% -p rustmd
 if errorlevel 1 goto failed
 if "%RUN_TESTS%"=="1" (
   cargo test --workspace --target %TARGET%
@@ -59,7 +59,7 @@ if "%RUN_TESTS%"=="1" (
 )
 popd
 echo.
-echo Built: "%ROOT%target\%TARGET%\release\mdview.exe"
+echo Built: "%ROOT%target\%TARGET%\release\rustmd.exe"
 exit /b 0
 
 :failed

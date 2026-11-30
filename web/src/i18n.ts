@@ -43,9 +43,9 @@ const grouped = (n: number) => n.toLocaleString('en-US');
 export function previewStoppedText(language: Language, chars: number, max: number): string {
   return language === 'ja'
     ? `文書が大きいため、プレビューを止めています（${grouped(chars)} 文字。上限 ${grouped(max)} 文字）。\n` +
-        '上限は mdview.ini の [Preview] MaxChars で変えられます（0 で無制限）。'
+        '上限は rustmd.ini の [Preview] MaxChars で変えられます（0 で無制限）。'
     : `The preview is off because the document is large (${grouped(chars)} characters; limit ${grouped(max)}).\n` +
-        'Change the limit with [Preview] MaxChars in mdview.ini (0 = no limit).';
+        'Change the limit with [Preview] MaxChars in rustmd.ini (0 = no limit).';
 }
 
 /** Export and copy as HTML need the preview, which is off for a document longer than `[Preview] MaxChars`. */

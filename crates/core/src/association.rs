@@ -1,9 +1,9 @@
-//! "Tools > File association": registry values under HKEY_CURRENT_USER\Software\Classes that add mdview to the
+//! "Tools > File association": registry values under HKEY_CURRENT_USER\Software\Classes that add rustmd to the
 //! "Open with" list of the document extensions (design doc 3.3: written only on explicit request).
 //! Windows lets only the user pick the default app, so this never takes over an extension.
 
-pub const PROG_ID: &str = "mdview.md";
-pub const APP_KEY: &str = "Applications\\mdview.exe";
+pub const PROG_ID: &str = "rustmd.md";
+pub const APP_KEY: &str = "Applications\\rustmd.exe";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RegistryValue {
@@ -26,7 +26,7 @@ fn valid_ext(ext: &str) -> bool {
     ext.len() >= 2 && ext.starts_with('.')
 }
 
-/// Values to write. `exe_path` is the full path of mdview.exe, `description` the file type name shown by Explorer.
+/// Values to write. `exe_path` is the full path of rustmd.exe, `description` the file type name shown by Explorer.
 pub fn association_values(
     exe_path: &str,
     extensions: &[String],
@@ -42,7 +42,7 @@ pub fn association_values(
             "",
             command.clone(),
         ),
-        rv(APP_KEY, "FriendlyAppName", "mdview"),
+        rv(APP_KEY, "FriendlyAppName", "rustmd"),
         rv(format!("{APP_KEY}\\DefaultIcon"), "", icon),
         rv(format!("{APP_KEY}\\shell\\open\\command"), "", command),
     ];

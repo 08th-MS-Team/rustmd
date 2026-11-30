@@ -2,4 +2,4 @@
 // down start-up.
 import katex from 'katex';
 
-window.__mdviewKatex = katex;
+window.__rustmdKatex = katex;

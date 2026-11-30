@@ -80,7 +80,7 @@ jobs:
           rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc
           python3 tools/rust-notices.py --check
       # The Windows app is type-checked from Linux too (no resources, no link).
-      - run: cargo clippy -p mdview --target x86_64-pc-windows-msvc -- -D warnings
+      - run: cargo clippy -p rustmd --target x86_64-pc-windows-msvc -- -D warnings
 
   windows:
     runs-on: windows-latest
@@ -108,24 +108,24 @@ jobs:
       - name: Build and test (build.cmd, same as a local build from a normal prompt)
         shell: cmd
         run: build.cmd --test
-      # Distribution is the single mdview.exe plus license texts (design doc 12.3).
+      # Distribution is the single rustmd.exe plus license texts (design doc 12.3).
       - name: Package
         id: package
         shell: pwsh
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "([0-9.]+)"').Matches[0].Groups[1].Value
           New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item target/x86_64-pc-windows-msvc/release/mdview.exe, THIRD-PARTY-NOTICES.txt out
+          Copy-Item target/x86_64-pc-windows-msvc/release/rustmd.exe, THIRD-PARTY-NOTICES.txt out
           Copy-Item src-win/resources/WebView2-LICENSE.txt out/WebView2-LICENSE.txt
-          $size = [math]::Round((Get-Item out/mdview.exe).Length / 1MB, 2)
-          "### mdview.exe ${version}: $size MB" >> $env:GITHUB_STEP_SUMMARY
+          $size = [math]::Round((Get-Item out/rustmd.exe).Length / 1MB, 2)
+          "### rustmd.exe ${version}: $size MB" >> $env:GITHUB_STEP_SUMMARY
           "version=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v7
         with:
-          name: mdview-${{ steps.package.outputs.version }}-win-x64
+          name: rustmd-${{ steps.package.outputs.version }}-win-x64
           path: out
       # Performance (design doc 6.4): startup, first render and memory of the whole process tree
-      # (mdview.exe + WebView2 processes) for a small and a ~1 MB document. Compared with the last
+      # (rustmd.exe + WebView2 processes) for a small and a ~1 MB document. Compared with the last
       # main run; memory growth above 10% is reported as a warning.
       - name: Restore performance baseline from main
         uses: actions/cache/restore@v6
@@ -136,7 +136,7 @@ jobs:
       - name: Measure performance
         shell: pwsh
         run: |
-          $exe = 'target/x86_64-pc-windows-msvc/release/mdview.exe'
+          $exe = 'target/x86_64-pc-windows-msvc/release/rustmd.exe'
           pwsh tools/make-large-doc.ps1 -Out perf-docs/large.md -TargetKB 1024
           pwsh tools/perf-probe.ps1 -Exe $exe -Doc tests/fixtures/basic.md -Label basic -Out perf/basic.json
           pwsh tools/perf-probe.ps1 -Exe $exe -Doc perf-docs/large.md -Label large -Out perf/large.json -TimeoutSec 120
@@ -187,20 +187,20 @@ jobs:
         shell: pwsh
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "([0-9.]+)"').Matches[0].Groups[1].Value
-          $exe = 'target/aarch64-pc-windows-msvc/release/mdview.exe'
+          $exe = 'target/aarch64-pc-windows-msvc/release/rustmd.exe'
           # PE header: the machine type must be IMAGE_FILE_MACHINE_ARM64 (0xAA64).
           $bytes = [IO.File]::ReadAllBytes($exe)
           $pe = [BitConverter]::ToInt32($bytes, 0x3C)
           $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
           if ($machine -ne 0xAA64) { throw ("not an ARM64 image: machine 0x{0:X4}" -f $machine) }
           New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item $exe out/mdview-arm64.exe
-          $size = [math]::Round((Get-Item out/mdview-arm64.exe).Length / 1MB, 2)
-          "### mdview-arm64.exe ${version}: $size MB" >> $env:GITHUB_STEP_SUMMARY
+          Copy-Item $exe out/rustmd-arm64.exe
+          $size = [math]::Round((Get-Item out/rustmd-arm64.exe).Length / 1MB, 2)
+          "### rustmd-arm64.exe ${version}: $size MB" >> $env:GITHUB_STEP_SUMMARY
           "version=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v7
         with:
-          name: mdview-${{ steps.package.outputs.version }}-win-arm64
+          name: rustmd-${{ steps.package.outputs.version }}-win-arm64
           path: out
 
   # Whether to run perf-large: run by hand, or a PR / push to main that touches how documents are opened and
@@ -251,7 +251,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: mdview-${{ needs.windows.outputs.version }}-win-x64
+          name: rustmd-${{ needs.windows.outputs.version }}-win-x64
           path: exe
       - name: Restore performance baseline from main (10 MB)
         uses: actions/cache/restore@v6
@@ -263,7 +263,7 @@ jobs:
         shell: pwsh
         run: |
           pwsh tools/make-large-doc.ps1 -Out perf-docs/large10m.md -TargetKB 10240
-          pwsh tools/perf-probe.ps1 -Exe exe/mdview.exe -Doc perf-docs/large10m.md -Label large10m -Out perf-large/large10m.json -TimeoutSec 300 -SettleSec 15 -Preview MaxChars=0
+          pwsh tools/perf-probe.ps1 -Exe exe/rustmd.exe -Doc perf-docs/large10m.md -Label large10m -Out perf-large/large10m.json -TimeoutSec 300 -SettleSec 15 -Preview MaxChars=0
           pwsh tools/perf-report.ps1 -Current perf-large -Baseline perf-large-baseline | Tee-Object -FilePath perf-report.md
           Get-Content perf-report.md | Where-Object { $_ -notlike '::*' } | Add-Content $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v7

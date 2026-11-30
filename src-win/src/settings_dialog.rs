@@ -1,8 +1,8 @@
-//! "Tools > Settings": edits the main values of mdview.ini (design doc 4.1, 7).
+//! "Tools > Settings": edits the main values of rustmd.ini (design doc 4.1, 7).
 
-use mdview_core::ini::IniFile;
-use mdview_core::settings::{format_number, load_settings, margins_text, store_settings, Settings};
-use mdview_core::text_codec::{Encoding, Eol};
+use rustmd_core::ini::IniFile;
+use rustmd_core::settings::{format_number, load_settings, margins_text, store_settings, Settings};
+use rustmd_core::text_codec::{Encoding, Eol};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;

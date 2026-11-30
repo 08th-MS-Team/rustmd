@@ -1,4 +1,4 @@
-//! Typed view of mdview.ini (design doc ch.7). Invalid values fall back to defaults with a warning.
+//! Typed view of rustmd.ini (design doc ch.7). Invalid values fall back to defaults with a warning.
 
 use serde_json::{json, Value};
 
@@ -66,7 +66,7 @@ pub struct Settings {
     pub auto_save_seconds: i32,
     /// Keep the previous version as <name>.bak when saving.
     pub backup: bool,
-    /// Write mdview.log next to the session (design doc 11).
+    /// Write rustmd.log next to the session (design doc 11).
     pub log: bool,
     /// UTF-8 without BOM, CRLF.
     pub default_format: TextFormat,
@@ -795,10 +795,10 @@ pub fn has_image_extension(path: &str) -> bool {
     .any(|ext| ends_with_no_case(path, ext))
 }
 
-/// Commented template written when mdview.ini does not exist yet.
+/// Commented template written when rustmd.ini does not exist yet.
 pub fn default_ini_text() -> &'static str {
     concat!(
-        "; mdview 設定ファイル (UTF-8)\r\n",
+        "; rustmd 設定ファイル (UTF-8)\r\n",
         "; 値を変更したら「ツール > 設定の再読込」で反映できます。主な項目は「ツール > 設定」でも変更できます。\r\n",
         "\r\n",
         "[General]\r\n",
@@ -810,7 +810,7 @@ pub fn default_ini_text() -> &'static str {
         "AutoReload=1            ; 1: 外部で変更されたファイルを、未編集なら確認せずに再読込する\r\n",
         "AutoSave=0              ; 秒。保存済みのファイルの変更を自動で保存する（0 で無効、最短 5）\r\n",
         "Backup=0                ; 1: 保存のたびに直前の内容を <ファイル名>.bak に残す\r\n",
-        "Log=0                   ; 1: エラーなどを mdview.data\\mdview.log に記録する\r\n",
+        "Log=0                   ; 1: エラーなどを rustmd.data\\rustmd.log に記録する\r\n",
         "DefaultEncoding=UTF-8   ; 新規文書: UTF-8 / UTF-8-BOM / UTF-16LE / Shift_JIS\r\n",
         "DefaultEol=CRLF         ; 新規文書: CRLF / LF\r\n",
         "Extensions=.md;.markdown;.mdown;.mkd;.txt\r\n",

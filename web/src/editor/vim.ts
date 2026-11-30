@@ -9,7 +9,7 @@ interface VimApi {
 
 declare global {
   interface Window {
-    __mdviewVim?: VimApi;
+    __rustmdVim?: VimApi;
   }
 }
 
@@ -20,7 +20,7 @@ export function loadVim(): Promise<VimApi> {
     shareCodeMirror();
     const script = document.createElement('script');
     script.src = 'vim.js';
-    script.onload = () => (window.__mdviewVim ? resolve(window.__mdviewVim) : reject(new Error('vim missing')));
+    script.onload = () => (window.__rustmdVim ? resolve(window.__rustmdVim) : reject(new Error('vim missing')));
     script.onerror = () => {
       loading = null;
       reject(new Error('failed to load vim.js'));

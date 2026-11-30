@@ -136,7 +136,7 @@ export async function exportDocument(preview: Preview, options: ExportOptions = 
   const title = escapeHtml(options.title ?? '');
   return (
     `<!doctype html>\n<html lang="ja" data-theme="${dark ? 'dark' : 'light'}">\n<head>\n<meta charset="utf-8">\n` +
-    `<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="generator" content="mdview">\n` +
+    `<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="generator" content="rustmd">\n` +
     `<title>${title}</title>\n<style>\n${css.replace(/<\/style/gi, '<\\/style')}\n</style>\n</head>\n<body>\n` +
     `<main class="preview markdown-body">\n${body}\n</main>\n</body>\n</html>\n`
   );

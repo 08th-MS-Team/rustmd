@@ -4,7 +4,7 @@ import { exportBody } from '../src/export/export';
 import { Preview } from '../src/preview/preview';
 import { packBlocks, type RenderResult } from '../src/protocol';
 
-const BASE = 'https://doc.mdview/1/';
+const BASE = 'https://doc.rustmd/1/';
 
 function preview(html: string): Preview {
   const p = new Preview(document.createElement('div'));

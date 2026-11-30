@@ -1,4 +1,4 @@
-use mdview_core::association::*;
+use rustmd_core::association::*;
 
 fn strings(v: &[&str]) -> Vec<String> {
     v.iter().map(|s| s.to_string()).collect()
@@ -7,7 +7,7 @@ fn strings(v: &[&str]) -> Vec<String> {
 #[test]
 fn association_registry_values() {
     let v = association_values(
-        "C:\\Tools\\mdview\\mdview.exe",
+        "C:\\Tools\\rustmd\\rustmd.exe",
         &strings(&[".md", ".markdown", "bad"]),
         "Markdown",
     );
@@ -15,25 +15,25 @@ fn association_registry_values() {
         v.iter()
             .any(|r| r.key == key && r.name == name && r.data == data)
     };
-    assert!(has("mdview.md", "", "Markdown"));
+    assert!(has("rustmd.md", "", "Markdown"));
     assert!(has(
-        "mdview.md\\shell\\open\\command",
+        "rustmd.md\\shell\\open\\command",
         "",
-        "\"C:\\Tools\\mdview\\mdview.exe\" \"%1\""
+        "\"C:\\Tools\\rustmd\\rustmd.exe\" \"%1\""
     ));
     assert!(has(
-        "mdview.md\\DefaultIcon",
+        "rustmd.md\\DefaultIcon",
         "",
-        "\"C:\\Tools\\mdview\\mdview.exe\",0"
+        "\"C:\\Tools\\rustmd\\rustmd.exe\",0"
     ));
-    assert!(has(".md\\OpenWithProgids", "mdview.md", ""));
-    assert!(has(".markdown\\OpenWithProgids", "mdview.md", ""));
-    assert!(has("Applications\\mdview.exe\\SupportedTypes", ".md", ""));
+    assert!(has(".md\\OpenWithProgids", "rustmd.md", ""));
+    assert!(has(".markdown\\OpenWithProgids", "rustmd.md", ""));
+    assert!(has("Applications\\rustmd.exe\\SupportedTypes", ".md", ""));
     assert!(v.iter().all(|r| !r.key.starts_with("bad"))); // malformed extension skipped
 
     let c = association_cleanup(&strings(&[".md", ".txt"]));
-    assert_eq!(c.keys, strings(&["mdview.md", "Applications\\mdview.exe"]));
+    assert_eq!(c.keys, strings(&["rustmd.md", "Applications\\rustmd.exe"]));
     assert_eq!(c.values.len(), 2);
     assert_eq!(c.values[1].key, ".txt\\OpenWithProgids");
-    assert_eq!(c.values[1].name, "mdview.md");
+    assert_eq!(c.values[1].name, "rustmd.md");
 }

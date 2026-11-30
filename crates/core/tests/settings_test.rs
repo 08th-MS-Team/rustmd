@@ -1,6 +1,6 @@
-use mdview_core::ini::IniFile;
-use mdview_core::settings::*;
-use mdview_core::text_codec::*;
+use rustmd_core::ini::IniFile;
+use rustmd_core::settings::*;
+use rustmd_core::text_codec::*;
 
 fn tf(encoding: Encoding, bom: bool, eol: Eol) -> TextFormat {
     TextFormat { encoding, bom, eol }
@@ -127,9 +127,9 @@ fn web_config_and_extension_helpers() {
 }
 
 #[test]
-fn mdview_ini_sample_in_the_repository_is_the_default_template() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../mdview.ini.sample");
-    let content = std::fs::read_to_string(path).expect("mdview.ini.sample");
+fn rustmd_ini_sample_in_the_repository_is_the_default_template() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../rustmd.ini.sample");
+    let content = std::fs::read_to_string(path).expect("rustmd.ini.sample");
     // Compared through the parser so line-ending conversion by git does not matter.
     assert_eq!(
         IniFile::parse(&content).serialize(),

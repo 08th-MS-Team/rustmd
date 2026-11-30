@@ -52,7 +52,7 @@ export class Preview {
   /** Receives the `.md-pending` placeholders of newly inserted blocks. */
   onPending: ((elements: HTMLElement[]) => void) | null = null;
 
-  /** Base for relative image paths (`https://doc.mdview/<tabId>/`); empty for untitled documents. */
+  /** Base for relative image paths (`https://doc.rustmd/<tabId>/`); empty for untitled documents. */
   private baseUrl = '';
 
   /** Worker HTML of each block of a lazily laid-out document, kept so sleeping blocks can be rebuilt. */
