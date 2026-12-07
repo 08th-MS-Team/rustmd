@@ -30,7 +30,7 @@
     "markdown-it-deflist": "^4.0.0",
     "markdown-it-footnote": "^4.0.0",
     "markdown-it-task-lists": "^2.1.1",
-    "mermaid": "^12.4.0"
+    "mermaid": "^12.4.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
