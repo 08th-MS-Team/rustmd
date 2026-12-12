@@ -12,6 +12,7 @@ pub mod command_ids;
 pub mod file_change;
 pub mod ini;
 pub mod keymap;
+pub mod menu;
 pub mod outline;
 pub mod paste_image;
 pub mod path_util;
