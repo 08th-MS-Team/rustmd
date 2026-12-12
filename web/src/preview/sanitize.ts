@@ -7,7 +7,8 @@ const STRING_CONFIG = { FORBID_TAGS: ['style', 'form'] };
 const SVG_CONFIG = { USE_PROFILES: { svg: true, svgFilters: true }, ADD_TAGS: ['style'] };
 
 export function sanitizeToFragment(html: string): DocumentFragment {
-  return DOMPurify.sanitize(html, CONFIG);
+  // DOMPurify 3.5.1+ types the result as nullable (input it cannot parse); show nothing in that case.
+  return DOMPurify.sanitize(html, CONFIG) ?? document.createDocumentFragment();
 }
 
 export function sanitizeToHtml(html: string): string {
