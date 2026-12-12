@@ -57,6 +57,7 @@ build.cmd --arch arm64    :: ARM64 版
    - `check-preview`：ヘッドレス Chromium で実ページを動かし、表示・同期・描画時間を確認
    - `ci-windows`：Windows ビルド/テストを CI で走らせて結果を読む
    各スクリプトは成功時に1行の要約だけを出し、失敗時のみログ末尾を表示する。全ログは `build/logs/` に残るので、必要な部分だけ `grep`/`sed -n` で読む。
+   コミット・push 前の一括確認は `just ci`（`justfile`。CI の Linux ジョブと同じ検査）。PR では Windows のジョブが走らないので、Windows 本体を変えたら `ci-windows` の手順で手動実行する。依存を変えたら（Dependabot の PR も）`just notices`。
 2. **変更範囲に応じて最小のテストだけ回す。** `crates/core` / `src-win` → `test-core`、`web/` → `test-web`（描画・スクロール・D&D に触れたら `check-preview` も）、Windows でしか分からないもの → `ci-windows`。コミット前に全体を一度だけ回す。
 3. **OS 依存を `crates/core` に持ち込まない。** `windows` クレートが要るものは `src-win` に置き、`crates/core` のトレイト（`LegacyCodec` など）を実装する。
 4. **Web 側は `bridge.ts` 以外で `chrome.webview` に触れない。** テストではモックブリッジに差し替える。
