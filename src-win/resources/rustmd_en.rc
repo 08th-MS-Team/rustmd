@@ -78,6 +78,9 @@ BEGIN
     IDS_SHORTCUTS_COMMAND "Command"
     IDS_SHORTCUTS_KEYS "Keys"
     IDS_SHORTCUTS_NAME "Name in [Keys]"
+    IDS_STATUS_PASTE_UNTITLED "Save the document before pasting an image"
+    IDS_STATUS_PASTE_FAILED "Could not save the image: %1"
+    IDS_STATUS_PASTED "Saved the image: %1"
     IDS_CONFIRM_RELOAD_COMMAND "Reload ""%1"" from the file?\n\nUnsaved edits will be lost (Undo brings them back)."
 END
 
