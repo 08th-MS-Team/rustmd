@@ -13,6 +13,7 @@ pub mod file_change;
 pub mod ini;
 pub mod keymap;
 pub mod outline;
+pub mod paste_image;
 pub mod path_util;
 pub mod session;
 pub mod settings;

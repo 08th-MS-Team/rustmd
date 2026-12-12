@@ -3,6 +3,7 @@
 use serde_json::{json, Value};
 
 use crate::ini::IniFile;
+use crate::paste_image::{normalize_paste_folder, DEFAULT_PASTE_IMAGE_FOLDER};
 use crate::text_codec::{Encoding, Eol, TextFormat};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -105,6 +106,9 @@ pub struct Settings {
     pub show_whitespace: bool,
     /// vi key bindings in the editor.
     pub vi_mode: bool,
+    /// Folder for pasted images, relative to the document folder ('\\' separators, "" = the
+    /// document folder itself). Validated by `normalize_paste_folder`.
+    pub paste_image_folder: String,
 
     // [Preview]
     pub preview_font_family: String,
@@ -169,6 +173,7 @@ impl Default for Settings {
             line_numbers: true,
             show_whitespace: false,
             vi_mode: false,
+            paste_image_folder: DEFAULT_PASTE_IMAGE_FOLDER.into(),
             preview_font_family: "Yu Gothic UI, Segoe UI, sans-serif".into(),
             preview_code_font_family: "Consolas, monospace".into(),
             preview_font_size: 16.0,
@@ -467,6 +472,12 @@ pub fn load_settings(ini: &IniFile, warnings: Option<&mut Vec<String>>) -> Setti
     r.boolean("Editor", "LineNumbers", &mut s.line_numbers);
     r.boolean("Editor", "ShowWhitespace", &mut s.show_whitespace);
     r.boolean("Editor", "ViMode", &mut s.vi_mode);
+    if let Some(v) = r.raw("Editor", "PasteImageFolder") {
+        match normalize_paste_folder(&v) {
+            Some(folder) => s.paste_image_folder = folder,
+            None => r.warn("Editor", "PasteImageFolder"),
+        }
+    }
 
     r.text("Preview", "FontFamily", &mut s.preview_font_family);
     r.text("Preview", "CodeFontFamily", &mut s.preview_code_font_family);
@@ -836,6 +847,7 @@ pub fn default_ini_text() -> &'static str {
         "LineNumbers=1\r\n",
         "ShowWhitespace=0        ; 1: 空白とタブを表示する\r\n",
         "ViMode=0                ; 1: vi のキー操作（表示 > vi モード）\r\n",
+        "PasteImageFolder=images ; 貼り付けた画像の保存先。文書のフォルダからの相対パス（. で文書と同じフォルダ）\r\n",
         "\r\n",
         "[Preview]\r\n",
         "FontFamily=Yu Gothic UI, Segoe UI, sans-serif\r\n",
