@@ -47,7 +47,7 @@ build.cmd --arch arm64    :: ARM64 版
 - `web/dist/` の全ファイルが RCDATA として列挙される。Web 資産のファイル名は固定（`index.html`, `main.js`, `main.css`, `render.worker.js`, `mermaid.js` と `mermaid/*.js`（ハッシュ付きチャンク）, `katex.js`, `vim.js`, `katex.css`, `fonts/*.woff2`）。
 - 依存パッケージを変えたら：npm は `cd web && npm run notices`、Rust は `python3 tools/rust-notices.py`（CI は両方の差分を検出する）。ELK（EPL/GPL）は `build.mjs` でスタブに、lang-html の JavaScript / CSS 文法は `src/editor/plain-lang.ts` に置き換えている。
 - UI に出す文字列は `src-win/resources/rustmd.rc`（日本語）と `rustmd_en.rc`（英語）の STRINGTABLE に同じ ID で置き、`load_string()` で読む（Rust ソースに日本語の UI 文言を直書きしない）。ダイアログも両方に同じレイアウトで置く。ページ側の文言は `web/src/i18n.ts`。
-- コマンドを追加するときは 5 か所を揃える：`crates/core/src/command_ids.rs` と `src-win/resources/command_ids.h`（ID。テストが一致を確かめる）、`crates/core/src/keymap.rs`（名前・既定キー・実行先）、`rustmd.rc` と `rustmd_en.rc`（ID と同じ番号の STRINGTABLE にタイトル）、`main_window.rs`（メニュー配置と、ネイティブ実行なら `on_command`）。エディタ側で実行するものは `web/src/editor/commands.ts` に同名で実装する。リソース ID を足したら `resource.h` と `src-win/src/resource.rs` の両方に書く（同じくテストで照合）。
+- コマンドを追加するときは 5 か所を揃える：`crates/core/src/command_ids.rs` と `src-win/resources/command_ids.h`（ID。テストが一致を確かめる）、`crates/core/src/keymap.rs`（名前・既定キー・実行先）、`rustmd.rc` と `rustmd_en.rc`（ID と同じ番号の STRINGTABLE にタイトル。同じメニューの中でアクセスキーを重ねない。`menu_test` が確かめる）、`crates/core/src/menu.rs`（メニュー配置）と `main_window.rs`（ネイティブ実行なら `on_command`）。エディタ側で実行するものは `web/src/editor/commands.ts` に同名で実装する。リソース ID を足したら `resource.h` と `src-win/src/resource.rs` の両方に書く（同じくテストで照合）。
 - **この開発コンテナ（Linux）では Windows 本体をリンク・実行できない。** `src-win` を変えたら `test-core` の `win-clippy` で型検査し、動作は `ci-windows` スキルで CI に確かめさせる（CI の回数には上限があるので、まとめて 1 回にする）。
 
 ## 効率化の指針

@@ -20,6 +20,7 @@ use rustmd_core::closed_tabs::ClosedTabs;
 use rustmd_core::file_change::{classify_change, ExternalChange, FileStamp};
 use rustmd_core::ini::IniFile;
 use rustmd_core::keymap::{find_command, CommandTarget, KeyChord};
+use rustmd_core::menu::{menu_layout, Menu, MenuItem, Submenu};
 use rustmd_core::outline::{parse_outline, OutlineItem};
 use rustmd_core::paste_image::{
     decode_base64, image_extension, paste_image_directory, paste_image_file_name, Stamp,
@@ -120,128 +121,27 @@ const TIMER_AUTO_SAVE: usize = 4;
 const SNAPSHOT_MS: u32 = 5000;
 const MAX_CRASHES_PER_MINUTE: usize = 3;
 
-// Submenus in the menu layout.
-const SUB_RECENT: i32 = -1;
-const SUB_REOPEN: i32 = -2;
-const SUB_ASSOCIATION: i32 = -3;
-const SUB_HEADING: i32 = -4;
 const FILE_CHECK_MS: u32 = 2000;
 const EXIT_TIMEOUT_MS: u32 = 3000;
 
-/// Menu bar layout. 0 = separator.
-fn menu_layout() -> Vec<(u32, Vec<i32>)> {
-    vec![
-        (
-            IDS_MENU_FILE,
-            vec![
-                CMD_FILE_NEW,
-                CMD_FILE_OPEN,
-                SUB_RECENT,
-                0,
-                CMD_FILE_RELOAD,
-                SUB_REOPEN,
-                0,
-                CMD_FILE_SAVE,
-                CMD_FILE_SAVE_AS,
-                CMD_FILE_SAVE_ALL,
-                0,
-                CMD_EXPORT_HTML,
-                CMD_EXPORT_PDF,
-                CMD_PRINT_PREVIEW,
-                CMD_PRINT,
-                0,
-                CMD_TAB_CLOSE,
-                CMD_TAB_REOPEN,
-                0,
-                CMD_FILE_EXIT,
-            ],
-        ),
-        (
-            IDS_MENU_EDIT,
-            vec![
-                CMD_EDIT_UNDO,
-                CMD_EDIT_REDO,
-                0,
-                CMD_COPY_HTML,
-                0,
-                CMD_EDIT_FIND,
-                CMD_EDIT_REPLACE,
-                0,
-                CMD_EDIT_SELECT_ALL,
-            ],
-        ),
-        (
-            IDS_MENU_VIEW,
-            vec![
-                CMD_VIEW_SPLIT,
-                CMD_VIEW_SPLIT_VERTICAL,
-                CMD_VIEW_EDITOR_ONLY,
-                CMD_VIEW_PREVIEW_ONLY,
-                0,
-                CMD_TOGGLE_SIDEBAR,
-                CMD_TOGGLE_TOOLBAR,
-                CMD_TOGGLE_STATUSBAR,
-                CMD_TOGGLE_SYNC_SCROLL,
-                0,
-                CMD_TOGGLE_LINE_NUMBERS,
-                CMD_TOGGLE_WORD_WRAP,
-                CMD_TOGGLE_WHITESPACE,
-                CMD_TOGGLE_VIM,
-                0,
-                CMD_TOGGLE_FULL_SCREEN,
-                0,
-                CMD_ZOOM_IN,
-                CMD_ZOOM_OUT,
-                CMD_ZOOM_RESET,
-                0,
-                CMD_THEME_SYSTEM,
-                CMD_THEME_LIGHT,
-                CMD_THEME_DARK,
-                0,
-                CMD_TAB_NEXT,
-                CMD_TAB_PREV,
-            ],
-        ),
-        (
-            IDS_MENU_INSERT,
-            vec![
-                SUB_HEADING,
-                0,
-                CMD_BOLD,
-                CMD_ITALIC,
-                CMD_STRIKETHROUGH,
-                CMD_INLINE_CODE,
-                0,
-                CMD_LINK,
-                CMD_IMAGE,
-                0,
-                CMD_BULLET_LIST,
-                CMD_NUMBERED_LIST,
-                CMD_TASK_LIST,
-                CMD_QUOTE,
-                0,
-                CMD_CODE_BLOCK,
-                CMD_TABLE,
-                CMD_MATH_BLOCK,
-                CMD_MERMAID,
-                CMD_HORIZONTAL_RULE,
-                0,
-                CMD_INSERT_DATE,
-            ],
-        ),
-        (
-            IDS_MENU_TOOLS,
-            vec![
-                CMD_SETTINGS,
-                0,
-                CMD_OPEN_SETTINGS_FILE,
-                CMD_RELOAD_SETTINGS,
-                0,
-                SUB_ASSOCIATION,
-            ],
-        ),
-        (IDS_MENU_HELP, vec![CMD_HELP_SHORTCUTS, 0, CMD_HELP_ABOUT]),
-    ]
+fn menu_title(menu: Menu) -> u32 {
+    match menu {
+        Menu::File => IDS_MENU_FILE,
+        Menu::Edit => IDS_MENU_EDIT,
+        Menu::View => IDS_MENU_VIEW,
+        Menu::Insert => IDS_MENU_INSERT,
+        Menu::Tools => IDS_MENU_TOOLS,
+        Menu::Help => IDS_MENU_HELP,
+    }
+}
+
+fn submenu_title(submenu: Submenu) -> u32 {
+    match submenu {
+        Submenu::Recent => IDS_MENU_RECENT,
+        Submenu::Reopen => IDS_MENU_REOPEN,
+        Submenu::Association => IDS_MENU_ASSOC,
+        Submenu::Heading => IDS_MENU_HEADING,
+    }
 }
 
 fn s(id: u32) -> String {
@@ -610,6 +510,9 @@ pub struct MainWindow {
     accelerators: HACCEL,
     status: HWND,
     status_texts: [String; 7],
+    /// The status message is a hint about this tab (0: none). It goes once another tab is shown or
+    /// the tab is edited.
+    status_hint_tab: i32,
     toolbar: Toolbar,
     sidebar: Sidebar,
     colors: UiColors,
@@ -662,6 +565,7 @@ impl MainWindow {
             accelerators: HACCEL::default(),
             status: HWND::default(),
             status_texts: Default::default(),
+            status_hint_tab: 0,
             toolbar: Toolbar::default(),
             sidebar: Sidebar::default(),
             colors: UiColors::default(),
@@ -1598,8 +1502,13 @@ impl MainWindow {
                     doc.column = int_or(p, "column", 1);
                     doc.selected = int_or(p, "selected", 0);
                     doc.chars = int_or(p, "chars", 0);
+                    let mut edited = false;
                     if let Some(rev) = p.get("rev").and_then(int_of) {
+                        edited = doc.rev != rev as i32;
                         doc.rev = rev as i32;
+                    }
+                    if edited && tab_id == self.status_hint_tab {
+                        self.clear_status_hint();
                     }
                     if tab_id == self.active_id {
                         self.update_status();
@@ -1751,6 +1660,7 @@ impl MainWindow {
         };
         if doc.path.is_empty() {
             self.set_status_message(&s(IDS_STATUS_PASTE_UNTITLED));
+            self.status_hint_tab = tab_id;
             return;
         }
         let base_dir = parent_directory(&doc.path).to_owned();
@@ -1962,6 +1872,9 @@ impl MainWindow {
         }
         if id != self.active_id {
             self.active_id = id;
+            if self.status_hint_tab != 0 && self.status_hint_tab != id {
+                self.clear_status_hint();
+            }
             self.send_event("doc.activate", &json!({"tabId": id}));
             let (outline, current) = {
                 let doc = self.find(id).unwrap();
@@ -1992,6 +1905,9 @@ impl MainWindow {
             return;
         }
         self.docs.remove(index as usize);
+        if id == self.status_hint_tab {
+            self.clear_status_hint();
+        }
         self.pending_saves.retain(|_, save| save.doc_id != id);
         self.send_event("doc.close", &json!({"tabId": id}));
         if self.active_id == id {
@@ -3465,51 +3381,43 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
     fn rebuild_menu(&mut self) {
         unsafe {
             let Ok(bar) = CreateMenu() else { return };
-            for (title, items) in menu_layout() {
+            for (menu, items) in menu_layout() {
                 let Ok(popup) = CreatePopupMenu() else {
                     continue;
                 };
-                for command in items {
-                    if command == 0 {
-                        let _ = AppendMenuW(popup, MF_SEPARATOR, 0, PCWSTR::null());
-                        continue;
-                    }
-                    if command < 0 {
-                        let Ok(sub) = CreatePopupMenu() else { continue };
-                        let mut sub_title = IDS_MENU_RECENT;
-                        let mut sub_items: Vec<i32> = Vec::new();
-                        if command == SUB_RECENT {
-                            self.recent_menu = sub; // filled when it opens
-                            self.fill_recent_menu();
-                        } else if command == SUB_REOPEN {
-                            sub_title = IDS_MENU_REOPEN;
-                            sub_items = vec![
-                                CMD_REOPEN_UTF8,
-                                CMD_REOPEN_UTF16LE,
-                                CMD_REOPEN_UTF16BE,
-                                CMD_REOPEN_SJIS,
-                            ];
-                        } else if command == SUB_HEADING {
-                            sub_title = IDS_MENU_HEADING;
-                            sub_items = (CMD_HEADING_1..=CMD_HEADING_6).collect();
-                        } else {
-                            sub_title = IDS_MENU_ASSOC;
-                            sub_items = vec![CMD_ASSOC_REGISTER, CMD_ASSOC_UNREGISTER];
+                for item in items {
+                    let command = match item {
+                        MenuItem::Separator => {
+                            let _ = AppendMenuW(popup, MF_SEPARATOR, 0, PCWSTR::null());
+                            continue;
                         }
-                        for item in sub_items {
-                            let mut text = s(item as u32);
-                            let keys = self.config.keys.shortcut_text(item);
-                            if !keys.is_empty() {
-                                text += &format!("\t{keys}");
+                        MenuItem::Submenu(submenu) => {
+                            let Ok(sub) = CreatePopupMenu() else { continue };
+                            if submenu == Submenu::Recent {
+                                self.recent_menu = sub; // filled when it opens
+                                self.fill_recent_menu();
                             }
-                            let text = wide(&text);
+                            for item in submenu.commands() {
+                                let mut text = s(item as u32);
+                                let keys = self.config.keys.shortcut_text(item);
+                                if !keys.is_empty() {
+                                    text += &format!("\t{keys}");
+                                }
+                                let text = wide(&text);
+                                let _ = AppendMenuW(
+                                    sub,
+                                    MF_STRING,
+                                    item as usize,
+                                    PCWSTR(text.as_ptr()),
+                                );
+                            }
+                            let text = wide(&s(submenu_title(submenu)));
                             let _ =
-                                AppendMenuW(sub, MF_STRING, item as usize, PCWSTR(text.as_ptr()));
+                                AppendMenuW(popup, MF_POPUP, sub.0 as usize, PCWSTR(text.as_ptr()));
+                            continue;
                         }
-                        let text = wide(&s(sub_title));
-                        let _ = AppendMenuW(popup, MF_POPUP, sub.0 as usize, PCWSTR(text.as_ptr()));
-                        continue;
-                    }
+                        MenuItem::Command(command) => command,
+                    };
                     let mut text = s(command as u32);
                     let keys = self.config.keys.shortcut_text(command);
                     if !keys.is_empty() {
@@ -3518,7 +3426,7 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
                     let text = wide(&text);
                     let _ = AppendMenuW(popup, MF_STRING, command as usize, PCWSTR(text.as_ptr()));
                 }
-                let text = wide(&s(title));
+                let text = wide(&s(menu_title(menu)));
                 let _ = AppendMenuW(bar, MF_POPUP, popup.0 as usize, PCWSTR(text.as_ptr()));
             }
             let old = GetMenu(self.hwnd);
@@ -3734,6 +3642,7 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
     }
 
     fn set_status_message(&mut self, text: &str) {
+        self.status_hint_tab = 0;
         self.status_texts[0] = text.to_owned();
         if !self.status.is_invalid() {
             unsafe {
@@ -3744,6 +3653,13 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
                     Some(LPARAM(0)),
                 );
             }
+        }
+    }
+
+    /// Takes away a hint set for one tab (see `status_hint_tab`).
+    fn clear_status_hint(&mut self) {
+        if self.status_hint_tab != 0 {
+            self.set_status_message("");
         }
     }
 

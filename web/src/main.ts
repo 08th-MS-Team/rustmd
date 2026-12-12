@@ -116,7 +116,18 @@ async function main(): Promise<void> {
     preview: () => active()?.preview,
     onChange: (state) => findBar.update(state),
   });
-  const findBar: FindBar = new FindBar(previewHost, find, () => findLabels(language));
+  // Closing the box gives the keyboard to the preview it searched (arrow keys scroll it), or to the editor
+  // when the preview is no longer shown.
+  const findBar: FindBar = new FindBar(
+    previewHost,
+    find,
+    () => findLabels(language),
+    () => {
+      const pane = active()?.preview.root;
+      if (pane && !pane.hidden && app.dataset.mode !== 'EditorOnly') pane.focus({ preventScroll: true });
+      else editor.focus();
+    },
+  );
   let findPaintQueued = false;
   let findPaintTimer: ReturnType<typeof setTimeout> | undefined;
   /** Highlights follow the viewport; once more after scrolling stops, for sections woken meanwhile. */
@@ -189,6 +200,8 @@ async function main(): Promise<void> {
     const pane = document.createElement('div');
     pane.className = 'preview markdown-body';
     pane.hidden = true;
+    // Focusable from script and by clicking (not by Tab), so the keyboard can scroll it.
+    pane.tabIndex = -1;
     previewHost.append(pane);
     const preview = new Preview(pane);
     const tab: Tab = {
