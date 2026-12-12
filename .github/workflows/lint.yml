@@ -41,8 +41,10 @@ jobs:
 
   # Developers run tools/*.ps1 with the Windows PowerShell 5.1 that ships with Windows, while CI steps
   # use pwsh 7. Check the scripts parse in 5.1 and smoke-test make-large-doc.ps1 there, so .NET Core-only
-  # APIs (such as the two-argument Path.GetFullPath) are caught.
+  # APIs (such as the two-argument Path.GetFullPath) are caught. Like the Windows jobs in ci.yml, it does not
+  # run on pull requests (Windows minutes count double on a private repository).
   powershell-5:
+    if: github.event_name != 'pull_request'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
