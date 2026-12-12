@@ -12,10 +12,15 @@ export class FindBar {
   private readonly matchCase: HTMLButtonElement;
   private readonly closeButton: HTMLButtonElement;
 
+  /**
+   * `returnFocus` gets the keyboard back when the box closes with the focus in it; hiding the box would
+   * otherwise leave the focus nowhere.
+   */
   constructor(
     host: HTMLElement,
     private readonly find: PreviewFind,
     private readonly labels: () => FindLabels,
+    private readonly returnFocus: () => void = () => {},
   ) {
     const el = document.createElement('div');
     el.className = 'preview-find';
@@ -93,9 +98,11 @@ export class FindBar {
 
   close(): void {
     if (!this.isOpen) return;
+    const hadFocus = this.el.contains(document.activeElement);
     this.el.hidden = true;
     this.find.close();
     this.count.textContent = '';
+    if (hadFocus) this.returnFocus();
   }
 
   /** Shows the count ("3 / 12"); called by PreviewFind whenever it changes. */

@@ -94,6 +94,10 @@ body {
   overflow: auto;
   padding-bottom: 40vh;
 }
+/* Focused to scroll with the keyboard (main.ts); the pane itself needs no ring. */
+#preview > .preview:focus {
+  outline: none;
+}
 .md-block {
   /* Own formatting context: spacing does not depend on whether neighbours share a section. */
   display: flow-root;
