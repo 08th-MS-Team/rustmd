@@ -169,3 +169,42 @@ fn command_ids_header_matches() {
         count
     );
 }
+
+#[test]
+fn reopen_tab_and_shortcut_list() {
+    let mut map = KeyMap::new();
+    assert_eq!(
+        map.lookup(&kc(true, true, false, 'T' as u32)),
+        CMD_TAB_REOPEN
+    );
+    assert_eq!(
+        find_command_by_name("TabReopen").unwrap().id,
+        CMD_TAB_REOPEN
+    );
+    assert_eq!(
+        find_command_by_name("HelpShortcuts").unwrap().id,
+        CMD_HELP_SHORTCUTS
+    );
+
+    let rows = map.shortcut_list();
+    assert_eq!(rows.len(), all_commands().len());
+    let row = |id: i32| rows.iter().find(|r| r.command == id).unwrap().clone();
+    assert_eq!(row(CMD_TAB_CLOSE).keys, ["Ctrl+W", "Ctrl+F4"]);
+    assert_eq!(row(CMD_TAB_CLOSE).name, "TabClose");
+    assert!(row(CMD_HELP_ABOUT).keys.is_empty());
+    // Keys the editor handles itself are listed too.
+    assert_eq!(row(CMD_EDIT_UNDO).keys, ["Ctrl+Z"]);
+    assert_eq!(row(CMD_EDIT_REDO).keys, ["Ctrl+Y", "Ctrl+Shift+Z"]);
+
+    // [Keys] changes are reflected; an editor key taken by another command is not listed for the editor.
+    let entries: Vec<(String, String)> = [("TabReopen", "Ctrl+Alt+T"), ("FileSave", "Ctrl+Z")]
+        .iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
+    map.apply_overrides(&entries, None);
+    let rows = map.shortcut_list();
+    let row = |id: i32| rows.iter().find(|r| r.command == id).unwrap().clone();
+    assert_eq!(row(CMD_TAB_REOPEN).keys, ["Ctrl+Alt+T"]);
+    assert_eq!(row(CMD_FILE_SAVE).keys, ["Ctrl+Z"]);
+    assert!(row(CMD_EDIT_UNDO).keys.is_empty());
+}

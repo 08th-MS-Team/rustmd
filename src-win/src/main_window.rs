@@ -16,6 +16,7 @@ use rustmd_core::bridge_message::{
     make_bridge_event, make_bridge_request, parse_bridge_message, BridgeMessage, MessageType,
 };
 use rustmd_core::clipboard_html::make_clipboard_html;
+use rustmd_core::closed_tabs::ClosedTabs;
 use rustmd_core::file_change::{classify_change, ExternalChange, FileStamp};
 use rustmd_core::ini::IniFile;
 use rustmd_core::keymap::{find_command, CommandTarget, KeyChord};
@@ -87,6 +88,7 @@ use crate::print_preview::PrintPreviewWindow;
 use crate::print_view::PrintView;
 use crate::resource::*;
 use crate::settings_dialog::{show_settings_dialog, SettingsDialogResult};
+use crate::shortcuts_dialog::show_shortcuts_dialog;
 use crate::sidebar::{self, Sidebar};
 use crate::strings::{error_message, hex, load_string, wide};
 use crate::tab_bar::{self, x_lparam, y_lparam, TabBar};
@@ -143,6 +145,7 @@ fn menu_layout() -> Vec<(u32, Vec<i32>)> {
                 CMD_PRINT,
                 0,
                 CMD_TAB_CLOSE,
+                CMD_TAB_REOPEN,
                 0,
                 CMD_FILE_EXIT,
             ],
@@ -228,7 +231,7 @@ fn menu_layout() -> Vec<(u32, Vec<i32>)> {
                 SUB_ASSOCIATION,
             ],
         ),
-        (IDS_MENU_HELP, vec![CMD_HELP_ABOUT]),
+        (IDS_MENU_HELP, vec![CMD_HELP_SHORTCUTS, 0, CMD_HELP_ABOUT]),
     ]
 }
 
@@ -292,7 +295,7 @@ fn is_directory(path: &str) -> bool {
 }
 
 /// "保存(&S)..." -> "保存" for tooltips.
-fn plain_title(mut title: String) -> String {
+pub(crate) fn plain_title(mut title: String) -> String {
     if let Some(paren) = title.find("(&") {
         title.truncate(paren);
     }
@@ -580,6 +583,8 @@ pub struct MainWindow {
     next_untitled: i32,
 
     close_queue: VecDeque<i32>,
+    /// Files of closed tabs, for "Reopen closed tab".
+    closed_tabs: ClosedTabs,
     exit_after_close: bool,
     /// Saving the session; the window goes away next.
     exiting: bool,
@@ -624,6 +629,7 @@ impl MainWindow {
             next_doc_id: 1,
             next_untitled: 1,
             close_queue: VecDeque::new(),
+            closed_tabs: ClosedTabs::new(),
             exit_after_close: false,
             exiting: false,
             exit_done: false,
@@ -1275,6 +1281,7 @@ impl MainWindow {
                     self.request_close(vec![self.active_id], false);
                 }
             }
+            CMD_TAB_REOPEN => self.reopen_closed_tab(),
             CMD_FILE_EXIT => unsafe {
                 reentrant(self);
                 SendMessageW(self.hwnd, WM_CLOSE, None, None);
@@ -1365,6 +1372,10 @@ impl MainWindow {
             }
             CMD_SETTINGS => self.show_settings(),
             CMD_HELP_ABOUT => self.show_about(),
+            CMD_HELP_SHORTCUTS => {
+                reentrant(self);
+                show_shortcuts_dialog(self.hwnd, self.instance, &self.config.keys);
+            }
             _ => {}
         }
     }
@@ -1428,6 +1439,16 @@ impl MainWindow {
                 has_file && encoding == Encoding::Utf16BE,
             );
             check(CMD_REOPEN_SJIS, has_file && encoding == Encoding::Cp932);
+            let _ = EnableMenuItem(
+                menu,
+                CMD_TAB_REOPEN as u32,
+                MF_BYCOMMAND
+                    | if self.closed_tabs.is_empty() {
+                        MF_GRAYED
+                    } else {
+                        MF_ENABLED
+                    },
+            );
         }
     }
 
@@ -1900,12 +1921,87 @@ impl MainWindow {
             self.close_queue.pop_front();
             // When exiting, tabs stay as they are; the window goes away as a whole.
             if !self.exit_after_close {
+                self.remember_closed(id);
                 self.remove_document(id);
             }
         }
         // Closing the last tab quits the app; the session is saved with no tabs (design doc 6.2).
         if self.exit_after_close || self.docs.is_empty() {
             self.finish_exit();
+        }
+    }
+
+    /// Keeps a closing tab's file for "Reopen closed tab". Called before `doc.close` is sent: the page answers
+    /// requests in order, so it still knows the tab's cursor and scroll position.
+    fn remember_closed(&mut self, id: i32) {
+        let index = self.index_of(id);
+        let Some(path) = self.find(id).map(|d| d.path.clone()) else {
+            return;
+        };
+        if path.is_empty() || index < 0 {
+            return;
+        }
+        let serial = self.closed_tabs.push(&path, index as usize, same_path);
+        self.request(
+            "session.get",
+            json!({}),
+            Box::new(move |this, response| {
+                if response.failed {
+                    return;
+                }
+                let Some(tab) = response
+                    .data
+                    .get("tabs")
+                    .and_then(Value::as_array)
+                    .and_then(|tabs| {
+                        tabs.iter()
+                            .find(|t| t.get("tabId").and_then(int_of) == Some(id as i64))
+                    })
+                else {
+                    return;
+                };
+                let cursor = tab
+                    .get("cursor")
+                    .and_then(int_of)
+                    .map_or(0, |c| c.clamp(0, i32::MAX as i64) as i32);
+                let scroll = tab.get("scroll").and_then(Value::as_f64).unwrap_or(0.0);
+                this.closed_tabs.set_position(serial, cursor, scroll);
+            }),
+        );
+    }
+
+    /// Reopens the most recently closed tab at its place (design doc 8.2). A file that is open again is
+    /// activated; files deleted since are skipped.
+    fn reopen_closed_tab(&mut self) {
+        while let Some(tab) = self.closed_tabs.pop() {
+            let open = self
+                .docs
+                .iter()
+                .find(|d| !d.path.is_empty() && same_path(&d.path, &tab.path))
+                .map(|d| d.id);
+            if let Some(open) = open {
+                self.activate(open);
+                return;
+            }
+            if !exists(&tab.path) {
+                continue;
+            }
+            let id = self.open_path(
+                &tab.path,
+                OpenOptions {
+                    cursor: tab.cursor,
+                    scroll: tab.scroll,
+                    ..OpenOptions::default()
+                },
+            );
+            let from = self.index_of(id);
+            let to = (tab.index as i32).min(self.docs.len() as i32 - 1);
+            if id != 0 && from >= 0 && to >= 0 && from != to {
+                let moved = self.docs.remove(from as usize);
+                self.docs.insert(to as usize, moved);
+                self.refresh_tabs();
+            }
+            return;
         }
     }
 
@@ -2064,6 +2160,7 @@ impl MainWindow {
             add(CMD_TAB_CLOSE, true);
             add(CMD_TAB_CLOSE_OTHERS, self.docs.len() > 1);
             add(CMD_TAB_CLOSE_RIGHT, index + 1 < self.docs.len() as i32);
+            add(CMD_TAB_REOPEN, !self.closed_tabs.is_empty());
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
             add(CMD_TAB_COPY_PATH, has_path);
             add(CMD_TAB_SHOW_IN_EXPLORER, has_path);
@@ -2101,6 +2198,7 @@ impl MainWindow {
                 let ids = self.docs[from..].iter().map(|d| d.id).collect();
                 self.request_close(ids, false);
             }
+            CMD_TAB_REOPEN => self.reopen_closed_tab(),
             CMD_TAB_COPY_PATH => copy_to_clipboard(self.hwnd, &path),
             CMD_TAB_SHOW_IN_EXPLORER => shell_open(
                 self.hwnd,

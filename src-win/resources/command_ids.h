@@ -23,6 +23,7 @@
 #define CMD_TAB_PREV 40021
 #define CMD_TAB_1 40022 /* ..CMD_TAB_9 = 40030 */
 #define CMD_TAB_9 40030
+#define CMD_TAB_REOPEN 40031
 
 #define CMD_EDIT_UNDO 40040
 #define CMD_EDIT_REDO 40041
@@ -71,6 +72,7 @@
 #define CMD_ASSOC_UNREGISTER 40124
 
 #define CMD_HELP_ABOUT 40140
+#define CMD_HELP_SHORTCUTS 40141
 
 // Tab context menu only (no shortcut, not in the registry).
 #define CMD_TAB_CLOSE_OTHERS 40160

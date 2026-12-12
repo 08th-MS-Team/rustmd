@@ -30,6 +30,8 @@ mod print_view;
 #[cfg(windows)]
 mod settings_dialog;
 #[cfg(windows)]
+mod shortcuts_dialog;
+#[cfg(windows)]
 mod sidebar;
 #[cfg(windows)]
 mod strings;
