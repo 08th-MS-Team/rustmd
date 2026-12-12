@@ -61,3 +61,33 @@ export function copyCodeLabels(language: Language): { copy: string; copied: stri
     ? { copy: 'コピー', copied: 'コピーしました', failed: 'コピーできません' }
     : { copy: 'Copy', copied: 'Copied', failed: 'Copy failed' };
 }
+
+/** Find box of the preview (preview/find-bar.ts). */
+export interface FindLabels {
+  find: string;
+  previous: string;
+  next: string;
+  matchCase: string;
+  close: string;
+  none: string;
+}
+
+export function findLabels(language: Language): FindLabels {
+  return language === 'ja'
+    ? {
+        find: 'プレビュー内を検索',
+        previous: '前へ (Shift+Enter)',
+        next: '次へ (Enter)',
+        matchCase: '大文字と小文字を区別',
+        close: '閉じる (Esc)',
+        none: '一致なし',
+      }
+    : {
+        find: 'Find in preview',
+        previous: 'Previous (Shift+Enter)',
+        next: 'Next (Enter)',
+        matchCase: 'Match case',
+        close: 'Close (Esc)',
+        none: 'No results',
+      };
+}
