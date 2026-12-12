@@ -346,9 +346,9 @@ flowchart LR
 | タブ切替 | 50ms 以内 |
 | メモリ（1 タブ、小文書） | 150MB 以下（WebView2 プロセス合計） |
 
-計測は CI の windows ジョブで毎回行う（`tools/perf-probe.ps1`）。exe を `[General] Log=1` で起動し、`log::mark` が書く `perf: app.ready` / `perf: first.render`（プロセス生成からの経過 ms）と、`rustmd.exe` とその子孫プロセス（WebView2 のブラウザー・レンダラー・GPU など）の Private Bytes 合計を、小文書（`tests/fixtures/basic.md`）と約 1MB の生成文書で記録する。最小化して 5 秒後の値も記録する（最小化中はページを非表示にし、WebView2 に `MemoryUsageTargetLevel=LOW` を指示する）。main の直近の値と比べ、Private Bytes が 10% を超えて増えたら警告を出す。時間はホストランナーのぶれが大きいため参考値とする。
+計測は CI の windows ジョブ（main への push、タグ、手動実行のとき。PR では走らない）で行う（`tools/perf-probe.ps1`）。exe を `[General] Log=1` で起動し、`log::mark` が書く `perf: app.ready` / `perf: first.render`（プロセス生成からの経過 ms）と、`rustmd.exe` とその子孫プロセス（WebView2 のブラウザー・レンダラー・GPU など）の Private Bytes 合計を、小文書（`tests/fixtures/basic.md`）と約 1MB の生成文書で記録する。最小化して 5 秒後の値も記録する（最小化中はページを非表示にし、WebView2 に `MemoryUsageTargetLevel=LOW` を指示する）。main の直近の値と比べ、Private Bytes が 10% を超えて増えたら警告を出す。時間はホストランナーのぶれが大きいため参考値とする。
 ページは `doc.open` を受けてから、エディタに本文が出た最初のフレーム（`editableMs`）、プレビュー全体の反映（`previewMs`）、その間のフレームの最長間隔（`maxStallMs`。この間は入力が待たされる）を測り、`perf.load` で Rust 側に送る。Rust 側はログに `perf: load.editableMs N ms` などと書き、perf-probe が読む（`web/src/load-probe.ts`）。
-約 10MB の文書は `perf-large` ジョブで測る。Windows の実行時間が 2 倍に数えられる非公開リポジトリのため、手動実行（`workflow_dispatch`）と、文書の読み込み・描画に関わるファイル（`web/src/preview` / `worker` / `editor` / `ext`、`main.ts`、`web_host.rs`、`sidebar.rs` など）を変えた PR と main への push のときだけ走らせる（`perf-scope` ジョブが判定）。main への push と main での手動実行の値を基準値として保存し（`actions/cache`、windows ジョブと同じ方式）、PR ではその最新の値と比べる。編集可能まで 3 秒を超えたら警告を出す。
+約 10MB の文書は `perf-large` ジョブで測る。Windows の実行時間が 2 倍に数えられる非公開リポジトリのため、手動実行（`workflow_dispatch`）と、文書の読み込み・描画に関わるファイル（`web/src/preview` / `worker` / `editor` / `ext`、`main.ts`、`web_host.rs`、`sidebar.rs` など）を変えた main への push のときだけ走らせる（`perf-scope` ジョブが判定）。main への push と main での手動実行の値を基準値として保存し（`actions/cache`、windows ジョブと同じ方式）、次の実行ではその最新の値と比べる。編集可能まで 3 秒を超えたら警告を出す。
 
 実機（x64、2026-11-19、`HardwareAcceleration=0`）での計測：小文書で起動から編集可能まで約 0.55 秒、Private 合計約 130MB。約 1MB の文書（見出し約 1 万）で編集可能まで約 40ms（`doc.open` から）、プレビュー全体の反映約 1 秒、最長停止約 80ms、Private 合計約 430MB。
 約 10MB の文書は CI（`perf-large`）で、`doc.open` から編集可能まで約 0.3 秒・最長停止約 0.35 秒・プレビュー全体の反映約 13 秒、Private 合計約 2GB。ただし起動からプレビュー完了までは約 44 秒かかっていた。差の大半はサイドバーのツリーを一度に作る間 UI スレッドが止まっていたためで、ツリーを少しずつ作るよう直した（6.5）。直した後は約 18 秒（ページの準備 3.6 秒＋プレビュー 13.9 秒、ネイティブ側の停止は約 1 秒）。数式・図を表示範囲の近くだけ描くようにした後（6.7）、手元の実機（空きメモリに余裕があるとき）で 10MB は起動からプレビュー完了まで約 9.3 秒、`doc.open` から編集可能まで約 0.14 秒、最長停止約 0.25 秒、Private 合計約 1.87GB（修正前 2.22GB）、最小化時約 0.95GB（同 1.61GB）。CI では同じ版で最長停止が 1.5 秒になった回があり、ランナーのぶれか GC の可能性がある（手元と 3MB では再現しない）。その後、プレビューの休眠と部分的な解析（上の「段階的な反映」「部分的な解析」）でメモリの主な要因（プレビューの DOM と Worker のトークン列）を減らした。
@@ -719,7 +719,7 @@ rustmd/
 2. `build.rs` が `web/dist/` の全ファイルを `.rc` の RCDATA として列挙し（`OUT_DIR/assets.rc`）、Rust 側の対応表（`OUT_DIR/assets_table.rs`）を作り、`resources/rustmd.rc`・ライセンス・マニフェストとまとめて rc.exe でコンパイルする（`embed-resource`）
    - 通常のコマンドプロンプトからは `build.cmd`（cargo が MSVC のリンカを、`embed-resource` が Windows SDK の rc.exe を探すので、開発者コマンドプロンプトは要らない）。`build.cmd --test` はテストまで実行し、CI もこれを使う。`build.cmd --arch arm64` は x64 の PC で ARM64 版をクロスビルドする（`aarch64-pc-windows-msvc`、「ARM64 用 C++ ビルドツール」が必要。WebView2 の静的ローダーは `webview2-com-sys` がアーキテクチャに合わせて選ぶ）。CI は `windows-arm64` ジョブでビルドし、PE ヘッダが ARM64 であることを確かめる（ARM64 のテストと計測は ARM64 の実機が必要なため行わない）
 3. `--release`（`opt-level = 3`、LTO、`codegen-units = 1`、`panic = "abort"`）、`+crt-static` でビルド → `target/<triple>/release/rustmd.exe` 単体
-4. GitHub Actions の `ci` ワークフローで、Web（型チェック・lint・vitest とカバレッジ）、コア（Linux、fmt・clippy・テスト、Windows ターゲットでの clippy、ライセンス表記の確認）、Windows 本体（`build.cmd --test`）を並列に検証する。npm、`node_modules`、cargo のキャッシュは `actions/cache` で再利用する
+4. GitHub Actions の `ci` ワークフローで、Web（型チェック・lint・vitest とカバレッジ）、コア（Linux、fmt・clippy・テスト、Windows ターゲットでの clippy、ライセンス表記の確認）、Windows 本体（`build.cmd --test`）を並列に検証する。npm、`node_modules`、cargo のキャッシュは `actions/cache` で再利用する。Windows の実行時間が 2 倍に数えられる非公開リポジトリのため、PR では Linux のジョブ（`pr-title`・`web`・`core` と lint の `prettier`・`actionlint`）だけを走らせ、Windows のジョブ（`windows`・`windows-arm64`・`perf-large`、lint の `powershell-5`）は main への push、タグ（`release` が `ci` を呼ぶ）、手動実行のときに走らせる。push 前の確認は `just ci`（リポジトリ直下の `justfile`。CI の Linux ジョブと同じ検査）で行い、依存を変えたら `just notices` でライセンス表記を作り直す
 5. `v<版>` タグの push で `release` ワークフローが `ci` を呼び、`rustmd.exe` を GitHub Release に公開する（12.3）
 
 ### 12.3 配布物
@@ -835,6 +835,7 @@ Rust 版での決定：
 | 2026-11-29 | Win32 / WebView2 は `windows` と `webview2-com` クレート、ローダーは `WebView2LoaderStatic.lib` を自前の宣言で静的リンクする | DLL を増やさない（3.3）。`webview2-com-sys` のローダー宣言は DLL の import のため |
 | 2026-11-29 | ビルドは cargo の `build.rs` に CMake の役を移す。Linux の開発コンテナでは Windows ターゲットの clippy で型検査し、実行は Windows CI で確かめる | Linux では exe を実行できない |
 | 2026-11-30 | Linux からも xwin（MSVC の CRT と Windows SDK）＋llvm-rc＋lld-link で exe をリンクできるようにする（`RUSTMD_XWIN_SDK`）。静的 WebView2 ローダーは C++ 標準ライブラリを要るので libcpmt を明示的にリンクする | Windows CI の回数を抑えつつ、リンクとリソースの誤りを手元で見つける |
+| 2026-12-12 | GitHub Actions の Windows のジョブは PR では走らせず、main への push・タグ・手動実行のときだけ走らせる。push 前の確認は `justfile`（`just ci`）にまとめ、push 時に自動で走らせる仕組み（lefthook など）は入れない | 非公開リポジトリでは Windows の実行時間が 2 倍に数えられる。main で性能の基準値は保存し続ける |
 | 2026-11-30 | アプリ名を mdview から rustmd に変える。exe・設定ファイル・データフォルダ・関連付けの ProgID・内部の仮想ホスト（`app.rustmd` など）・クレート名もそろえる。`mdview.ini` / `mdview.data` は読まない | C++ 版 mdview と区別するため。移行処理は持たず、コードを単純に保つ |
 
 ## 16. 実装上の構成ルール（テスト容易性）
