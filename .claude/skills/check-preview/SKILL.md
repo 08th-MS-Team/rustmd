@@ -27,6 +27,7 @@ SHOT=1 .claude/skills/check-preview/run.sh          # スクリーンショッ�
 | `outline` | `outline.changed` の見出し数・レベル・行番号が正しい |
 | `tabs` | 2 タブの本文・プレビュー・未保存状態が独立している、`config.apply` / `editor.command` / `view.setMode` / `status.update` が効く |
 | `drop` | ファイルのドロップが `drop.files`（File オブジェクト付き）として通知され、`editor.insert` がカーソル位置に入る |
+| `paste` | 選択した文字の上に URL を貼るとリンク `[文字](URL)` になり、プレビューにリンクが出る。カーソルはリンクの後ろ、1 回の元に戻すで元の文字に戻る。URL でない文字はそのまま貼られ、`paste.image` は送られない |
 | `theme` | `config.apply` の配色・追加 CSS がエディタとプレビューに反映され、Mermaid がダークテーマで描き直される |
 | `jump` | `outline.jump` でエディタとプレビューが見出しへ移動し、`outline.current` が届く |
 | `session` | `doc.open` の `cursor` / `scroll` / `dirty` で位置と未保存状態が復元され（プレビューも同じ位置へ）、`doc.reload` がカーソルを保ったまま内容を差し替えて未保存を解除し、`session.get` が位置と指定タブの本文を返す |

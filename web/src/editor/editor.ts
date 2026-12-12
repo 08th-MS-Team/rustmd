@@ -18,6 +18,7 @@ import {
 } from '@codemirror/view';
 import { DEFAULT_LANGUAGE, editorPhrases, type Language } from '../i18n';
 import { insertText, markdownCommands } from './commands';
+import { pasteLink } from './paste-link';
 import { tableKeymap } from './table';
 import { toggleTask } from './tasks';
 import { loadVim } from './vim';
@@ -116,6 +117,7 @@ export class Editor {
       editorColors,
       markdown({ base: markdownLanguage }),
       markdownCompletion(),
+      pasteLink,
       keymap.of([
         ...completionKeymap,
         ...defaultKeymap,
