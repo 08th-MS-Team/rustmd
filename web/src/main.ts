@@ -1,12 +1,14 @@
 // Entry point: wires the editor, the render worker, the per-tab previews and the host bridge together.
 import { Bridge, hostPort } from './bridge';
-import { copyCodeLabels, exportStoppedText, previewStoppedText, toLanguage, type Language } from './i18n';
+import { copyCodeLabels, exportStoppedText, findLabels, previewStoppedText, toLanguage, type Language } from './i18n';
 import { Editor, type EditorConfig } from './editor/editor';
 import { exportBody, exportDocument, type ExportOptions } from './export/export';
 import { setDiagramTheme } from './ext/diagram';
 import { BACKGROUND_LIMIT, Enhancer } from './ext/enhance';
 import { LoadProbe } from './load-probe';
 import { CopyCodeButton } from './preview/copy-code';
+import { PreviewFind } from './preview/find';
+import { FindBar } from './preview/find-bar';
 import { Preview } from './preview/preview';
 import { RenderScheduler } from './preview/scheduler';
 import { ScrollSync } from './preview/sync';
@@ -108,6 +110,35 @@ async function main(): Promise<void> {
   };
   const active = () => tabs.get(editor.activeTab);
 
+  // Find in the preview (design doc 6.10); the editor keeps CodeMirror's own search panel.
+  const find = new PreviewFind({
+    preview: () => active()?.preview,
+    onChange: (state) => findBar.update(state),
+  });
+  const findBar: FindBar = new FindBar(previewHost, find, () => findLabels(language));
+  let findPaintQueued = false;
+  let findPaintTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Highlights follow the viewport; once more after scrolling stops, for sections woken meanwhile. */
+  const paintFind = () => {
+    if (!findBar.isOpen) return;
+    if (!findPaintQueued) {
+      findPaintQueued = true;
+      requestAnimationFrame(() => {
+        findPaintQueued = false;
+        find.paint();
+      });
+    }
+    clearTimeout(findPaintTimer);
+    findPaintTimer = setTimeout(() => find.paint(), 150);
+  };
+  let findRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The preview was rendered again (typing): count again once the renders pause. */
+  const refreshFind = () => {
+    if (!findBar.isOpen) return;
+    clearTimeout(findRefreshTimer);
+    findRefreshTimer = setTimeout(() => void find.refresh(), 150);
+  };
+
   let statusQueued = false;
   const sendStatus = () => {
     if (statusQueued) return;
@@ -192,7 +223,10 @@ async function main(): Promise<void> {
       'scroll',
       () => {
         tab.enhancer.kick();
-        if (id === editor.activeTab) sync.scrolled(1);
+        if (id === editor.activeTab) {
+          sync.scrolled(1);
+          paintFind();
+        }
       },
       { passive: true },
     );
@@ -206,6 +240,7 @@ async function main(): Promise<void> {
     for (const t of tabs.values()) t.preview.root.hidden = t.id !== id;
     tabs.get(id)!.enhancer.kick();
     sendStatus();
+    if (findBar.isOpen) void find.refresh(false);
   };
 
   worker.onmessage = (e: MessageEvent<RenderResult>) => {
@@ -225,6 +260,7 @@ async function main(): Promise<void> {
         bridge.send('outline.changed', { tabId: r.tabId, items: r.headings });
         if (tab.id === editor.activeTab) sendStatus();
       }
+      if (tab.id === editor.activeTab) refreshFind();
       const renderMs = Math.round(tab.scheduler.done(r.workerMs) * 10) / 10;
       bridge.send('render.done', { tabId: r.tabId, seq: r.seq, renderMs });
       const load = loadProbe.finish(r.tabId);
@@ -357,9 +393,35 @@ async function main(): Promise<void> {
   );
   const zoomCommands: Record<string, number> = { ZoomIn: 1, ZoomOut: -1, ZoomReset: 0 };
 
+  /** Find goes to the preview when it is the pane in use (or the only one shown). */
+  const findInPreview = () =>
+    app.dataset.mode === 'PreviewOnly' || (app.dataset.mode !== 'EditorOnly' && lastPane === 'preview');
+  const openFind = () => {
+    // The text selected in the preview, if it is a short single line, becomes the query.
+    const selected = window.getSelection();
+    let text: string | undefined;
+    if (selected && !selected.isCollapsed && previewHost.contains(selected.anchorNode)) {
+      const s = selected.toString();
+      if (s.trim() && s.length <= 200 && !/[\r\n]/.test(s)) text = s;
+    }
+    findBar.open(text);
+  };
+  window.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || editor.view.dom.contains(e.target as Node)) return;
+    const ctrlOnly = e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey;
+    if (ctrlOnly && e.key.toLowerCase() === 'f' && findInPreview()) {
+      e.preventDefault();
+      openFind();
+    } else if (e.key === 'F3' && !e.ctrlKey && !e.altKey && findBar.isOpen && findInPreview()) {
+      e.preventDefault();
+      void find.step(e.shiftKey ? -1 : 1);
+    }
+  });
+
   bridge.onEvent<{ name: string }>('editor.command', (p) => {
     const direction = zoomCommands[p.name];
     if (direction !== undefined) changeZoom(lastPane, direction);
+    else if (p.name === 'Find' && findInPreview()) openFind();
     else void editor.run(p.name);
   });
   bridge.onEvent<{ tabId: number; text: string }>('editor.insert', (p) => {
@@ -390,6 +452,7 @@ async function main(): Promise<void> {
     }
     language = toLanguage(c.language);
     editor.configure({ language });
+    findBar.applyLabels();
     document.documentElement.lang = language;
     const p = c.preview;
     if (p) {
