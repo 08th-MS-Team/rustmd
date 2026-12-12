@@ -793,6 +793,8 @@ basic は最初の計測で、WebView2 のプロファイルの作成を含む�
 
 移植後の Windows CI で見つけて直した言語の違いによる不具合：空の文字列を `DrawTextW` に渡したとき、空の Rust スライスの実在しない番地（0x2）を読ませて起動直後に落ちていた（3.5）。原因はログの例外記録（`[General] Log=1` のときアクセス違反などのスタックを書く。`log.rs`）で特定した。
 
+実機の確認（2026-12-12）で見つけて直した不具合：タブを切り替えると、前のタブのスクロール位置が次のタブに持ち込まれ、切り替えるたびに位置がずれた（一度もスクロールしていないタブが途中から表示される、文書の末尾まで飛ぶ、など）。C++ 版から引き継いだもので、閉じたタブの開き直しとは関係ない。エディタは切り替えのとき `setState` の後に保存しておいた `scrollTop` を書き込んでいたが、CodeMirror が同じ計測の中で前のタブの位置を基準にした補正（スクロールアンカー）で上書きし、スクロール同期がプレビューもその位置へ動かしていた。切り替えでは `EditorView.scrollSnapshot()` を保存して戻す（`editor.ts`）。
+
 表示言語：日本語（既定）と英語。`[General] Language=ja|en`（設定ダイアログの「言語 / Language」）で選び、次回の起動から反映する。英語の文字列とダイアログは `src-win/resources/rustmd_en.rc`（`LANGUAGE LANG_ENGLISH`）にあり、起動時に `SetThreadUILanguage` で使うリソースを選ぶ。ページ側（検索パネルなど）は `config.apply` の `language` で同じ言語にする（起動時の言語を送るので、ネイティブとページの言語は常に一致する）。
 
 vi モード：「表示 > vi モード」（`[Editor] ViMode`）で CodeMirror に vi のキー操作（`@replit/codemirror-vim`）を加える。ライブラリは `dist/vim.js` に分け、オンにしたときに初めて読み込む（オフのままなら起動時間とメモリに影響しない）。`dist/vim.js` は本体と同じ CodeMirror のモジュールを使う必要があるため、`build.mjs` の `shared-codemirror` プラグインが `@codemirror/*` の import を `src/editor/cm-shared.ts` が公開する本体側のモジュールに差し替える。
