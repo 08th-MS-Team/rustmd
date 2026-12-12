@@ -77,6 +77,9 @@
 #define IDS_OPT_LANG_JA 70
 #define IDS_OPT_LANG_EN 71
 #define IDS_STATUS_LANGUAGE_RESTART 72
+#define IDS_SHORTCUTS_COMMAND 73
+#define IDS_SHORTCUTS_KEYS 74
+#define IDS_SHORTCUTS_NAME 75
 
 // Menu bar popups.
 #define IDS_MENU_FILE 100
@@ -126,6 +129,10 @@
 #define IDC_EXPORT_SHOW_DIALOG 1041
 #define IDC_LANGUAGE 1042
 #define IDC_HARDWARE_ACCELERATION 1043
+
+// Keyboard shortcuts dialog (design doc 8.1).
+#define IDD_SHORTCUTS 202
+#define IDC_SHORTCUT_LIST 1050
 
 // Application icon.
 #define IDI_APP 1

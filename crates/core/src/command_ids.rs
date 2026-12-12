@@ -24,6 +24,7 @@ pub const CMD_TAB_PREV: i32 = 40021;
 /// ..CMD_TAB_9 = 40030
 pub const CMD_TAB_1: i32 = 40022;
 pub const CMD_TAB_9: i32 = 40030;
+pub const CMD_TAB_REOPEN: i32 = 40031;
 
 pub const CMD_EDIT_UNDO: i32 = 40040;
 pub const CMD_EDIT_REDO: i32 = 40041;
@@ -73,6 +74,7 @@ pub const CMD_ASSOC_REGISTER: i32 = 40123;
 pub const CMD_ASSOC_UNREGISTER: i32 = 40124;
 
 pub const CMD_HELP_ABOUT: i32 = 40140;
+pub const CMD_HELP_SHORTCUTS: i32 = 40141;
 
 // Tab context menu only (no shortcut, not in the registry).
 pub const CMD_TAB_CLOSE_OTHERS: i32 = 40160;

@@ -187,6 +187,7 @@ static COMMANDS: &[CommandInfo] = &[
     ci(CMD_FILE_SAVE_AS, "FileSaveAs", "Ctrl+Shift+S", T::Native),
     ci(CMD_FILE_SAVE_ALL, "FileSaveAll", "Ctrl+Alt+S", T::Native),
     ci(CMD_TAB_CLOSE, "TabClose", "Ctrl+W|Ctrl+F4", T::Native),
+    ci(CMD_TAB_REOPEN, "TabReopen", "Ctrl+Shift+T", T::Native),
     ci(CMD_FILE_RELOAD, "FileReload", "", T::Native),
     ci(CMD_REOPEN_UTF8, "ReopenUtf8", "", T::Native),
     ci(CMD_REOPEN_UTF16LE, "ReopenUtf16LE", "", T::Native),
@@ -282,8 +283,21 @@ static COMMANDS: &[CommandInfo] = &[
     ci(CMD_SETTINGS, "Settings", "Ctrl+,", T::Native),
     ci(CMD_ASSOC_REGISTER, "AssociationRegister", "", T::Native),
     ci(CMD_ASSOC_UNREGISTER, "AssociationUnregister", "", T::Native),
+    ci(CMD_HELP_SHORTCUTS, "HelpShortcuts", "", T::Native),
     ci(CMD_HELP_ABOUT, "HelpAbout", "", T::Native),
 ];
+
+/// Keys the editor (CodeMirror) handles by itself for a command that has no native key by default
+/// ('|' separated, display only). They keep working when `[Keys]` adds a native key.
+pub fn editor_builtin_keys(id: i32) -> &'static str {
+    match id {
+        CMD_EDIT_UNDO => "Ctrl+Z",
+        CMD_EDIT_REDO => "Ctrl+Y|Ctrl+Shift+Z",
+        CMD_EDIT_FIND => "Ctrl+F",
+        CMD_EDIT_SELECT_ALL => "Ctrl+A",
+        _ => "",
+    }
+}
 
 pub fn all_commands() -> &'static [CommandInfo] {
     COMMANDS
@@ -388,4 +402,48 @@ impl KeyMap {
     pub fn bindings(&self) -> &[Binding] {
         &self.bindings
     }
+
+    /// Every key of a command for display, in the order they were bound.
+    pub fn shortcut_texts(&self, command: i32) -> Vec<String> {
+        self.bindings
+            .iter()
+            .filter(|b| b.command == command)
+            .map(|b| format_key_chord(&b.chord))
+            .collect()
+    }
+
+    /// Rows of "Help > Keyboard shortcuts" (design doc 8.1): every command in registry order with its current
+    /// keys, followed by the keys the editor handles itself that no native key replaces.
+    pub fn shortcut_list(&self) -> Vec<ShortcutRow> {
+        COMMANDS
+            .iter()
+            .map(|c| {
+                let mut keys = self.shortcut_texts(c.id);
+                for builtin in editor_builtin_keys(c.id)
+                    .split('|')
+                    .filter(|k| !k.is_empty())
+                {
+                    let taken =
+                        parse_key_chord(builtin).is_some_and(|chord| self.lookup(&chord) != 0);
+                    if !taken && !keys.iter().any(|k| k == builtin) {
+                        keys.push(builtin.to_owned());
+                    }
+                }
+                ShortcutRow {
+                    command: c.id,
+                    name: c.name,
+                    keys,
+                }
+            })
+            .collect()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShortcutRow {
+    pub command: i32,
+    /// Name used in [Keys].
+    pub name: &'static str,
+    /// Empty when the command has no key.
+    pub keys: Vec<String>,
 }

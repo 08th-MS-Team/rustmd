@@ -75,6 +75,9 @@ BEGIN
     IDS_OPT_LANG_JA "日本語"
     IDS_OPT_LANG_EN "English"
     IDS_STATUS_LANGUAGE_RESTART "Language and GPU changes take effect when rustmd is restarted"
+    IDS_SHORTCUTS_COMMAND "Command"
+    IDS_SHORTCUTS_KEYS "Keys"
+    IDS_SHORTCUTS_NAME "Name in [Keys]"
     IDS_CONFIRM_RELOAD_COMMAND "Reload ""%1"" from the file?\n\nUnsaved edits will be lost (Undo brings them back)."
 END
 
@@ -100,6 +103,7 @@ BEGIN
     CMD_FILE_SAVE_AS "Save &As..."
     CMD_FILE_SAVE_ALL "Save A&ll"
     CMD_TAB_CLOSE "&Close Tab"
+    CMD_TAB_REOPEN "Reopen Closed &Tab"
     CMD_FILE_EXIT "E&xit"
     CMD_EXPORT_HTML "Export as &HTML..."
     CMD_EXPORT_PDF "Export as P&DF..."
@@ -113,6 +117,15 @@ BEGIN
     CMD_RECENT_CLEAR "&Clear List"
     CMD_TAB_NEXT "&Next Tab"
     CMD_TAB_PREV "&Previous Tab"
+    40022 "Tab 1"
+    40023 "Tab 2"
+    40024 "Tab 3"
+    40025 "Tab 4"
+    40026 "Tab 5"
+    40027 "Tab 6"
+    40028 "Tab 7"
+    40029 "Tab 8"
+    40030 "Tab 9"
     CMD_EDIT_UNDO "&Undo"
     CMD_EDIT_REDO "&Redo"
     CMD_EDIT_FIND "&Find..."
@@ -161,6 +174,7 @@ BEGIN
     CMD_ASSOC_REGISTER "&Register in ""Open with"""
     CMD_ASSOC_UNREGISTER "&Unregister"
     CMD_HELP_ABOUT "&About rustmd"
+    CMD_HELP_SHORTCUTS "&Keyboard Shortcuts"
     CMD_TAB_CLOSE_OTHERS "Close &Other Tabs"
     CMD_TAB_CLOSE_RIGHT "Close Tabs to the &Right"
     CMD_TAB_COPY_PATH "Copy &Path"
@@ -251,4 +265,15 @@ BEGIN
     LTEXT "The values become the defaults (also in Tools > Settings).", -1, 10, 128, 212, 8
     DEFPUSHBUTTON "OK", IDOK, 96, 142, 60, 14
     PUSHBUTTON "Cancel", IDCANCEL, 162, 142, 60, 14
+END
+
+// Help > Keyboard shortcuts (design doc 8.1). 0x800D = LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER.
+IDD_SHORTCUTS DIALOGEX 0, 0, 330, 262
+STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Keyboard Shortcuts"
+FONT 9, "MS Shell Dlg", 0, 0, 0x1
+BEGIN
+    CONTROL "", IDC_SHORTCUT_LIST, "SysListView32", 0x800D | WS_BORDER | WS_TABSTOP, 7, 7, 316, 216
+    LTEXT "Change keys in [Keys] of rustmd.ini as name=keys (e.g. TabReopen=Ctrl+Shift+T).", -1, 7, 228, 316, 8
+    DEFPUSHBUTTON "Close", IDOK, 263, 241, 60, 14
 END
