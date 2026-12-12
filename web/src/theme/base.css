@@ -222,6 +222,83 @@ body {
   font: inherit;
 }
 
+/* Find box of the preview (preview/find-bar.ts): a child of #preview like the copy button, so it is never
+   exported; hidden in print. */
+.preview-find {
+  position: absolute;
+  top: 6px;
+  right: 22px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  font:
+    13px / 1.4 system-ui,
+    sans-serif;
+  color: var(--ui-fg);
+  background: var(--ui-bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px color-mix(in srgb, #000 20%, transparent);
+}
+.preview-find[hidden] {
+  display: none;
+}
+.preview-find-input {
+  width: 16em;
+  background: var(--editor-bg);
+  color: var(--editor-fg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 3px 6px;
+  font: inherit;
+  outline: none;
+}
+.preview-find-input:focus {
+  border-color: var(--accent);
+}
+.preview-find-none .preview-find-input {
+  border-color: #d1242f;
+}
+.preview-find-count {
+  min-width: 5em;
+  padding: 0 6px;
+  text-align: center;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+.preview-find button {
+  min-width: 26px;
+  padding: 2px 6px;
+  font: inherit;
+  color: var(--ui-fg);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.preview-find button:hover {
+  background: color-mix(in srgb, var(--ui-fg) 10%, transparent);
+}
+.preview-find .preview-find-case[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+/* Matches in the preview (CSS Custom Highlight API; the DOM is not changed). */
+::highlight(rustmd-find) {
+  background-color: color-mix(in srgb, var(--accent, #0078d4) 30%, transparent);
+}
+::highlight(rustmd-find-current) {
+  background-color: color-mix(in srgb, var(--accent, #0078d4) 70%, transparent);
+  color: #fff;
+}
+@media print {
+  .preview-find {
+    display: none !important;
+  }
+}
+
 /* Task list checkboxes are clickable in the app (not in exported HTML). */
 .preview .task-list-item-checkbox {
   cursor: pointer;

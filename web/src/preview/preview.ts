@@ -120,15 +120,52 @@ export class Preview {
     if (found) return found;
     for (const el of Array.from(this.sleeping)) {
       if (!this.sleeping.has(el) || !this.raw.get(el)?.includes(id)) continue;
-      // Wake the whole section: a lone woken block would sit at the section's top until the rest woke too.
-      const section = el.closest<HTMLElement>(`.${SECTION_CLASS}`);
-      if (section) this.wakeSection(section);
-      else this.wakeBlock(el);
-      this.flushPending();
+      this.wake(el);
       const woken = el.querySelector<HTMLElement>(selector);
       if (woken) return woken;
     }
     return null;
+  }
+
+  /** Block element at `index` in document order. */
+  blockAt(index: number): HTMLElement | undefined {
+    return this.els[index];
+  }
+
+  /**
+   * What to search in a block (preview/find.ts): the block itself, or for a sleeping block an inert parse of its
+   * worker HTML. The parse is never inserted, so nothing in it runs or loads; it only has to give the same text.
+   */
+  searchRoot(el: HTMLElement): Node {
+    const raw = this.raw.get(el);
+    if (!this.sleeping.has(el) || raw === undefined) return el;
+    const template = document.createElement('template');
+    template.innerHTML = raw;
+    return template.content;
+  }
+
+  /** Builds a sleeping block, so its content can be addressed (find, links). */
+  wake(el: HTMLElement): void {
+    if (!this.sleeping.has(el)) return;
+    // Wake the whole section: a lone woken block would sit at the section's top until the rest woke too.
+    const section = el.closest<HTMLElement>(`.${SECTION_CLASS}`);
+    if (section) this.wakeSection(section);
+    else this.wakeBlock(el);
+    this.flushPending();
+  }
+
+  /**
+   * Scrolls so that a rectangle of the preview (viewport coordinates, measured again while the offset settles)
+   * is about a third down the pane, unless it is already fully visible.
+   */
+  reveal(rect: () => DOMRect): void {
+    const r = rect();
+    const pane = this.root.getBoundingClientRect();
+    if (r.height > 0 && r.top >= pane.top && r.bottom <= pane.bottom) return;
+    this.jumpTo(
+      () => rect().top - this.root.getBoundingClientRect().top + this.root.scrollTop - this.root.clientHeight / 3,
+      true,
+    );
   }
 
   /** Changes the base of relative image paths (document saved elsewhere); updates existing images. */
