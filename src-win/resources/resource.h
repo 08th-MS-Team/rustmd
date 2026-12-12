@@ -87,13 +87,14 @@
 // Menu bar popups.
 #define IDS_MENU_FILE 100
 #define IDS_MENU_EDIT 101
-#define IDS_MENU_FORMAT 102
+#define IDS_MENU_INSERT 102
 #define IDS_MENU_VIEW 103
 #define IDS_MENU_TOOLS 104
 #define IDS_MENU_HELP 105
 #define IDS_MENU_RECENT 106
 #define IDS_MENU_REOPEN 107
 #define IDS_MENU_ASSOC 108
+#define IDS_MENU_HEADING 109
 
 // Settings dialog (design doc 4.1).
 #define IDD_SETTINGS 200

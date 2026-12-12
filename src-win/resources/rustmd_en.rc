@@ -88,13 +88,14 @@ STRINGTABLE
 BEGIN
     IDS_MENU_FILE "&File"
     IDS_MENU_EDIT "&Edit"
-    IDS_MENU_FORMAT "F&ormat"
+    IDS_MENU_INSERT "&Insert"
     IDS_MENU_VIEW "&View"
     IDS_MENU_TOOLS "&Tools"
     IDS_MENU_HELP "&Help"
     IDS_MENU_RECENT "Recent &files"
     IDS_MENU_REOPEN "Reopen with &encoding"
     IDS_MENU_ASSOC "File &association"
+    IDS_MENU_HEADING "&Heading"
 END
 
 // Command titles: string id == command id. Used for menu items and toolbar tooltips.
@@ -153,6 +154,10 @@ BEGIN
     CMD_QUOTE "&Quote"
     CMD_CODE_BLOCK "Code Bloc&k"
     CMD_HORIZONTAL_RULE "Horizontal &Rule"
+    CMD_TABLE "T&able"
+    CMD_MATH_BLOCK "Math Bl&ock"
+    CMD_MERMAID "Mermaid &Diagram"
+    CMD_INSERT_DATE "Dat&e"
     CMD_VIEW_SPLIT "&Split (side by side)"
     CMD_VIEW_SPLIT_VERTICAL "Split (&vertical)"
     CMD_VIEW_EDITOR_ONLY "&Editor Only"
@@ -171,6 +176,7 @@ BEGIN
     CMD_TOGGLE_LINE_NUMBERS "Line &Numbers"
     CMD_TOGGLE_WHITESPACE "S&how Whitespace"
     CMD_TOGGLE_VIM "v&i Mode"
+    CMD_TOGGLE_FULL_SCREEN "&Full Screen"
     CMD_OPEN_SETTINGS_FILE "&Open Settings File"
     CMD_RELOAD_SETTINGS "&Reload Settings"
     CMD_SETTINGS "&Settings..."

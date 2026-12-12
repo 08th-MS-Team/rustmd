@@ -48,6 +48,10 @@ pub const CMD_TASK_LIST: i32 = 40074;
 pub const CMD_QUOTE: i32 = 40075;
 pub const CMD_CODE_BLOCK: i32 = 40076;
 pub const CMD_HORIZONTAL_RULE: i32 = 40077;
+pub const CMD_TABLE: i32 = 40078;
+pub const CMD_MATH_BLOCK: i32 = 40079;
+pub const CMD_MERMAID: i32 = 40080;
+pub const CMD_INSERT_DATE: i32 = 40081;
 
 pub const CMD_VIEW_SPLIT: i32 = 40100;
 pub const CMD_VIEW_SPLIT_VERTICAL: i32 = 40101;
@@ -66,6 +70,7 @@ pub const CMD_ZOOM_RESET: i32 = 40113;
 pub const CMD_TOGGLE_WORD_WRAP: i32 = 40114;
 pub const CMD_TOGGLE_LINE_NUMBERS: i32 = 40115;
 pub const CMD_TOGGLE_WHITESPACE: i32 = 40116;
+pub const CMD_TOGGLE_FULL_SCREEN: i32 = 40117;
 
 pub const CMD_OPEN_SETTINGS_FILE: i32 = 40120;
 pub const CMD_RELOAD_SETTINGS: i32 = 40121;
