@@ -189,6 +189,35 @@ describe('FindBar', () => {
     expect(find.query).toBe('');
   });
 
+  it('Esc や × で閉じるとキーボードをプレビューへ返し、入力欄にいなければ動かさない', async () => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const pane = host.appendChild(document.createElement('div'));
+    pane.tabIndex = -1;
+    const p = new Preview(pane);
+    await applyAll(p, result(['<p>go</p>']));
+    const find = new PreviewFind({ preview: () => p, onChange: (s) => bar.update(s), defer: (fn) => fn() });
+    const returnFocus = vi.fn(() => pane.focus());
+    const bar = new FindBar(host, find, labels, returnFocus);
+    const input = host.querySelector<HTMLInputElement>('.preview-find-input')!;
+
+    bar.open('go');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(returnFocus).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(pane);
+
+    bar.open();
+    host.querySelector<HTMLButtonElement>('.preview-find-close')!.click();
+    expect(returnFocus).toHaveBeenCalledTimes(2);
+
+    // Closed from elsewhere (the focus is already in the editor, say): the focus stays where it is.
+    const other = document.body.appendChild(document.createElement('input'));
+    bar.open();
+    other.focus();
+    bar.close();
+    expect(returnFocus).toHaveBeenCalledTimes(2);
+    expect(document.activeElement).toBe(other);
+  });
+
   it('一致がないときは「一致なし」と出し、英語ではラベルも英語になる', async () => {
     const host = document.body.appendChild(document.createElement('div'));
     const p = new Preview(host.appendChild(document.createElement('div')));

@@ -141,6 +141,13 @@ const scenarios = {
     await page.keyboard.press('Escape');
     await box.waitFor({ state: 'hidden', timeout: 3000 });
     if (await page.evaluate(() => CSS.highlights.size)) throw new Error('highlights left after closing');
+    // The keyboard goes back to the preview it searched: arrow keys scroll it, Ctrl+F opens the box again.
+    const focused = await page.evaluate(() => document.activeElement === document.querySelector('.preview:not([hidden])'));
+    if (!focused) throw new Error(`focus after Escape: ${await page.evaluate(() => document.activeElement?.className ?? 'none')}`);
+    await page.keyboard.press('Control+f');
+    await box.waitFor({ state: 'visible', timeout: 3000 });
+    await page.keyboard.press('Escape');
+    await box.waitFor({ state: 'hidden', timeout: 3000 });
     // In the editor, Ctrl+F is CodeMirror's search panel as before.
     await page.locator('.cm-content').click();
     await page.keyboard.press('Control+f');
