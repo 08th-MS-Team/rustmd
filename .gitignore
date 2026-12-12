@@ -5,6 +5,7 @@
 # Web
 node_modules/
 /web/dist/
+/web/coverage/
 *.tsbuildinfo
 
 # Build logs and measurement output
