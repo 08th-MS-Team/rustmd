@@ -50,7 +50,7 @@ notices: targets
 # Windows：exe をビルドしてテストも回す
 [windows]
 build-win:
-    cmd /c build.cmd --test
+    cmd /c .\build.cmd --test
 
 # Windows ターゲット（ライセンス表記の Rust 節と型検査に要る）
 [private]
