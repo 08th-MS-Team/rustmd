@@ -229,6 +229,33 @@ const scenarios = {
     if (!text.startsWith('[pic](pic.png)text')) throw new Error(`editor: ${text}`);
     return {};
   },
+  async paste(page) {
+    // A URL pasted over selected text becomes a link (design doc 6.10); other text pastes as it is.
+    await open(page, 'See the docs here.');
+    const pasteText = (text) => page.evaluate((text) => {
+      const dt = new DataTransfer(); dt.setData('text/plain', text);
+      document.querySelector('.cm-content').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    }, text);
+    const select = async (from, length) => {
+      await page.locator('.cm-content').click(); await page.keyboard.press('Control+Home');
+      for (let i = 0; i < from; i++) await page.keyboard.press('ArrowRight');
+      for (let i = 0; i < length; i++) await page.keyboard.press('Shift+ArrowRight');
+    };
+    const text = () => page.locator('.cm-content').innerText();
+    await select(4, 8); await pasteText(' https://example.com/docs\n');
+    if ((await text()) !== 'See [the docs](https://example.com/docs) here.') throw new Error(`link: ${await text()}`);
+    await page.locator('.preview a[href="https://example.com/docs"]').waitFor({ state: 'attached', timeout: 5000 });
+    // Typing goes on after the link; one undo brings the selected text back.
+    await page.keyboard.type('!');
+    if ((await text()) !== 'See [the docs](https://example.com/docs)! here.') throw new Error(`cursor: ${await text()}`);
+    await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z');
+    if ((await text()) !== 'See the docs here.') throw new Error(`undo: ${await text()}`);
+    // Not a URL: the selection is replaced as usual.
+    await select(4, 8); await pasteText('the guide');
+    if ((await text()) !== 'See the guide here.') throw new Error(`text: ${await text()}`);
+    if ((await sent(page, 'paste.image')).length) throw new Error('paste.image sent for text');
+    return {};
+  },
   async theme(page) {
     // Dark palette reaches editor, preview and Mermaid (diagrams re-render with the dark theme).
     await open(page, fixture('mermaid.md')); await page.waitForSelector('.preview .mermaid svg', { state: 'attached', timeout: 15000 });
