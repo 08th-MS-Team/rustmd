@@ -357,6 +357,8 @@ export function parseInSlices(
   starts: number[],
   sliceChars: number,
 ): { state: DocState; blocks: RenderedBlock[] } | null {
+  if (!contains(text, DEFINITION) && !contains(text, FOOTNOTE_REF))
+    return parsePlainSlices(md, text, starts, sliceChars);
   const rules = coreRules(md);
   if (!rules) return null;
   const references: Record<string, unknown> = {};
@@ -439,6 +441,66 @@ export function parseInSlices(
     seed,
     references: Object.keys(references).length ? references : undefined,
     footnoteTail,
+    fullOnly: false,
+    danglingMath: false,
+  };
+  return { state, blocks };
+}
+
+/**
+ * `parseInSlices` for a document without definitions or footnote references: each slice is parsed on its own with
+ * `parseDoc` (no shared env, no second walk), and the keys come from the slice text.
+ */
+function parsePlainSlices(
+  md: MarkdownIt,
+  text: string,
+  starts: number[],
+  sliceChars: number,
+): { state: DocState; blocks: RenderedBlock[] } | null {
+  const lineCount = starts.length - 1;
+  const keys: number[] = [];
+  const lines: number[] = [];
+  const ends: number[] = [];
+  const headings: Heading[] = [];
+  const blocks: RenderedBlock[] = [];
+  let a = 0;
+  let size = sliceChars;
+  for (;;) {
+    const c = Math.max(a + 1, floorIndex(starts, starts[a]! + size));
+    const last = c >= lineCount;
+    const slice = last ? text.slice(starts[a]) : text.slice(starts[a], starts[c]);
+    const doc = parseDoc(md, slice, { noFrontMatter: a > 0 });
+    if (doc.seed !== 0 || doc.footnoteTail) return null;
+    const open = doc.openEnds || doc.danglingMath;
+    if (last && open) return null;
+    const take = last ? doc.blocks.length : doc.blocks.length - SLICE_OVERLAP;
+    const next = last ? lineCount : take > 0 ? doc.blocks[take]!.line + a : a;
+    if (!last && (open || next <= a)) {
+      size *= 2;
+      continue;
+    }
+    for (let k = 0; k < take; k++) {
+      const b = doc.blocks[k]!;
+      keys.push(b.key);
+      lines.push(b.line + a);
+      ends.push(b.endLine + a);
+      blocks.push(render(md, doc, k, a));
+    }
+    for (const h of doc.headings) if (h.line + a < next) headings.push({ ...h, line: h.line + a });
+    if (last) break;
+    a = next;
+    size = sliceChars;
+  }
+  const state: DocState = {
+    text,
+    starts,
+    keys: Float64Array.from(keys),
+    lines: Int32Array.from(lines),
+    ends: Int32Array.from(ends),
+    headings,
+    seed: 0,
+    references: undefined,
+    footnoteTail: false,
     fullOnly: false,
     danglingMath: false,
   };
