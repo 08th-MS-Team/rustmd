@@ -18,6 +18,7 @@ import {
 } from '@codemirror/view';
 import { DEFAULT_LANGUAGE, editorPhrases, type Language } from '../i18n';
 import { insertText, markdownCommands } from './commands';
+import { tableKeymap } from './table';
 import { toggleTask } from './tasks';
 import { loadVim } from './vim';
 import { markdownCompletion } from './completion';
@@ -115,7 +116,14 @@ export class Editor {
       editorColors,
       markdown({ base: markdownLanguage }),
       markdownCompletion(),
-      keymap.of([...completionKeymap, ...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+      keymap.of([
+        ...completionKeymap,
+        ...defaultKeymap,
+        ...historyKeymap,
+        ...searchKeymap,
+        ...tableKeymap,
+        indentWithTab,
+      ]),
       EditorView.updateListener.of((u) => {
         const tab = this.tabs.get(this.activeId);
         if (!tab) return;
