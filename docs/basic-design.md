@@ -380,7 +380,7 @@ M5 時点の計測（`check-preview`、Linux のヘッドレス Chromium。実�
   絞り込み・レベル制限で隠れた見出しにカーソルがあるときは、表示されている最も近い親を選択表示する。判定は `core::visibleOutline`。
 - 見出しのドラッグで**セクション単位の移動**（将来拡張候補）。
 
-### 6.6 ドラッグ＆ドロップ
+### 6.6 ドラッグ＆ドロップ・画像の貼り付け
 
 | ドロップ先 | 対象 | 動作 |
 |---|---|---|
@@ -395,6 +395,14 @@ M5 時点の計測（`check-preview`、Linux のヘッドレス Chromium。実�
   `File` を Rust 側に渡し、`ICoreWebView2File::get_Path` で実パスを取得する。
 - 無題（未保存）文書への画像ドロップは絶対パス（`file:///`）で挿入する。
 - Shift 押下時は常に「タブで開く」として扱う（挿入を抑止）。
+
+**画像の貼り付け**（クリップボードの画像をエディタに Ctrl+V）
+- クリップボードに画像（PNG / JPEG / GIF / WebP / BMP）があり、テキストが無いときだけ画像として扱う。Excel や Word のコピーはセルの絵とテキストの両方を持つので、テキストとして貼る。
+- 保存先は文書のフォルダの下の `[Editor] PasteImageFolder`（既定 `images`、無ければ作る）。`.` で文書と同じフォルダ。絶対パスや `..` を含む値は不正値として既定に戻す（プレビューは文書フォルダの外の画像を表示しないため、10 章）。
+- ファイル名は `image-YYYYMMDD-HHMMSS.<拡張子>`（ローカル時刻）。同名があれば `-2`, `-3` … を付け、既存のファイルは上書きしない。拡張子はクリップボードの型ではなくバイト列の先頭から決める。
+- カーソル位置に `![](images/image-….png)` を挿入し（ドロップと同じ相対パスの規則）、ステータスバーに保存したファイルを出す。保存できなかったときはステータスバーに保存先を出す。32MB を超える画像は保存しない。
+- 無題（未保存）文書では保存先が決まらないので何もせず、ステータスバーで先に保存するよう案内する（画像はクリップボードに残る）。
+- ページ側は `paste` イベントで画像のバイト列を base64 にして `paste.image` で送り、ファイルの書き込みは Rust 側が行う（`crates/core/src/paste_image.rs`）。
 
 ### 6.7 数式・図
 - **数式**：KaTeX。`$...$`（インライン）、`$$...$$`（ブロック）、` ```math ` に対応。
@@ -502,7 +510,7 @@ M5 時点の計測（`check-preview`、Linux のヘッドレス Chromium。実�
 |---|---|
 | `[General]` | 多重起動、セッション復元（`RestoreSession` / `RestoreUntitled`）、外部変更時の自動再読込（`AutoReload`）、自動保存（`AutoSave`）、バックアップ（`Backup`）、ログ（`Log`）、既定エンコード/改行、表示言語（`Language`） |
 | `[Window]` | 位置・サイズ・最大化、表示モード、スプリッタ比率、各バー表示 |
-| `[Editor]` | フォント、サイズ、行間、タブ幅、折り返し、行番号、空白表示 |
+| `[Editor]` | フォント、サイズ、行間、タブ幅、折り返し、行番号、空白表示、貼り付けた画像の保存先（`PasteImageFolder`） |
 | `[Preview]` | フォント、サイズ、幅、スクロール同期、カスタム CSS |
 | `[Theme]` | テーマ名、各色の上書き |
 | `[Export]` | 用紙、余白、ヘッダ/フッタ、画像埋め込み、印刷用テーマ |
@@ -541,6 +549,7 @@ UseSpaces=1
 WordWrap=1
 LineNumbers=1
 ShowWhitespace=0
+PasteImageFolder=images ; 貼り付けた画像の保存先（文書のフォルダからの相対パス）
 
 [Preview]
 FontFamily=Yu Gothic UI, Segoe UI, sans-serif
@@ -670,6 +679,7 @@ UserDataFolder=rustmd.data\WebView2
 | JS→Rust | `outline.changed` | 見出し一覧（`items: [{ level, text, line }]`。変化したときだけ全体） |
 | JS→Rust | `outline.current` | カーソル位置の見出しの番号（`index`、無ければ -1） |
 | JS→Rust | `drop.files` | ドロップされたファイル（`File` オブジェクト添付、`shift`, `onEditor`） |
+| JS→Rust | `paste.image` | 貼り付けられた画像（`tabId`, `images`: base64 の配列）。Rust が保存して `editor.insert` でリンクを返す（6.6） |
 | JS→Rust | `view.zoomChanged` | ズーム倍率の変化（`editor`, `preview`、%）。INI に保存 |
 | JS→Rust | `view.splitChanged` | スプリッタ操作後の比率（INI に保存） |
 | JS→Rust | `link.open` | 外部リンク（既定ブラウザで開く）／ `.md` リンク（タブで開く） |
@@ -850,6 +860,7 @@ Rust 版での決定：
 | 2026-11-30 | Linux からも xwin（MSVC の CRT と Windows SDK）＋llvm-rc＋lld-link で exe をリンクできるようにする（`RUSTMD_XWIN_SDK`）。静的 WebView2 ローダーは C++ 標準ライブラリを要るので libcpmt を明示的にリンクする | Windows CI の回数を抑えつつ、リンクとリソースの誤りを手元で見つける |
 | 2026-12-12 | C++ 版にも無かった「閉じたタブを開き直す」（Ctrl+Shift+T）と「ヘルプ > ショートカット一覧」を v0.4.0 で加える（6.2、8.1） | 1.2 と 8.2 の仕様にあり、移植の確認（2026-12-12）で両版とも未実装と分かったため |
 | 2026-12-12 | プレビューにも検索を付ける。エディタの CodeMirror の検索とは別の検索バーにし、Ctrl+F は最後に操作したペインで振り分ける。強調は CSS Custom Highlight API で付け、プレビューの DOM は変えない（6.10） | プレビューのみの表示や長い文書を読むときに探せなかった（WebView2 のブラウザーの Ctrl+F は無効にしている）。DOM を変えないので差分適用・休眠・書き出しと干渉しない |
+| 2026-12-12 | クリップボードの画像の貼り付けを加える。保存先は文書のフォルダの下の `images`（`[Editor] PasteImageFolder` で変更、文書フォルダの外は不可）、名前は `image-日時.png`、無題文書では保存を案内して何もしない。テキストも持つクリップボードはテキストとして貼る（6.6） | Typora・Obsidian・VS Code などと同じく文書の近くに保存して相対リンクにするのが一般的で、プレビューが文書フォルダの中しか表示しないことにも合う。無題文書の一時フォルダに置くと保存後にリンクが壊れる |
 | 2026-12-12 | GitHub Actions の Windows のジョブは PR では走らせず、main への push・タグ・手動実行のときだけ走らせる。push 前の確認は `justfile`（`just ci`）にまとめ、push 時に自動で走らせる仕組み（lefthook など）は入れない | 非公開リポジトリでは Windows の実行時間が 2 倍に数えられる。main で性能の基準値は保存し続ける |
 | 2026-11-30 | アプリ名を mdview から rustmd に変える。exe・設定ファイル・データフォルダ・関連付けの ProgID・内部の仮想ホスト（`app.rustmd` など）・クレート名もそろえる。`mdview.ini` / `mdview.data` は読まない | C++ 版 mdview と区別するため。移行処理は持たず、コードを単純に保つ |
 

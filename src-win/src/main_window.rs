@@ -21,7 +21,11 @@ use rustmd_core::file_change::{classify_change, ExternalChange, FileStamp};
 use rustmd_core::ini::IniFile;
 use rustmd_core::keymap::{find_command, CommandTarget, KeyChord};
 use rustmd_core::outline::{parse_outline, OutlineItem};
-use rustmd_core::path_util::{markdown_link_for, parent_directory};
+use rustmd_core::paste_image::{
+    decode_base64, image_extension, paste_image_directory, paste_image_file_name, Stamp,
+    MAX_PASTE_IMAGE_BYTES,
+};
+use rustmd_core::path_util::{file_name, markdown_link_for, parent_directory};
 use rustmd_core::session::{parse_session, serialize_session, Session, SessionTab};
 use rustmd_core::settings::{
     add_recent_file, has_document_extension, has_image_extension, page_setup, remove_recent_file,
@@ -61,7 +65,7 @@ use windows::Win32::System::Registry::{
     RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE,
     REG_SZ, RRF_RT_REG_DWORD,
 };
-use windows::Win32::System::SystemInformation::GetTickCount64;
+use windows::Win32::System::SystemInformation::{GetLocalTime, GetTickCount64};
 use windows::Win32::UI::Controls::{
     InitCommonControlsEx, SetWindowTheme, TaskDialogIndirect, DRAWITEMSTRUCT, ICC_BAR_CLASSES,
     ICC_WIN95_CLASSES, INITCOMMONCONTROLSEX, NMHDR, NMTBCUSTOMDRAW, NMTTDISPINFOW, NM_CUSTOMDRAW,
@@ -420,6 +424,38 @@ fn int_of(v: &Value) -> Option<i64> {
     } else {
         None
     }
+}
+
+/// Writes one pasted image into `dir` (created if missing) under a new name and returns its path.
+/// Existing files are never overwritten: a taken name moves on to "-2", "-3", ...
+fn save_pasted_image(dir: &str, data: &str, stamp: Stamp) -> Result<String, String> {
+    let bytes = decode_base64(data).ok_or("not base64")?;
+    if bytes.len() > MAX_PASTE_IMAGE_BYTES {
+        return Err(format!("{} bytes is too large", bytes.len()));
+    }
+    let ext = image_extension(&bytes).ok_or("not a PNG / JPEG / GIF / WebP / BMP image")?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
+    for n in 1..10_000 {
+        let path = format!("{dir}\\{}", paste_image_file_name(stamp, ext, n));
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path);
+        match file {
+            Ok(mut file) => {
+                use std::io::Write;
+                if let Err(e) = file.write_all(&bytes) {
+                    drop(file);
+                    let _ = std::fs::remove_file(&path);
+                    return Err(format!("{path}: {e}"));
+                }
+                return Ok(path);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("{path}: {e}")),
+        }
+    }
+    Err(format!("{dir}: no free file name"))
 }
 
 /// `params[key]` as an int when it is one (nlohmann's `value(key, default)` for ints).
@@ -1588,6 +1624,12 @@ impl MainWindow {
                     self.on_drop_files(p, files);
                 }
             }
+            "paste.image" => {
+                if let Some(images) = p.get("images").and_then(Value::as_array) {
+                    let images: Vec<&str> = images.iter().filter_map(Value::as_str).collect();
+                    self.on_paste_images(tab_id, &images);
+                }
+            }
             "link.open" => {
                 let Some(href) = str_of(p, "href") else {
                     return;
@@ -1671,6 +1713,61 @@ impl MainWindow {
         }
         for path in to_open {
             self.open_path(&path, OpenOptions::default());
+        }
+    }
+
+    /// Images pasted into the editor (base64 from the page): saved next to the document and linked
+    /// at the cursor (design doc 6.6). Untitled documents have no folder, so nothing is saved.
+    fn on_paste_images(&mut self, tab_id: i32, images: &[&str]) {
+        let Some(doc) = self.find(tab_id) else {
+            return;
+        };
+        if doc.path.is_empty() {
+            self.set_status_message(&s(IDS_STATUS_PASTE_UNTITLED));
+            return;
+        }
+        let base_dir = parent_directory(&doc.path).to_owned();
+        let dir = paste_image_directory(&base_dir, &self.config.settings.paste_image_folder);
+        let t = unsafe { GetLocalTime() };
+        let stamp = Stamp {
+            year: t.wYear,
+            month: t.wMonth,
+            day: t.wDay,
+            hour: t.wHour,
+            minute: t.wMinute,
+            second: t.wSecond,
+        };
+        let mut links = String::new();
+        let mut saved = String::new();
+        let mut failed = None;
+        for data in images {
+            match save_pasted_image(&dir, data, stamp) {
+                Ok(path) => {
+                    if !links.is_empty() {
+                        links.push('\n');
+                    }
+                    links += &markdown_link_for(&base_dir, &path, true);
+                    saved = path;
+                }
+                Err(message) => {
+                    log::write(&format!("paste.image: {message}"));
+                    failed = Some(dir.clone());
+                }
+            }
+        }
+        if !links.is_empty() {
+            self.send_event("editor.insert", &json!({"tabId": tab_id, "text": links}));
+        }
+        if let Some(dir) = failed {
+            self.set_status_message(&load_string(IDS_STATUS_PASTE_FAILED, &[&dir]));
+        } else if !saved.is_empty() {
+            let folder = &self.config.settings.paste_image_folder;
+            let shown = if folder.is_empty() {
+                file_name(&saved).to_owned()
+            } else {
+                format!("{folder}\\{}", file_name(&saved))
+            };
+            self.set_status_message(&load_string(IDS_STATUS_PASTED, &[&shown]));
         }
     }
 
