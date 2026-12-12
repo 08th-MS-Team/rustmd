@@ -197,7 +197,8 @@ describe('updateDoc', () => {
     expect(sliced).toBeGreaterThan(20);
     // Only an unclosed `$$` or front matter sends the document to the full parse.
     expect(full).toBeLessThan(sliced);
-  });
+    // About 6 s with coverage next to the other test files on a 6-core laptop: past the 5 s default.
+  }, 30_000);
 
   it('does not take a thematic break in the middle for front matter', () => {
     const base = '---\ntitle: x\n---\n\n# A\n\ntext\n\n---\n\nmore\n';
