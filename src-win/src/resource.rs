@@ -78,6 +78,9 @@ pub const IDS_PRINT_PREVIEW_TITLE: u32 = 69;
 pub const IDS_OPT_LANG_JA: u32 = 70;
 pub const IDS_OPT_LANG_EN: u32 = 71;
 pub const IDS_STATUS_LANGUAGE_RESTART: u32 = 72;
+pub const IDS_SHORTCUTS_COMMAND: u32 = 73;
+pub const IDS_SHORTCUTS_KEYS: u32 = 74;
+pub const IDS_SHORTCUTS_NAME: u32 = 75;
 
 // Menu bar popups.
 pub const IDS_MENU_FILE: u32 = 100;
@@ -127,6 +130,10 @@ pub const IDD_EXPORT: u32 = 201;
 pub const IDC_EXPORT_SHOW_DIALOG: u32 = 1041;
 pub const IDC_LANGUAGE: u32 = 1042;
 pub const IDC_HARDWARE_ACCELERATION: u32 = 1043;
+
+// Keyboard shortcuts dialog (design doc 8.1).
+pub const IDD_SHORTCUTS: u32 = 202;
+pub const IDC_SHORTCUT_LIST: u32 = 1050;
 
 // Application icon.
 pub const IDI_APP: u32 = 1;

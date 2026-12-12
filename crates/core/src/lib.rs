@@ -7,6 +7,7 @@ pub mod asset_path;
 pub mod association;
 pub mod bridge_message;
 pub mod clipboard_html;
+pub mod closed_tabs;
 pub mod command_ids;
 pub mod file_change;
 pub mod ini;

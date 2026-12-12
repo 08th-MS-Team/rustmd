@@ -80,6 +80,9 @@ BEGIN
     IDS_OPT_LANG_JA "日本語"
     IDS_OPT_LANG_EN "English"
     IDS_STATUS_LANGUAGE_RESTART "表示言語や GPU の設定の変更は、rustmd を起動し直すと反映されます"
+    IDS_SHORTCUTS_COMMAND "操作"
+    IDS_SHORTCUTS_KEYS "キー"
+    IDS_SHORTCUTS_NAME "[Keys] の名前"
     IDS_CONFIRM_RELOAD_COMMAND "「%1」をファイルから読み直しますか？\n\n保存していない編集内容は失われます（元に戻すで戻せます）。"
 END
 
@@ -105,6 +108,7 @@ BEGIN
     CMD_FILE_SAVE_AS "名前を付けて保存(&A)..."
     CMD_FILE_SAVE_ALL "すべて保存(&L)"
     CMD_TAB_CLOSE "タブを閉じる(&C)"
+    CMD_TAB_REOPEN "閉じたタブを開き直す(&T)"
     CMD_FILE_EXIT "終了(&X)"
     CMD_EXPORT_HTML "HTML として書き出す(&H)..."
     CMD_EXPORT_PDF "PDF として書き出す(&D)..."
@@ -118,6 +122,15 @@ BEGIN
     CMD_RECENT_CLEAR "一覧を消去(&C)"
     CMD_TAB_NEXT "次のタブ(&N)"
     CMD_TAB_PREV "前のタブ(&P)"
+    40022 "1 番目のタブ"
+    40023 "2 番目のタブ"
+    40024 "3 番目のタブ"
+    40025 "4 番目のタブ"
+    40026 "5 番目のタブ"
+    40027 "6 番目のタブ"
+    40028 "7 番目のタブ"
+    40029 "8 番目のタブ"
+    40030 "9 番目のタブ"
     CMD_EDIT_UNDO "元に戻す(&U)"
     CMD_EDIT_REDO "やり直し(&R)"
     CMD_EDIT_FIND "検索(&F)..."
@@ -166,6 +179,7 @@ BEGIN
     CMD_ASSOC_REGISTER "「プログラムから開く」に登録(&R)"
     CMD_ASSOC_UNREGISTER "登録を解除(&U)"
     CMD_HELP_ABOUT "バージョン情報(&A)"
+    CMD_HELP_SHORTCUTS "ショートカット一覧(&K)"
     CMD_TAB_CLOSE_OTHERS "他のタブを閉じる(&O)"
     CMD_TAB_CLOSE_RIGHT "右側のタブを閉じる(&R)"
     CMD_TAB_COPY_PATH "パスをコピー(&P)"
@@ -259,6 +273,17 @@ BEGIN
     LTEXT "選んだ値は次回の既定値になります（ツール > 設定でも変更できます）。", -1, 10, 128, 212, 8
     DEFPUSHBUTTON "OK", IDOK, 96, 142, 60, 14
     PUSHBUTTON "キャンセル", IDCANCEL, 162, 142, 60, 14
+END
+
+// Help > Keyboard shortcuts (design doc 8.1). 0x800D = LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER.
+IDD_SHORTCUTS DIALOGEX 0, 0, 330, 262
+STYLE DS_MODALFRAME | DS_CENTER | DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "ショートカット一覧"
+FONT 9, "MS Shell Dlg", 0, 0, 0x1
+BEGIN
+    CONTROL "", IDC_SHORTCUT_LIST, "SysListView32", 0x800D | WS_BORDER | WS_TABSTOP, 7, 7, 316, 216
+    LTEXT "キーは rustmd.ini の [Keys] に「名前=キー」の形で書くと変えられます（例 TabReopen=Ctrl+Shift+T）。", -1, 7, 228, 316, 8
+    DEFPUSHBUTTON "閉じる", IDOK, 263, 241, 60, 14
 END
 
 // English resources (selected with [General] Language=en through SetThreadUILanguage).
