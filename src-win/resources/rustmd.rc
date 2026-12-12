@@ -93,13 +93,14 @@ STRINGTABLE
 BEGIN
     IDS_MENU_FILE "ファイル(&F)"
     IDS_MENU_EDIT "編集(&E)"
-    IDS_MENU_FORMAT "書式(&O)"
+    IDS_MENU_INSERT "挿入(&I)"
     IDS_MENU_VIEW "表示(&V)"
     IDS_MENU_TOOLS "ツール(&T)"
     IDS_MENU_HELP "ヘルプ(&H)"
     IDS_MENU_RECENT "最近使ったファイル(&F)"
     IDS_MENU_REOPEN "エンコードを指定して再読込(&E)"
     IDS_MENU_ASSOC "ファイルの関連付け(&A)"
+    IDS_MENU_HEADING "見出し(&H)"
 END
 
 // Command titles: string id == command id. Used for menu items and toolbar tooltips.
@@ -158,6 +159,10 @@ BEGIN
     CMD_QUOTE "引用(&Q)"
     CMD_CODE_BLOCK "コードブロック(&K)"
     CMD_HORIZONTAL_RULE "水平線(&R)"
+    CMD_TABLE "表(&A)"
+    CMD_MATH_BLOCK "数式ブロック(&O)"
+    CMD_MERMAID "Mermaid 図(&D)"
+    CMD_INSERT_DATE "日付(&E)"
     CMD_VIEW_SPLIT "2 画面（左右）(&S)"
     CMD_VIEW_SPLIT_VERTICAL "2 画面（上下）(&V)"
     CMD_VIEW_EDITOR_ONLY "エディタのみ(&E)"
@@ -176,6 +181,7 @@ BEGIN
     CMD_TOGGLE_LINE_NUMBERS "行番号(&N)"
     CMD_TOGGLE_WHITESPACE "空白文字を表示(&H)"
     CMD_TOGGLE_VIM "vi モード(&I)"
+    CMD_TOGGLE_FULL_SCREEN "全画面表示(&F)"
     CMD_OPEN_SETTINGS_FILE "設定ファイルを開く(&O)"
     CMD_RELOAD_SETTINGS "設定の再読込(&R)"
     CMD_SETTINGS "設定(&S)..."

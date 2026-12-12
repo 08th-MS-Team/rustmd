@@ -1,6 +1,7 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
+import { markdownCommands } from '../src/editor/commands';
 import { displayWidth, findTable, measuredWidth, moveCell, splitRow } from '../src/editor/table';
 
 /**
@@ -180,5 +181,24 @@ describe('measuredWidth', () => {
   });
   it('gives up on a font it cannot measure', () => {
     expect(measuredWidth(() => 0)).toBeNull();
+  });
+});
+
+describe('table from the insert menu', () => {
+  it('is a table that Tab moves through without reformatting', () => {
+    const empty = EditorState.create({ doc: 'text', selection: EditorSelection.cursor(4) });
+    let state = empty.update(markdownCommands.Table!(empty)!).state;
+    state = EditorState.create({
+      doc: state.doc,
+      selection: state.selection,
+      extensions: markdown({ base: markdownLanguage }),
+    });
+    const before = state.doc.toString();
+    const spec = moveCell(state, 1)!;
+    expect(spec).not.toBeNull();
+    const next = state.update(spec).state;
+    expect(next.doc.toString()).toBe(before);
+    // The cursor moved to the second header cell.
+    expect(next.selection.main.head).toBe(state.doc.line(3).from + 8);
   });
 });

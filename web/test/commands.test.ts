@@ -1,6 +1,6 @@
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
-import { markdownCommands } from '../src/editor/commands';
+import { formatDate, insertDate, markdownCommands } from '../src/editor/commands';
 
 /** Runs a command on `doc` where `|` marks the selection ends (one bar = cursor). */
 function run(name: string, doc: string): string {
@@ -75,5 +75,42 @@ describe('insertions', () => {
   it('adds a horizontal rule below the line', () => {
     expect(run('HorizontalRule', 'te|xt')).toBe('text\n\n---\n|');
     expect(run('HorizontalRule', '|')).toBe('---\n|');
+  });
+});
+
+describe('insert menu blocks', () => {
+  const table = '|     |     |     |\n| --- | --- | --- |\n|     |     |     |';
+  /** The table with the cursor in its first header cell. */
+  const cursor = `${table.slice(0, 2)}|${table.slice(2)}`;
+  it('inserts an empty table and puts the cursor in the first header cell', () => {
+    expect(run('Table', '|')).toBe(cursor);
+    expect(run('Table', 'te|xt')).toBe(`text\n\n${cursor}`);
+    expect(run('Table', 'te|xt\nmore')).toBe(`text\n\n${cursor}\n\nmore`);
+    expect(run('Table', 'above\n|\nbelow')).toBe(`above\n\n${cursor}\n\nbelow`);
+    expect(run('Table', 'above\n\n|\n\nbelow')).toBe(`above\n\n${cursor}\n\nbelow`);
+  });
+  it('inserts or wraps a math block', () => {
+    expect(run('MathBlock', '|')).toBe('$$\n|\n$$');
+    expect(run('MathBlock', 'x\n|a\nb|\ny')).toBe('x\n$$\n|a\nb|\n$$\ny');
+    expect(run('MathBlock', 'e = |mc^2')).toBe('$$\n|e = mc^2|\n$$');
+  });
+  it('inserts a Mermaid block with a selected sample, or wraps the lines', () => {
+    expect(run('Mermaid', '|')).toBe('```mermaid\n|flowchart LR\n  A --> B|\n```');
+    expect(run('Mermaid', '|graph TD|')).toBe('```mermaid\n|graph TD|\n```');
+  });
+});
+
+describe('date', () => {
+  it('formats the local date', () => {
+    expect(formatDate(new Date(2026, 0, 5))).toBe('2026-01-05');
+    expect(formatDate(new Date(2026, 11, 13, 23, 59))).toBe('2026-12-13');
+  });
+  it('replaces the selection with the date', () => {
+    const state = EditorState.create({ doc: 'on X.', selection: EditorSelection.single(3, 4) });
+    const spec = insertDate(() => new Date(2026, 11, 13))(state)!;
+    const next = state.update(spec).state;
+    expect(next.doc.toString()).toBe('on 2026-12-13.');
+    expect(next.selection.main.head).toBe(13);
+    expect(markdownCommands.InsertDate).toBeTypeOf('function');
   });
 });
