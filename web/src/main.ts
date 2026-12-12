@@ -2,6 +2,7 @@
 import { Bridge, hostPort } from './bridge';
 import { copyCodeLabels, exportStoppedText, findLabels, previewStoppedText, toLanguage, type Language } from './i18n';
 import { Editor, type EditorConfig } from './editor/editor';
+import { pastedImages, toBase64 } from './editor/paste-image';
 import { exportBody, exportDocument, type ExportOptions } from './export/export';
 import { setDiagramTheme } from './ext/diagram';
 import { BACKGROUND_LIMIT, Enhancer } from './ext/enhance';
@@ -559,6 +560,22 @@ async function main(): Promise<void> {
       if (onEditor) editor.setCursorAt(e.clientX, e.clientY);
       const params = { tabId: editor.activeTab, shift: e.shiftKey, onEditor, names: Array.from(files, (f) => f.name) };
       bridge.sendWithObjects('drop.files', params, files);
+    },
+    true,
+  );
+
+  // Pasted images are saved by the host, which inserts the links (design doc 6.6). Text pastes,
+  // including Office copies that carry a picture as well, stay with CodeMirror.
+  window.addEventListener(
+    'paste',
+    (e) => {
+      if (!e.clipboardData || !editor.view.dom.contains(e.target as Node)) return;
+      const images = pastedImages(e.clipboardData);
+      if (images.length === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const tabId = editor.activeTab;
+      void Promise.all(images.map(toBase64)).then((data) => bridge.send('paste.image', { tabId, images: data }));
     },
     true,
   );

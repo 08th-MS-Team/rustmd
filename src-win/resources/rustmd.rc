@@ -83,6 +83,9 @@ BEGIN
     IDS_SHORTCUTS_COMMAND "操作"
     IDS_SHORTCUTS_KEYS "キー"
     IDS_SHORTCUTS_NAME "[Keys] の名前"
+    IDS_STATUS_PASTE_UNTITLED "画像を貼り付けるには、先に文書を保存してください"
+    IDS_STATUS_PASTE_FAILED "画像を保存できませんでした: %1"
+    IDS_STATUS_PASTED "画像を保存しました: %1"
     IDS_CONFIRM_RELOAD_COMMAND "「%1」をファイルから読み直しますか？\n\n保存していない編集内容は失われます（元に戻すで戻せます）。"
 END
 

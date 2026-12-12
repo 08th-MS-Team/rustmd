@@ -81,6 +81,9 @@ pub const IDS_STATUS_LANGUAGE_RESTART: u32 = 72;
 pub const IDS_SHORTCUTS_COMMAND: u32 = 73;
 pub const IDS_SHORTCUTS_KEYS: u32 = 74;
 pub const IDS_SHORTCUTS_NAME: u32 = 75;
+pub const IDS_STATUS_PASTE_UNTITLED: u32 = 76;
+pub const IDS_STATUS_PASTE_FAILED: u32 = 77;
+pub const IDS_STATUS_PASTED: u32 = 78;
 
 // Menu bar popups.
 pub const IDS_MENU_FILE: u32 = 100;
