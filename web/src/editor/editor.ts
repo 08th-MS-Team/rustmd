@@ -57,7 +57,11 @@ interface TabState {
   state: EditorState;
   saved: Text;
   dirty: boolean;
-  scrollTop: number;
+  /**
+   * Scroll position when the tab was last shown (EditorView.scrollSnapshot). Writing scrollTop after
+   * setState does not stick: the view's scroll anchor, taken from the previous tab, overrides it.
+   */
+  scroll?: StateEffect<unknown>;
   /** 0-based top line, kept while the tab is not shown (session restore / save). */
   topLine: number;
   /** Number of changes to the text; lets the host tell whether its copy of the text is current. */
@@ -172,7 +176,6 @@ export class Editor {
       state,
       saved,
       dirty: !!options.dirty,
-      scrollTop: 0,
       topLine: line,
       pendingLine: line > 0 ? line : undefined,
       rev: 0,
@@ -238,8 +241,8 @@ export class Editor {
       this.view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'start', yMargin: 0 }) });
       return;
     }
-    const top = tab.scrollTop;
-    this.view.requestMeasure({ read: () => null, write: () => void (this.view.scrollDOM.scrollTop = top) });
+    // A tab never shown yet starts at the very top (the margin covers the content padding above line 1).
+    this.view.dispatch({ effects: tab.scroll ?? EditorView.scrollIntoView(0, { y: 'start', yMargin: 100 }) });
   }
 
   revision(tabId: number): number {
@@ -268,7 +271,7 @@ export class Editor {
     const tab = this.tabs.get(this.activeId);
     if (!tab) return;
     tab.state = this.view.state;
-    tab.scrollTop = this.view.scrollDOM.scrollTop;
+    tab.scroll = this.view.scrollSnapshot();
     tab.topLine = this.topLine();
   }
 
