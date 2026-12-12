@@ -124,22 +124,86 @@ export function insertLink(image: boolean): MarkdownCommand {
     });
 }
 
-/** Wraps the selected lines in a fenced code block. */
-export const insertCodeBlock: MarkdownCommand = (state) => {
-  const range = state.selection.main;
-  const first = state.doc.lineAt(range.from);
-  const last = state.doc.lineAt(range.to);
-  if (range.empty && first.text.trim() === '') {
-    return { changes: { from: first.from, to: first.to, insert: '```\n\n```' }, selection: { anchor: first.from + 4 } };
-  }
-  return {
-    changes: [
-      { from: first.from, insert: '```\n' },
-      { from: last.to, insert: '\n```' },
-    ],
-    selection: { anchor: first.from + 3 },
+/**
+ * Wraps the selected lines in `open` / `close` lines (a fence). On an empty line, inserts the fence with `body`
+ * between them and selects the body (a cursor when it is empty). `cursorAfterOpen` puts the cursor at the end of
+ * the opening line instead, so a language can be typed after a code fence.
+ */
+function insertFence(open: string, close: string, body: string, cursorAfterOpen: boolean): MarkdownCommand {
+  return (state) => {
+    const range = state.selection.main;
+    const first = state.doc.lineAt(range.from);
+    const last = state.doc.lineAt(range.to);
+    if (range.empty && first.text.trim() === '') {
+      const bodyFrom = first.from + open.length + 1;
+      return {
+        changes: { from: first.from, to: first.to, insert: `${open}\n${body}\n${close}` },
+        selection: EditorSelection.range(bodyFrom, bodyFrom + body.length),
+      };
+    }
+    return {
+      changes: [
+        { from: first.from, insert: `${open}\n` },
+        { from: last.to, insert: `\n${close}` },
+      ],
+      selection: cursorAfterOpen
+        ? { anchor: first.from + open.length }
+        : EditorSelection.range(first.from + open.length + 1, last.to + open.length + 1),
+    };
   };
+}
+
+/** Wraps the selected lines in a fenced code block. */
+export const insertCodeBlock: MarkdownCommand = insertFence('```', '```', '', true);
+
+/** Wraps the selected lines in a `$$` math block. */
+export const insertMathBlock: MarkdownCommand = insertFence('$$', '$$', '', false);
+
+/** Sample diagram put in a new Mermaid block (selected, so typing replaces it). */
+export const MERMAID_SAMPLE = 'flowchart LR\n  A --> B';
+
+/** Wraps the selected lines in a Mermaid block, or inserts one with a small sample diagram. */
+export const insertMermaid: MarkdownCommand = insertFence('```mermaid', '```', MERMAID_SAMPLE, false);
+
+/** Number of columns of a new table. */
+const TABLE_COLUMNS = 3;
+
+/**
+ * Inserts an empty table (header, delimiter and one row) on its own lines below the cursor line and puts the
+ * cursor in the first header cell; Tab then moves between the cells (table.ts). A blank cursor line is replaced.
+ */
+export const insertTable: MarkdownCommand = (state) => {
+  const line = state.doc.lineAt(state.selection.main.head);
+  const cell = '|     '.repeat(TABLE_COLUMNS) + '|';
+  const delimiter = '| --- '.repeat(TABLE_COLUMNS) + '|';
+  const table = `${cell}\n${delimiter}\n${cell}`;
+  const blank = line.text.trim() === '';
+  const next = line.number < state.doc.lines ? state.doc.line(line.number + 1) : null;
+  // Keep a blank line after the table when text follows, so that text does not become a table row.
+  const after = next && next.text.trim() !== '' ? '\n' : '';
+  if (blank) {
+    const prev = line.number > 1 ? state.doc.line(line.number - 1) : null;
+    // Likewise a blank line before it, so the text above is not read as part of the table.
+    const before = prev && prev.text.trim() !== '' ? '\n' : '';
+    return {
+      changes: { from: line.from, to: line.to, insert: before + table + after },
+      selection: { anchor: line.from + before.length + 2 },
+    };
+  }
+  const insert = `\n\n${table}${after}`;
+  return { changes: { from: line.to, insert }, selection: { anchor: line.to + 4 } };
 };
+
+/** `YYYY-MM-DD` of `date` in local time. */
+export function formatDate(date: Date): string {
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Replaces the selection with today's date (`YYYY-MM-DD`). */
+export function insertDate(now: () => Date = () => new Date()): MarkdownCommand {
+  return (state) => state.replaceSelection(formatDate(now()));
+}
 
 /** Inserts a horizontal rule on its own line below the cursor line. */
 export const insertHorizontalRule: MarkdownCommand = (state) => {
@@ -173,4 +237,8 @@ export const markdownCommands: Record<string, MarkdownCommand> = {
   Quote: toggleLinePrefix('quote'),
   CodeBlock: insertCodeBlock,
   HorizontalRule: insertHorizontalRule,
+  Table: insertTable,
+  MathBlock: insertMathBlock,
+  Mermaid: insertMermaid,
+  InsertDate: insertDate(),
 };

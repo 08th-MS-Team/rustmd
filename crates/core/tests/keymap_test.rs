@@ -208,3 +208,26 @@ fn reopen_tab_and_shortcut_list() {
     assert_eq!(row(CMD_FILE_SAVE).keys, ["Ctrl+Z"]);
     assert!(row(CMD_EDIT_UNDO).keys.is_empty());
 }
+
+#[test]
+fn insert_and_full_screen_commands() {
+    let map = KeyMap::new();
+    assert_eq!(
+        map.lookup(&kc(false, false, false, 0x7A)),
+        CMD_TOGGLE_FULL_SCREEN
+    ); // F11
+    assert_eq!(map.shortcut_text(CMD_TOGGLE_FULL_SCREEN), "F11");
+    let full_screen = find_command_by_name("ToggleFullScreen").unwrap();
+    assert_eq!(full_screen.target, CommandTarget::Native);
+    for (id, name) in [
+        (CMD_TABLE, "Table"),
+        (CMD_MATH_BLOCK, "MathBlock"),
+        (CMD_MERMAID, "Mermaid"),
+        (CMD_INSERT_DATE, "InsertDate"),
+    ] {
+        let info = find_command(id).unwrap();
+        assert_eq!(info.name, name);
+        assert_eq!(info.target, CommandTarget::Editor);
+        assert!(map.shortcut_text(id).is_empty());
+    }
+}

@@ -239,6 +239,10 @@ static COMMANDS: &[CommandInfo] = &[
     ci(CMD_QUOTE, "Quote", "", T::Editor),
     ci(CMD_CODE_BLOCK, "CodeBlock", "", T::Editor),
     ci(CMD_HORIZONTAL_RULE, "HorizontalRule", "", T::Editor),
+    ci(CMD_TABLE, "Table", "", T::Editor),
+    ci(CMD_MATH_BLOCK, "MathBlock", "", T::Editor),
+    ci(CMD_MERMAID, "Mermaid", "", T::Editor),
+    ci(CMD_INSERT_DATE, "InsertDate", "", T::Editor),
     ci(CMD_VIEW_SPLIT, "ViewSplit", "Ctrl+1", T::Native),
     ci(
         CMD_VIEW_SPLIT_VERTICAL,
@@ -278,6 +282,7 @@ static COMMANDS: &[CommandInfo] = &[
     ci(CMD_TOGGLE_LINE_NUMBERS, "ToggleLineNumbers", "", T::Native),
     ci(CMD_TOGGLE_WHITESPACE, "ToggleWhitespace", "", T::Native),
     ci(CMD_TOGGLE_VIM, "ToggleViMode", "", T::Native),
+    ci(CMD_TOGGLE_FULL_SCREEN, "ToggleFullScreen", "F11", T::Native),
     ci(CMD_OPEN_SETTINGS_FILE, "OpenSettingsFile", "", T::Native),
     ci(CMD_RELOAD_SETTINGS, "ReloadSettings", "", T::Native),
     ci(CMD_SETTINGS, "Settings", "Ctrl+,", T::Native),

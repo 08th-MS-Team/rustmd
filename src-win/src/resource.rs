@@ -88,13 +88,14 @@ pub const IDS_STATUS_PASTED: u32 = 78;
 // Menu bar popups.
 pub const IDS_MENU_FILE: u32 = 100;
 pub const IDS_MENU_EDIT: u32 = 101;
-pub const IDS_MENU_FORMAT: u32 = 102;
+pub const IDS_MENU_INSERT: u32 = 102;
 pub const IDS_MENU_VIEW: u32 = 103;
 pub const IDS_MENU_TOOLS: u32 = 104;
 pub const IDS_MENU_HELP: u32 = 105;
 pub const IDS_MENU_RECENT: u32 = 106;
 pub const IDS_MENU_REOPEN: u32 = 107;
 pub const IDS_MENU_ASSOC: u32 = 108;
+pub const IDS_MENU_HEADING: u32 = 109;
 
 // Settings dialog (design doc 4.1).
 pub const IDD_SETTINGS: u32 = 200;

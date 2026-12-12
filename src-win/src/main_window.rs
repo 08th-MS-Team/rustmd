@@ -46,10 +46,11 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
 use windows::Win32::Graphics::Gdi::{
-    FillRect, GetStockObject, InvalidateRect, MonitorFromRect, PtInRect, RedrawWindow,
-    ScreenToClient, SetBkMode, SetDCBrushColor, SetTextColor, UpdateWindow, DC_BRUSH,
-    DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, HBRUSH, HDC, MONITOR_DEFAULTTONULL,
-    RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME, RDW_INVALIDATE, TRANSPARENT, WHITE_BRUSH,
+    FillRect, GetMonitorInfoW, GetStockObject, InvalidateRect, MonitorFromRect, MonitorFromWindow,
+    PtInRect, RedrawWindow, ScreenToClient, SetBkMode, SetDCBrushColor, SetTextColor, UpdateWindow,
+    DC_BRUSH, DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, HBRUSH, HDC, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME,
+    RDW_INVALIDATE, TRANSPARENT, WHITE_BRUSH,
 };
 use windows::Win32::Storage::FileSystem::{
     GetFileAttributesW, GetFullPathNameW, FILE_ATTRIBUTE_DIRECTORY, INVALID_FILE_ATTRIBUTES,
@@ -123,6 +124,7 @@ const MAX_CRASHES_PER_MINUTE: usize = 3;
 const SUB_RECENT: i32 = -1;
 const SUB_REOPEN: i32 = -2;
 const SUB_ASSOCIATION: i32 = -3;
+const SUB_HEADING: i32 = -4;
 const FILE_CHECK_MS: u32 = 2000;
 const EXIT_TIMEOUT_MS: u32 = 3000;
 
@@ -169,32 +171,6 @@ fn menu_layout() -> Vec<(u32, Vec<i32>)> {
             ],
         ),
         (
-            IDS_MENU_FORMAT,
-            vec![
-                CMD_BOLD,
-                CMD_ITALIC,
-                CMD_STRIKETHROUGH,
-                CMD_INLINE_CODE,
-                0,
-                CMD_HEADING_1,
-                CMD_HEADING_1 + 1,
-                CMD_HEADING_1 + 2,
-                CMD_HEADING_1 + 3,
-                CMD_HEADING_1 + 4,
-                CMD_HEADING_6,
-                0,
-                CMD_LINK,
-                CMD_IMAGE,
-                0,
-                CMD_BULLET_LIST,
-                CMD_NUMBERED_LIST,
-                CMD_TASK_LIST,
-                CMD_QUOTE,
-                CMD_CODE_BLOCK,
-                CMD_HORIZONTAL_RULE,
-            ],
-        ),
-        (
             IDS_MENU_VIEW,
             vec![
                 CMD_VIEW_SPLIT,
@@ -212,6 +188,8 @@ fn menu_layout() -> Vec<(u32, Vec<i32>)> {
                 CMD_TOGGLE_WHITESPACE,
                 CMD_TOGGLE_VIM,
                 0,
+                CMD_TOGGLE_FULL_SCREEN,
+                0,
                 CMD_ZOOM_IN,
                 CMD_ZOOM_OUT,
                 CMD_ZOOM_RESET,
@@ -222,6 +200,33 @@ fn menu_layout() -> Vec<(u32, Vec<i32>)> {
                 0,
                 CMD_TAB_NEXT,
                 CMD_TAB_PREV,
+            ],
+        ),
+        (
+            IDS_MENU_INSERT,
+            vec![
+                SUB_HEADING,
+                0,
+                CMD_BOLD,
+                CMD_ITALIC,
+                CMD_STRIKETHROUGH,
+                CMD_INLINE_CODE,
+                0,
+                CMD_LINK,
+                CMD_IMAGE,
+                0,
+                CMD_BULLET_LIST,
+                CMD_NUMBERED_LIST,
+                CMD_TASK_LIST,
+                CMD_QUOTE,
+                0,
+                CMD_CODE_BLOCK,
+                CMD_TABLE,
+                CMD_MATH_BLOCK,
+                CMD_MERMAID,
+                CMD_HORIZONTAL_RULE,
+                0,
+                CMD_INSERT_DATE,
             ],
         ),
         (
@@ -585,6 +590,12 @@ enum PrintOutput {
     Preview,
 }
 
+/// What full screen (F11) changed, put back when it ends (design doc 4.2).
+struct FullScreen {
+    style: i32,
+    placement: WINDOWPLACEMENT,
+}
+
 type RequestCallback = Box<dyn FnOnce(&mut MainWindow, &BridgeMessage)>;
 type Inbox = Rc<RefCell<VecDeque<(String, Vec<String>)>>>;
 
@@ -635,6 +646,8 @@ pub struct MainWindow {
     requests: BTreeMap<i64, RequestCallback>,
     print_view: PrintView,
     print_preview: PrintPreviewWindow,
+    /// Set while the window covers the whole monitor.
+    full_screen: Option<FullScreen>,
 }
 
 impl MainWindow {
@@ -678,6 +691,7 @@ impl MainWindow {
             requests: BTreeMap::new(),
             print_view: PrintView::default(),
             print_preview: PrintPreviewWindow::default(),
+            full_screen: None,
         })
     }
 
@@ -936,6 +950,12 @@ impl MainWindow {
                     self.toolbar.set_dpi(dpi);
                     self.tabs.set_dpi(dpi);
                     self.sidebar.set_dpi(dpi);
+                    if self.full_screen.is_some() {
+                        // The suggested rectangle is for a framed window; keep covering the monitor.
+                        self.fit_full_screen();
+                        self.layout();
+                        return zero;
+                    }
                     let rc = *(lparam.0 as *const RECT);
                     reentrant(self);
                     let _ = SetWindowPos(
@@ -1058,6 +1078,11 @@ impl MainWindow {
                         let mut warnings = Vec::new();
                         self.apply_theme(&mut warnings);
                         self.send_event("config.apply", &json!({"theme": self.theme_config}));
+                    }
+                }
+                WM_DISPLAYCHANGE => {
+                    if self.full_screen.is_some() {
+                        self.fit_full_screen();
                     }
                 }
                 WM_INITMENUPOPUP => {
@@ -1376,6 +1401,7 @@ impl MainWindow {
                 });
                 self.send_event("config.apply", &json!({"editor": editor}));
             }
+            CMD_TOGGLE_FULL_SCREEN => self.toggle_full_screen(),
             CMD_TOGGLE_SYNC_SCROLL => {
                 let on = !self.config.settings.sync_scroll;
                 self.config.settings.sync_scroll = on;
@@ -1461,6 +1487,7 @@ impl MainWindow {
             check(CMD_TOGGLE_LINE_NUMBERS, st.line_numbers);
             check(CMD_TOGGLE_WHITESPACE, st.show_whitespace);
             check(CMD_TOGGLE_VIM, st.vi_mode);
+            check(CMD_TOGGLE_FULL_SCREEN, self.full_screen.is_some());
             let kind = theme_kind(&st.theme_name);
             check(CMD_THEME_LIGHT, kind == ThemeKind::Light);
             check(CMD_THEME_DARK, kind == ThemeKind::Dark);
@@ -3462,12 +3489,20 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
                                 CMD_REOPEN_UTF16BE,
                                 CMD_REOPEN_SJIS,
                             ];
+                        } else if command == SUB_HEADING {
+                            sub_title = IDS_MENU_HEADING;
+                            sub_items = (CMD_HEADING_1..=CMD_HEADING_6).collect();
                         } else {
                             sub_title = IDS_MENU_ASSOC;
                             sub_items = vec![CMD_ASSOC_REGISTER, CMD_ASSOC_UNREGISTER];
                         }
                         for item in sub_items {
-                            let text = wide(&s(item as u32));
+                            let mut text = s(item as u32);
+                            let keys = self.config.keys.shortcut_text(item);
+                            if !keys.is_empty() {
+                                text += &format!("\t{keys}");
+                            }
+                            let text = wide(&text);
                             let _ =
                                 AppendMenuW(sub, MF_STRING, item as usize, PCWSTR(text.as_ptr()));
                         }
@@ -3723,14 +3758,83 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
         message_box(self.hwnd, text, MB_OK | MB_ICONERROR);
     }
 
+    /// F11: covers the monitor without the title bar and the frame, or puts the window back. The menu,
+    /// toolbar, tabs, sidebar and status bar stay as they are. Not saved in the INI file.
+    fn toggle_full_screen(&mut self) {
+        unsafe {
+            if let Some(saved) = self.full_screen.take() {
+                reentrant(self);
+                SetWindowLongW(self.hwnd, GWL_STYLE, saved.style);
+                let _ = SetWindowPlacement(self.hwnd, &saved.placement);
+                let _ = SetWindowPos(
+                    self.hwnd,
+                    None,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED,
+                );
+                return;
+            }
+            let mut placement = WINDOWPLACEMENT {
+                length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
+                ..Default::default()
+            };
+            if GetWindowPlacement(self.hwnd, &mut placement).is_err() {
+                return;
+            }
+            let style = GetWindowLongW(self.hwnd, GWL_STYLE);
+            self.full_screen = Some(FullScreen { style, placement });
+            reentrant(self);
+            SetWindowLongW(
+                self.hwnd,
+                GWL_STYLE,
+                style & !(WS_OVERLAPPEDWINDOW.0 as i32),
+            );
+            self.fit_full_screen();
+        }
+    }
+
+    /// Sizes the window to the whole monitor it is on (full screen).
+    fn fit_full_screen(&mut self) {
+        unsafe {
+            let monitor = MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONEAREST);
+            let mut info = MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            if !GetMonitorInfoW(monitor, &mut info).as_bool() {
+                return;
+            }
+            let r = info.rcMonitor;
+            reentrant(self);
+            let _ = SetWindowPos(
+                self.hwnd,
+                Some(HWND_TOP),
+                r.left,
+                r.top,
+                r.right - r.left,
+                r.bottom - r.top,
+                SWP_NOOWNERZORDER | SWP_FRAMECHANGED,
+            );
+        }
+    }
+
     fn save_config(&mut self) {
         let mut placement = WINDOWPLACEMENT {
             length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
             ..Default::default()
         };
-        if !self.hwnd.is_invalid()
-            && unsafe { GetWindowPlacement(self.hwnd, &mut placement) }.is_ok()
-        {
+        // In full screen, the window is saved where it was before.
+        let placed = if let Some(saved) = &self.full_screen {
+            placement = saved.placement;
+            true
+        } else {
+            !self.hwnd.is_invalid()
+                && unsafe { GetWindowPlacement(self.hwnd, &mut placement) }.is_ok()
+        };
+        if placed {
             let st = &mut self.config.settings;
             let r = placement.rcNormalPosition;
             (st.window_x, st.window_y, st.window_width, st.window_height) =
