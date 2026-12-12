@@ -118,6 +118,50 @@ const scenarios = {
     if (await page.locator('.preview .preview-notice').count()) throw new Error('notice left');
     return { headings: items.length };
   },
+  async find(page) {
+    // Find in the preview: Ctrl+F in the preview opens its own box (the editor keeps CodeMirror's panel), counts
+    // matches outside math, steps with Enter, marks matches without touching the DOM, never reaches export.
+    await open(page, '# A\n\napple one\n\n- apple two\n\n| x |\n|---|\n| apple three |\n\n$apple$\n');
+    await page.waitForSelector('.preview table', { state: 'attached' });
+    await page.locator('.preview p').first().click();
+    await page.keyboard.press('Control+f');
+    const box = page.locator('#preview > .preview-find');
+    await box.waitFor({ state: 'visible', timeout: 3000 });
+    if (await page.locator('.cm-search').count()) throw new Error('editor search panel opened');
+    if (!(await page.evaluate(() => document.activeElement?.classList.contains('preview-find-input')))) throw new Error('find box not focused');
+    await page.keyboard.type('APPLE');
+    const count = page.locator('.preview-find-count');
+    await page.waitForFunction(() => document.querySelector('.preview-find-count')?.textContent === '1 / 3', null, { timeout: 3000 });
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.preview-find-count')?.textContent === '2 / 3', null, { timeout: 3000 });
+    const marks = await page.evaluate(() => [CSS.highlights.get('rustmd-find')?.size ?? 0, CSS.highlights.get('rustmd-find-current')?.size ?? 0, [...(CSS.highlights.get('rustmd-find-current') ?? [])].map(String)[0]]);
+    if (marks[0] !== 2 || marks[1] !== 1 || marks[2] !== 'apple') throw new Error(`highlights ${JSON.stringify(marks)}`);
+    const { html } = await request(page, 'export.getHtml', { tabId: 1 });
+    if (html.includes('preview-find')) throw new Error('export contains the find box');
+    await page.keyboard.press('Escape');
+    await box.waitFor({ state: 'hidden', timeout: 3000 });
+    if (await page.evaluate(() => CSS.highlights.size)) throw new Error('highlights left after closing');
+    // In the editor, Ctrl+F is CodeMirror's search panel as before.
+    await page.locator('.cm-content').click();
+    await page.keyboard.press('Control+f');
+    await page.waitForSelector('.cm-search', { timeout: 3000 });
+    if (await box.isVisible()) throw new Error('preview find box opened from the editor');
+    // A large document: a match in a sleeping section is counted, woken and scrolled to.
+    await open(page, bigDoc(400), 2);
+    await page.waitForFunction(() => window.__sent.filter((x) => x.method === 'render.done' && x.params.tabId === 2).length > 0, null, { timeout: 20000 });
+    await page.locator('.preview:not([hidden]) p').first().click();
+    await page.keyboard.press('Control+f');
+    await page.keyboard.type('節 2000');
+    await page.waitForFunction(() => document.querySelector('.preview-find-count')?.textContent === '1 / 1', null, { timeout: 10000 });
+    const seen = await page.evaluate(() => {
+      const pane = document.querySelector('.preview:not([hidden])');
+      const r = [...CSS.highlights.get('rustmd-find-current')][0].getBoundingClientRect(), p = pane.getBoundingClientRect();
+      return { inView: r.top >= p.top && r.bottom <= p.bottom, sleeping: pane.querySelectorAll('.md-sleep').length };
+    });
+    if (!seen.inView || seen.sleeping === 0) throw new Error(`large: ${JSON.stringify(seen)}`);
+    if (SHOT) await page.screenshot({ path: path.join(LOG, 'shots', 'find-large.png') });
+    return { sleeping: seen.sleeping, counted: (await count.textContent()) ?? '' };
+  },
   async sync(page) {
     await open(page, bigDoc(50)); await page.waitForTimeout(500);
     const ratio = await page.evaluate(async () => {
