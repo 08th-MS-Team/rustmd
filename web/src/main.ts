@@ -299,7 +299,9 @@ async function main(): Promise<void> {
       if (r.headings) {
         tab.headings = r.headings;
         tab.currentHeading = -2;
-        bridge.send('outline.changed', { tabId: r.tabId, items: r.headings });
+        // The anchor ids are only for [TOC] lists in the page; the sidebar does not need them.
+        const items = r.headings.map(({ level, text, line }) => ({ level, text, line }));
+        bridge.send('outline.changed', { tabId: r.tabId, items });
         if (tab.id === editor.activeTab) sendStatus();
       }
       if (tab.id === editor.activeTab) refreshFind();
@@ -309,7 +311,11 @@ async function main(): Promise<void> {
       if (load) bridge.send('perf.load', { tabId: r.tabId, ...load });
     };
     if (r.outlineOnly) finish();
-    else tab.preview.apply(r, finish);
+    else {
+      // Before the patch, so [TOC] blocks it inserts are built with the new headings.
+      if (r.headings) tab.preview.setHeadings(r.headings);
+      tab.preview.apply(r, finish);
+    }
   };
 
   bridge.onEvent<DocOpenParams>('doc.open', (p) => {

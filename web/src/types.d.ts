@@ -14,3 +14,8 @@ declare module '*.css?raw' {
   const text: string;
   export default text;
 }
+
+declare module 'markdown-it-emoji/lib/data/full.mjs' {
+  const data: Record<string, string>;
+  export default data;
+}

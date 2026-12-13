@@ -129,6 +129,16 @@
   border-top: 1px solid var(--border);
   margin: 1.5em 0;
 }
+/* [TOC]: nested lists of heading links, without bullets. */
+.preview .md-toc ul {
+  list-style: none;
+  margin: 0;
+  padding-left: 1.5em;
+}
+.preview .md-toc > ul {
+  padding-left: 0;
+  margin: 0 0 1em;
+}
 
 /* --- Extensions (M3) --- */
 .preview .math-display {

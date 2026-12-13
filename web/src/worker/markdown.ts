@@ -4,9 +4,12 @@ import deflist from 'markdown-it-deflist';
 import footnote from 'markdown-it-footnote';
 import taskLists from 'markdown-it-task-lists';
 import { highlight } from './highlight';
+import { headingSlug } from './blocks';
 import { alertsPlugin } from './plugins/alerts';
+import { emojiPlugin } from './plugins/emoji';
 import { frontMatterPlugin } from './plugins/frontmatter';
 import { mathPlaceholder, mathPlugin } from './plugins/math';
+import { tocPlugin } from './plugins/toc';
 
 import { slugify } from '../slug';
 
@@ -14,7 +17,13 @@ export { slugify };
 
 export function createMarkdown(): MarkdownItInstance {
   const md = new MarkdownIt({ html: true, linkify: true, breaks: false });
-  md.use(frontMatterPlugin).use(mathPlugin).use(alertsPlugin).use(footnote).use(deflist);
+  md.use(frontMatterPlugin)
+    .use(mathPlugin)
+    .use(alertsPlugin)
+    .use(footnote)
+    .use(deflist)
+    .use(tocPlugin)
+    .use(emojiPlugin);
   // Enabled: a click in the preview flips the item in the source (main.ts).
   md.use(taskLists, { enabled: true });
 
@@ -41,13 +50,7 @@ export function createMarkdown(): MarkdownItInstance {
   // Heading ids for in-document links (#section).
   const headingOpen = md.renderer.rules.heading_open;
   md.renderer.rules.heading_open = (tokens, idx, options, env, self) => {
-    const inline = tokens[idx + 1];
-    const text =
-      inline?.children
-        ?.filter((t) => t.type === 'text' || t.type === 'code_inline')
-        .map((t) => t.content)
-        .join('') ?? '';
-    const id = slugify(text);
+    const id = headingSlug(tokens[idx + 1]);
     if (id) tokens[idx]!.attrSet('id', id);
     return headingOpen ? headingOpen(tokens, idx, options, env, self) : self.renderToken(tokens, idx, options);
   };

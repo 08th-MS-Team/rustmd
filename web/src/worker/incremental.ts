@@ -7,7 +7,7 @@
 // Pure logic (no worker / DOM APIs) so it can be unit-tested.
 import type { MarkdownIt, StateCore, Token } from 'markdown-it';
 import type { Heading, RenderedBlock } from '../protocol';
-import { hasDanglingMath, hashString, inlineText, lineStarts, parseDoc, type ParsedDoc, type Patch } from './blocks';
+import { hasDanglingMath, hashString, headingOf, lineStarts, parseDoc, type ParsedDoc, type Patch } from './blocks';
 
 /** What the worker keeps per tab between requests. */
 export interface DocState {
@@ -396,7 +396,7 @@ export function parseInSlices(
       ends.push(b.endLine + s.a);
       blocks.push({ html: md.renderer.render(tokens, md.options, env), line: b.line + s.a, endLine: b.endLine + s.a });
       if (tokens[0]!.type === 'heading_open') {
-        headings.push({ level: Number(tokens[0]!.tag.slice(1)), text: inlineText(tokens[1]), line: b.line + s.a });
+        headings.push(headingOf(tokens[0]!, tokens[1], b.line + s.a));
       }
     }
   });
