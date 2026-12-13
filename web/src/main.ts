@@ -188,6 +188,7 @@ async function main(): Promise<void> {
       scroller: () => editor.view.scrollDOM,
       topLine: () => editor.topLine(),
       scrollToLine: (l) => editor.scrollToLine(l),
+      shown: () => hiddenPane(view.mode) !== 'editor',
     },
     {
       scroller: () => active()?.preview.root ?? null,
@@ -199,6 +200,7 @@ async function main(): Promise<void> {
         const p = active()?.preview;
         p?.scrollToLine(l);
       },
+      shown: () => hiddenPane(view.mode) !== 'preview',
     },
   ]);
   editor.view.scrollDOM.addEventListener('scroll', () => sync.scrolled(0), { passive: true });
