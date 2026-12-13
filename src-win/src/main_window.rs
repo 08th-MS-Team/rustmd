@@ -212,7 +212,9 @@ fn is_directory(path: &str) -> bool {
 /// Entries of a folder for path completion (design doc 6.10): hidden and system files are left out.
 /// None when the folder cannot be read.
 fn list_folder(path: &str) -> Option<Vec<DirEntryInfo>> {
-    let mut entries = read_folder(path)?;
+    // Enough to fill the list after filtering; a folder with more is cut short rather than read whole.
+    const SCAN_LIMIT: usize = 5000;
+    let mut entries = read_folder(path, SCAN_LIMIT, |_, _| true)?;
     sort_entries(&mut entries);
     Some(entries)
 }
@@ -1171,6 +1173,52 @@ impl MainWindow {
         }
     }
 
+    fn on_sidebar_event(&mut self, event: Option<sidebar::Event>) {
+        match event {
+            Some(sidebar::Event::Jump { line, focus }) => {
+                if self.active_id != 0 {
+                    self.send_event(
+                        "outline.jump",
+                        &json!({"tabId": self.active_id, "line": line}),
+                    );
+                    // Posted: the tree view sets the focus to itself while it handles the click.
+                    // The page puts it in the pane that shows the heading (outline.jump).
+                    if focus {
+                        let _ = unsafe {
+                            PostMessageW(Some(self.hwnd), MSG_FOCUS_DOCUMENT, WPARAM(0), LPARAM(0))
+                        };
+                    }
+                }
+            }
+            Some(sidebar::Event::LevelChanged(level)) => self.config.settings.outline_level = level,
+            Some(sidebar::Event::Open(path)) => {
+                // Posted: opening may show an error, and the tree view is still handling the click.
+                self.sidebar_open = Some(path);
+                let _ = unsafe {
+                    PostMessageW(Some(self.hwnd), MSG_OPEN_SIDEBAR_FILE, WPARAM(0), LPARAM(0))
+                };
+            }
+            Some(sidebar::Event::ModeChanged(files)) => {
+                self.config.settings.sidebar_files = files;
+            }
+            None => {}
+        }
+    }
+
+    /// A key pressed in the sidebar's filter box, before it is translated (Enter and Down move to the results,
+    /// design doc 6.5). True when it was used.
+    pub fn on_filter_key(&mut self, msg: &MSG) -> bool {
+        if msg.message != WM_KEYDOWN || msg.hwnd != self.sidebar.filter_hwnd() {
+            return false;
+        }
+        reentrant(self); // moving the focus notifies this window
+        let Some(event) = self.sidebar.on_filter_key(msg.wParam.0 as u16) else {
+            return false;
+        };
+        self.on_sidebar_event(event);
+        true
+    }
+
     unsafe fn on_notify(&mut self, header: *const NMHDR, lparam: LPARAM) -> LRESULT {
         if header.is_null() {
             return LRESULT(0);
@@ -1178,39 +1226,7 @@ impl MainWindow {
         let h = &*header;
         if self.sidebar.owns(h.hwndFrom) {
             let (result, event) = self.sidebar.on_notify(header);
-            match event {
-                Some(sidebar::Event::Jump { line, focus }) => {
-                    if self.active_id != 0 {
-                        self.send_event(
-                            "outline.jump",
-                            &json!({"tabId": self.active_id, "line": line}),
-                        );
-                        // Posted: the tree view sets the focus to itself while it handles the click.
-                        // The page puts it in the pane that shows the heading (outline.jump).
-                        if focus {
-                            let _ = PostMessageW(
-                                Some(self.hwnd),
-                                MSG_FOCUS_DOCUMENT,
-                                WPARAM(0),
-                                LPARAM(0),
-                            );
-                        }
-                    }
-                }
-                Some(sidebar::Event::LevelChanged(level)) => {
-                    self.config.settings.outline_level = level
-                }
-                Some(sidebar::Event::Open(path)) => {
-                    // Posted: opening may show an error, and the tree view is still handling the click.
-                    self.sidebar_open = Some(path);
-                    let _ =
-                        PostMessageW(Some(self.hwnd), MSG_OPEN_SIDEBAR_FILE, WPARAM(0), LPARAM(0));
-                }
-                Some(sidebar::Event::ModeChanged(files)) => {
-                    self.config.settings.sidebar_files = files;
-                }
-                None => {}
-            }
+            self.on_sidebar_event(event);
             return result;
         }
         if h.hwndFrom == self.toolbar.hwnd() && h.code == NM_CUSTOMDRAW {

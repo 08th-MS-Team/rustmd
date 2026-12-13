@@ -205,6 +205,10 @@ mod app {
             if (*window).create(instance, show_command(), files) {
                 let mut msg = MSG::default();
                 while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
+                    // Enter and Down in the sidebar's filter box move to its list (before Enter becomes a beep).
+                    if (*window).on_filter_key(&msg) {
+                        continue;
+                    }
                     let accelerators = (*window).accelerators();
                     if !accelerators.is_invalid()
                         && TranslateAcceleratorW((*window).hwnd(), accelerators, &msg) != 0
