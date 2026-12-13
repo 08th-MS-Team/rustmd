@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseDoc } from '../src/worker/blocks';
 import { createMarkdown, slugify } from '../src/worker/markdown';
+import tocEmojiMd from '../../tests/fixtures/toc-emoji.md?raw';
 
 const md = createMarkdown();
 const html = (src: string) => md.render(src);
@@ -113,5 +114,20 @@ describe('emoji', () => {
     expect(parseDoc(md, '## :tada: Release').headings).toEqual([
       { level: 2, text: '🎉 Release', id: 'tada-release', line: 0 },
     ]);
+  });
+});
+
+describe('tests/fixtures/toc-emoji.md', () => {
+  it('has one [TOC] list, emoji in text and headings, and leaves the counter-examples alone', () => {
+    const out = html(tocEmojiMd);
+    expect(out.match(/<nav class="md-toc"><\/nav>/g)).toHaveLength(1);
+    expect(out).toContain('<h1 id="目次と絵文字-tada">目次と絵文字 🎉</h1>');
+    expect(out).toContain('😄 👍 😅 🚀 🇯🇵');
+    expect(out).toContain('10:30:00');
+    expect(out).toContain(':nope:');
+    expect(out).toContain('<code>:smile:</code>');
+    expect(out).toContain('<li>顔文字 :) と、リストの中の [TOC]</li>');
+    expect(out).toContain('<a href="#%E3%81%AF%E3%81%98%E3%82%81%E3%81%AB-wave">');
+    expect(parseDoc(md, tocEmojiMd).headings.map((h) => h.id)).toContain('はじめに-wave');
   });
 });
