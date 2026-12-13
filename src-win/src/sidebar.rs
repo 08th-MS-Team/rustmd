@@ -19,9 +19,9 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::UI::Controls::{
     SetWindowTheme, EM_SETCUEBANNER, EM_SETMARGINS, HTREEITEM, NMHDR, NMTREEVIEWW, NM_CLICK,
-    NM_RCLICK, TVC_UNKNOWN, TVE_COLLAPSE, TVE_EXPAND, TVGN_CARET, TVGN_CHILD, TVGN_PARENT,
-    TVHITTESTINFO, TVHT_ONITEM, TVIF_PARAM, TVIF_STATE, TVIF_TEXT, TVINSERTSTRUCTW,
-    TVINSERTSTRUCTW_0, TVIS_EXPANDED, TVITEMW, TVI_LAST, TVI_ROOT, TVM_DELETEITEM,
+    NM_RCLICK, NM_RETURN, TVC_BYMOUSE, TVC_UNKNOWN, TVE_COLLAPSE, TVE_EXPAND, TVGN_CARET,
+    TVGN_CHILD, TVGN_PARENT, TVHITTESTINFO, TVHT_ONITEM, TVIF_PARAM, TVIF_STATE, TVIF_TEXT,
+    TVINSERTSTRUCTW, TVINSERTSTRUCTW_0, TVIS_EXPANDED, TVITEMW, TVI_LAST, TVI_ROOT, TVM_DELETEITEM,
     TVM_ENSUREVISIBLE, TVM_EXPAND, TVM_GETCOUNT, TVM_GETITEMSTATE, TVM_GETITEMW, TVM_GETNEXTITEM,
     TVM_HITTEST, TVM_INSERTITEMW, TVM_SELECTITEM, TVM_SETBKCOLOR, TVM_SETEXTENDEDSTYLE,
     TVM_SETLINECOLOR, TVM_SETTEXTCOLOR, TVN_ITEMEXPANDEDW, TVN_SELCHANGEDW, TVS_EX_DOUBLEBUFFER,
@@ -63,7 +63,12 @@ const EC_RIGHTMARGIN: u32 = 2;
 
 /// What the main window has to do after a notification.
 pub enum Event {
-    Jump(i32),
+    /// Go to the heading on this 0-based source line. `focus`: also hand the keyboard to the document (a click or
+    /// Enter); moving through the outline with the arrow keys keeps it in the tree.
+    Jump {
+        line: i32,
+        focus: bool,
+    },
     LevelChanged(i32),
 }
 
@@ -681,6 +686,22 @@ impl Sidebar {
         }
     }
 
+    /// Source line of a tree item (None for no item or one without a heading).
+    unsafe fn item_line(&self, item: HTREEITEM) -> Option<i32> {
+        if item.0 == 0 {
+            return None;
+        }
+        let mut tv = TVITEMW {
+            mask: TVIF_PARAM,
+            hItem: item,
+            ..Default::default()
+        };
+        if send(self.tree, TVM_GETITEMW, 0, &mut tv as *mut _ as isize).0 == 0 {
+            return None;
+        }
+        self.items.get(tv.lParam.0 as usize).map(|it| it.line)
+    }
+
     /// # Safety
     /// `header` must point to the NMHDR (or the larger structure its code implies) of a WM_NOTIFY.
     pub unsafe fn on_notify(&mut self, header: *const NMHDR) -> (LRESULT, Option<Event>) {
@@ -692,7 +713,14 @@ impl Sidebar {
                 if !self.updating && info.action != TVC_UNKNOWN && info.itemNew.hItem.0 != 0 {
                     let index = info.itemNew.lParam.0 as usize;
                     if let Some(item) = self.items.get(index) {
-                        return (LRESULT(0), Some(Event::Jump(item.line)));
+                        let focus = info.action == TVC_BYMOUSE;
+                        return (
+                            LRESULT(0),
+                            Some(Event::Jump {
+                                line: item.line,
+                                focus,
+                            }),
+                        );
                     }
                 }
                 (LRESULT(0), None)
@@ -708,18 +736,19 @@ impl Sidebar {
                     && hit.flags.0 & TVHT_ONITEM.0 != 0
                     && item == tree_next(self.tree, HTREEITEM::default(), TVGN_CARET)
                 {
-                    let mut tv = TVITEMW {
-                        mask: TVIF_PARAM,
-                        hItem: item,
-                        ..Default::default()
-                    };
-                    if send(self.tree, TVM_GETITEMW, 0, &mut tv as *mut _ as isize).0 != 0 {
-                        if let Some(it) = self.items.get(tv.lParam.0 as usize) {
-                            return (LRESULT(0), Some(Event::Jump(it.line)));
-                        }
+                    if let Some(line) = self.item_line(item) {
+                        return (LRESULT(0), Some(Event::Jump { line, focus: true }));
                     }
                 }
                 (LRESULT(0), None)
+            }
+            NM_RETURN => {
+                // Enter on the selected heading: go there and continue in the document.
+                let item = tree_next(self.tree, HTREEITEM::default(), TVGN_CARET);
+                match self.item_line(item) {
+                    Some(line) => (LRESULT(1), Some(Event::Jump { line, focus: true })),
+                    None => (LRESULT(0), None),
+                }
             }
             NM_RCLICK => {
                 let event = self.show_menu();

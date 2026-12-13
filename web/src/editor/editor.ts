@@ -407,8 +407,19 @@ export class Editor {
   goToLine(line: number): void {
     const doc = this.view.state.doc;
     const n = Math.min(Math.max(line, 0), doc.lines - 1) + 1;
-    this.view.dispatch({ selection: { anchor: doc.line(n).from } });
-    this.scrollToLine(n - 1);
+    const pos = doc.line(n).from;
+    if (this.hiddenTop !== undefined) {
+      this.view.dispatch({ selection: { anchor: pos } });
+      this.scrollToLine(n - 1);
+      return;
+    }
+    // scrollIntoView re-measures until the line really is at the top. A scrollTop computed from the height map
+    // (scrollToLine) uses estimated heights for the lines not drawn yet, and after a far jump it could stop a few
+    // lines past the heading, hiding it just above the viewport. Line 1 also brings the content padding into view.
+    this.view.dispatch({
+      selection: { anchor: pos },
+      effects: EditorView.scrollIntoView(pos, { y: 'start', yMargin: n === 1 ? 100 : 0 }),
+    });
   }
 
   /** Moves the cursor to the document position under a screen point (used before a drop inserts text). */
