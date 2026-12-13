@@ -2,7 +2,6 @@
 // switching tabs swaps the state (design doc 6.2).
 import { completionKeymap } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, selectAll, undo } from '@codemirror/commands';
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search';
 import { Compartment, EditorState, type Extension, type StateEffect, Text } from '@codemirror/state';
@@ -18,7 +17,7 @@ import {
 } from '@codemirror/view';
 import { DEFAULT_LANGUAGE, editorPhrases, type Language } from '../i18n';
 import { insertText, markdownCommands } from './commands';
-import { pasteLink } from './paste-link';
+import { markdownWithLinkPaste } from './paste-link';
 import { tableKeymap } from './table';
 import { toggleTask } from './tasks';
 import { loadVim } from './vim';
@@ -115,9 +114,8 @@ export class Editor {
       search({ top: true }),
       syntaxHighlighting(markdownHighlight),
       editorColors,
-      markdown({ base: markdownLanguage }),
+      markdownWithLinkPaste(),
       markdownCompletion(),
-      pasteLink,
       keymap.of([
         ...completionKeymap,
         ...defaultKeymap,
