@@ -1,7 +1,13 @@
 import { CompletionContext, type CompletionResult, type CompletionSource } from '@codemirror/autocomplete';
 import { EditorState } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
-import { fenceLanguageSource, headingAnchors, headingAnchorSource, texCommandSource } from '../src/editor/completion';
+import {
+  emojiSource,
+  fenceLanguageSource,
+  headingAnchors,
+  headingAnchorSource,
+  texCommandSource,
+} from '../src/editor/completion';
 
 /** Runs a source with the cursor at `|` in `text`. */
 const complete = (source: CompletionSource, text: string): CompletionResult | null => {
@@ -41,5 +47,20 @@ describe('補完', () => {
 
   it('コードブロックの中の # 行のとき、見出しとして数えない', () => {
     expect(headingAnchors('# A\n```sh\n# comment\n```\n## **B** c')).toEqual(['a', 'b-c']);
+  });
+
+  it(': と 2 文字を打ったとき、絵文字のショートコードを候補に出す', () => {
+    const r = complete(emojiSource, '完了 :sm|');
+    expect(labels(r)).toContain(':smile:');
+    expect(r?.options.find((o) => o.label === ':smile:')?.detail).toBe('😄');
+    expect(r?.from).toBe(3);
+  });
+
+  it(': の直後や英数字の後、数式の中では、絵文字を出さない', () => {
+    expect(complete(emojiSource, 'Note:|')).toBeNull();
+    expect(complete(emojiSource, 'a :s|')).toBeNull();
+    expect(complete(emojiSource, '10:30|')).toBeNull();
+    expect(complete(emojiSource, 'std::sm|')).not.toBeNull(); // the second colon follows a colon
+    expect(complete(emojiSource, '$a :sm|')).toBeNull();
   });
 });

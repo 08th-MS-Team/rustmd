@@ -2,6 +2,7 @@
 // Pure logic (no worker / DOM APIs) so it can be unit-tested.
 import type { MarkdownIt, Token } from 'markdown-it';
 import type { Heading, RenderedBlock } from '../protocol';
+import { slugify } from '../slug';
 
 export interface ParsedBlock {
   /** Hash of the block source (plus anything else that affects its HTML). */
@@ -78,11 +79,29 @@ export function inlineText(token: Token | undefined): string {
   if (!token.children) return token.content;
   let s = '';
   for (const c of token.children) {
-    if (c.type === 'text' || c.type === 'code_inline' || c.type === 'math_inline') s += c.content;
+    if (c.type === 'text' || c.type === 'code_inline' || c.type === 'math_inline' || c.type === 'emoji') s += c.content;
     else if (c.type === 'softbreak' || c.type === 'hardbreak') s += ' ';
     else if (c.type === 'image') s += c.content;
   }
   return s.trim();
+}
+
+/**
+ * Anchor id of a heading from its inline token: text and code, with emoji as their shortcode (as GitHub does,
+ * `## :tada: Release` -> `tada-release`).
+ */
+export function headingSlug(inline: Token | undefined): string {
+  let s = '';
+  for (const c of inline?.children ?? []) {
+    if (c.type === 'text' || c.type === 'code_inline') s += c.content;
+    else if (c.type === 'emoji') s += `:${c.markup}:`;
+  }
+  return slugify(s);
+}
+
+/** Outline entry of a heading block (`open` is its `heading_open` token). */
+export function headingOf(open: Token, inline: Token | undefined, line: number): Heading {
+  return { level: Number(open.tag.slice(1)), text: inlineText(inline), id: headingSlug(inline), line };
 }
 
 export function parseDoc(md: MarkdownIt, text: string, options: ParseOptions = {}): ParsedDoc {
@@ -124,7 +143,7 @@ export function parseDoc(md: MarkdownIt, text: string, options: ParseOptions = {
       : '\u0001' + md.renderer.render(tokens.slice(i, j), md.options, env);
     blocks.push({ key: hashString(src, seed), line, endLine, from: i, to: j });
     if (open.type === 'heading_open') {
-      headings.push({ level: Number(open.tag.slice(1)), text: inlineText(tokens[i + 1]), line });
+      headings.push(headingOf(open, tokens[i + 1], line));
     }
     prevEnd = endLine;
     i = j;
@@ -201,7 +220,7 @@ const NOT_PARAGRAPH = /^(?: {4}| {0,3}(?:[-+*>|<]|\d+[.)]|#|`{3}|~{3}|\$\$)|[ \t
 /**
  * Top-level headings found by a line scan, without markdown-it (used when the document is too large to render).
  * Close to `parseDoc` for ordinary documents: ATX and setext headings outside fenced code and front matter. Inline
- * markup in the heading text is kept as written.
+ * markup in the heading text is kept as written. No anchor ids: the preview (and so any [TOC]) is not shown.
  */
 export function scanHeadings(text: string): Heading[] {
   const headings: Heading[] = [];
@@ -227,10 +246,10 @@ export function scanHeadings(text: string): Heading[] {
       const atx = ATX.exec(s);
       const setext = prev ? SETEXT.exec(s) : null;
       if (atx) {
-        headings.push({ level: atx[1]!.length, text: (atx[2] ?? '').trim(), line });
+        headings.push({ level: atx[1]!.length, text: (atx[2] ?? '').trim(), id: '', line });
         prev = '';
       } else if (setext) {
-        headings.push({ level: setext[1]![0] === '=' ? 1 : 2, text: prev.trim(), line: line - 1 });
+        headings.push({ level: setext[1]![0] === '=' ? 1 : 2, text: prev.trim(), id: '', line: line - 1 });
         prev = '';
       } else {
         prev = NOT_PARAGRAPH.test(s) ? '' : s;

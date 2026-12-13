@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseDoc } from '../src/worker/blocks';
 import { createMarkdown, slugify } from '../src/worker/markdown';
+import tocEmojiMd from '../../tests/fixtures/toc-emoji.md?raw';
 
 const md = createMarkdown();
 const html = (src: string) => md.render(src);
@@ -66,5 +67,67 @@ describe('other extensions', () => {
     const a = parseDoc(md, 'x[^a] y[^b]\n\n[^a]: 1\n[^b]: 2\n');
     const b = parseDoc(md, 'x[^b] y[^a]\n\n[^a]: 1\n[^b]: 2\n');
     expect(a.blocks.at(-1)!.key).not.toBe(b.blocks.at(-1)!.key);
+  });
+});
+
+describe('[TOC]', () => {
+  it('turns a top-level [TOC] paragraph into an empty nav (any case)', () => {
+    expect(html('[TOC]')).toBe('<nav class="md-toc"></nav>\n');
+    expect(html('# A\n\n  [toc]  \n\ntext')).toBe('<h1 id="a">A</h1>\n<nav class="md-toc"></nav>\n<p>text</p>\n');
+  });
+  it('leaves [TOC] alone inside other text, lists and quotes', () => {
+    expect(html('see [TOC] here')).toBe('<p>see [TOC] here</p>\n');
+    expect(html('- [TOC]')).toBe('<ul>\n<li>[TOC]</li>\n</ul>\n');
+    expect(html('> [TOC]')).toBe('<blockquote>\n<p>[TOC]</p>\n</blockquote>\n');
+    expect(html('`[TOC]`')).toBe('<p><code>[TOC]</code></p>\n');
+  });
+  it('keeps a [toc] link when the document defines it', () => {
+    expect(html('[TOC]\n\n[toc]: http://x')).toBe('<p><a href="http://x">TOC</a></p>\n');
+  });
+  it('is one block with its source lines', () => {
+    const doc = parseDoc(md, '# A\n\n[TOC]\n\n## B\n');
+    expect(doc.blocks.map((b) => [b.line, b.endLine])).toEqual([
+      [0, 1],
+      [2, 3],
+      [4, 5],
+    ]);
+  });
+});
+
+describe('emoji', () => {
+  it('replaces known shortcodes', () => {
+    expect(html(':smile: and :+1: :sweat_smile:')).toBe('<p>😄 and 👍 😅</p>\n');
+    expect(html('**:tada:** done:rocket:')).toBe('<p><strong>🎉</strong> done:rocket:</p>\n');
+  });
+  it('leaves unknown names, code, URLs and times alone', () => {
+    expect(html(':nope: :Smile: : smile:')).toBe('<p>:nope: :Smile: : smile:</p>\n');
+    expect(html('`:smile:`')).toBe('<p><code>:smile:</code></p>\n');
+    expect(html('at 10:100:20')).toBe('<p>at 10:100:20</p>\n');
+    expect(html('<https://x.test/:smile:>')).toBe(
+      '<p><a href="https://x.test/:smile:">https://x.test/:smile:</a></p>\n',
+    );
+    expect(html('https://x.test/:smile:/a')).toContain('href="https://x.test/:smile:/a"');
+    expect(html(':)')).toBe('<p>:)</p>\n');
+  });
+  it('gives headings the shortcode in their id and the emoji in their text', () => {
+    expect(html('## :tada: Release')).toBe('<h2 id="tada-release">🎉 Release</h2>\n');
+    expect(parseDoc(md, '## :tada: Release').headings).toEqual([
+      { level: 2, text: '🎉 Release', id: 'tada-release', line: 0 },
+    ]);
+  });
+});
+
+describe('tests/fixtures/toc-emoji.md', () => {
+  it('has one [TOC] list, emoji in text and headings, and leaves the counter-examples alone', () => {
+    const out = html(tocEmojiMd);
+    expect(out.match(/<nav class="md-toc"><\/nav>/g)).toHaveLength(1);
+    expect(out).toContain('<h1 id="目次と絵文字-tada">目次と絵文字 🎉</h1>');
+    expect(out).toContain('😄 👍 😅 🚀 🇯🇵');
+    expect(out).toContain('10:30:00');
+    expect(out).toContain(':nope:');
+    expect(out).toContain('<code>:smile:</code>');
+    expect(out).toContain('<li>顔文字 :) と、リストの中の [TOC]</li>');
+    expect(out).toContain('<a href="#%E3%81%AF%E3%81%98%E3%82%81%E3%81%AB-wave">');
+    expect(parseDoc(md, tocEmojiMd).headings.map((h) => h.id)).toContain('はじめに-wave');
   });
 });

@@ -3,6 +3,8 @@
 export interface Heading {
   level: number;
   text: string;
+  /** Anchor id of the heading in the preview (empty if it has none); used by the [TOC] list. */
+  id: string;
   /** 0-based source line. */
   line: number;
 }

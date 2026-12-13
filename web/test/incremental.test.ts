@@ -65,6 +65,10 @@ const SNIPPETS = [
   'Term\n: def\n',
 ];
 
+/** [TOC], its link definition and emoji shortcodes. */
+const TOC_EMOJI_SNIPPETS = ['[TOC]\n', '[toc]: http://toc\n', '## :tada: Emoji :nope:\n', ':smile: at 10:30\n'];
+const EDIT_SNIPPETS = [...SNIPPETS, ...TOC_EMOJI_SNIPPETS];
+
 /** Link reference and footnote definitions and references (`[^1]` is also defined in basic.md). */
 const DEF_SNIPPETS = [
   '[x]: http://a "t"\n',
@@ -138,7 +142,7 @@ describe('updateDoc', () => {
     for (let round = 0; round < 60; round++) {
       let text = Array.from({ length: 6 }, () => parts[Math.floor(random() * parts.length)]).join('\n');
       // Random snippets so that slice cuts land in unclosed fences, lists, HTML, math and definitions.
-      const pool = round % 2 ? [...SNIPPETS, ...DEF_SNIPPETS] : SNIPPETS;
+      const pool = round % 2 ? [...EDIT_SNIPPETS, ...DEF_SNIPPETS] : EDIT_SNIPPETS;
       for (let k = 0; k < 14; k++) {
         const pos = Math.floor(random() * (text.length + 1));
         text = text.slice(0, pos) + pool[Math.floor(random() * pool.length)] + text.slice(pos);
@@ -233,12 +237,13 @@ describe('updateDoc', () => {
         const kind = random();
         let next: string;
         if (kind < 0.5) {
-          next = text.slice(0, pos) + SNIPPETS[Math.floor(random() * SNIPPETS.length)] + text.slice(pos);
+          next = text.slice(0, pos) + EDIT_SNIPPETS[Math.floor(random() * EDIT_SNIPPETS.length)] + text.slice(pos);
         } else if (kind < 0.85) {
           next = text.slice(0, pos) + text.slice(pos + 1 + Math.floor(random() * 30));
         } else {
           const len = Math.floor(random() * 40);
-          next = text.slice(0, pos) + SNIPPETS[Math.floor(random() * SNIPPETS.length)] + text.slice(pos + len);
+          next =
+            text.slice(0, pos) + EDIT_SNIPPETS[Math.floor(random() * EDIT_SNIPPETS.length)] + text.slice(pos + len);
         }
         const r = updateDoc(md, state, next, opts);
         if (r.mode === 'partial') partial++;
