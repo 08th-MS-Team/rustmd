@@ -106,6 +106,8 @@ pub struct Settings {
     pub show_whitespace: bool,
     /// vi key bindings in the editor.
     pub vi_mode: bool,
+    /// Focus mode: dims all but the block being edited and keeps the cursor line in the middle.
+    pub focus_mode: bool,
     /// Folder for pasted images, relative to the document folder ('\\' separators, "" = the
     /// document folder itself). Validated by `normalize_paste_folder`.
     pub paste_image_folder: String,
@@ -173,6 +175,7 @@ impl Default for Settings {
             line_numbers: true,
             show_whitespace: false,
             vi_mode: false,
+            focus_mode: false,
             paste_image_folder: DEFAULT_PASTE_IMAGE_FOLDER.into(),
             preview_font_family: "Yu Gothic UI, Segoe UI, sans-serif".into(),
             preview_code_font_family: "Consolas, monospace".into(),
@@ -472,6 +475,7 @@ pub fn load_settings(ini: &IniFile, warnings: Option<&mut Vec<String>>) -> Setti
     r.boolean("Editor", "LineNumbers", &mut s.line_numbers);
     r.boolean("Editor", "ShowWhitespace", &mut s.show_whitespace);
     r.boolean("Editor", "ViMode", &mut s.vi_mode);
+    r.boolean("Editor", "FocusMode", &mut s.focus_mode);
     if let Some(v) = r.raw("Editor", "PasteImageFolder") {
         match normalize_paste_folder(&v) {
             Some(folder) => s.paste_image_folder = folder,
@@ -579,6 +583,7 @@ pub fn store_view_state(ini: &mut IniFile, s: &Settings) -> bool {
     changed |= ini.set("Editor", "LineNumbers", flag(s.line_numbers));
     changed |= ini.set("Editor", "ShowWhitespace", flag(s.show_whitespace));
     changed |= ini.set("Editor", "ViMode", flag(s.vi_mode));
+    changed |= ini.set("Editor", "FocusMode", flag(s.focus_mode));
     changed |= ini.set("Preview", "SyncScroll", flag(s.sync_scroll));
     changed |= ini.set("Theme", "Name", &s.theme_name);
     for i in 0..MAX_RECENT_FILES {
@@ -699,6 +704,7 @@ pub fn store_settings(ini: &mut IniFile, s: &Settings) -> bool {
     put("Editor", "LineNumbers", flag(s.line_numbers));
     put("Editor", "ShowWhitespace", flag(s.show_whitespace));
     put("Editor", "ViMode", flag(s.vi_mode));
+    put("Editor", "FocusMode", flag(s.focus_mode));
 
     put("Preview", "FontFamily", &s.preview_font_family);
     put("Preview", "CodeFontFamily", &s.preview_code_font_family);
@@ -772,6 +778,7 @@ pub fn web_config(s: &Settings) -> Value {
             "lineNumbers": s.line_numbers,
             "showWhitespace": s.show_whitespace,
             "vim": s.vi_mode,
+            "focusMode": s.focus_mode,
         },
         "preview": {
             "fontFamily": s.preview_font_family,
@@ -847,6 +854,7 @@ pub fn default_ini_text() -> &'static str {
         "LineNumbers=1\r\n",
         "ShowWhitespace=0        ; 1: 空白とタブを表示する\r\n",
         "ViMode=0                ; 1: vi のキー操作（表示 > vi モード）\r\n",
+        "FocusMode=0             ; 1: 集中モード（表示 > 集中モード、F8）\r\n",
         "PasteImageFolder=images ; 貼り付けた画像の保存先。文書のフォルダからの相対パス（. で文書と同じフォルダ）\r\n",
         "\r\n",
         "[Preview]\r\n",

@@ -219,6 +219,13 @@ fn insert_and_full_screen_commands() {
     assert_eq!(map.shortcut_text(CMD_TOGGLE_FULL_SCREEN), "F11");
     let full_screen = find_command_by_name("ToggleFullScreen").unwrap();
     assert_eq!(full_screen.target, CommandTarget::Native);
+    assert_eq!(
+        map.lookup(&kc(false, false, false, 0x77)),
+        CMD_TOGGLE_FOCUS_MODE
+    ); // F8
+    let focus = find_command_by_name("ToggleFocusMode").unwrap();
+    assert_eq!(focus.id, CMD_TOGGLE_FOCUS_MODE);
+    assert_eq!(focus.target, CommandTarget::Native);
     for (id, name) in [
         (CMD_TABLE, "Table"),
         (CMD_MATH_BLOCK, "MathBlock"),

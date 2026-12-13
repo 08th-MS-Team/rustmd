@@ -78,6 +78,7 @@ build.cmd --arch arm64    :: ARM64 版
 - コマンドパレット：Rust→JS `palette.open`（`items`）、JS→Rust `palette.run`（`id`）。DOM は `body` 直下の `.palette`（入力 `.palette-input`、行 `.palette-item`（`data-name`）、一致なし `.palette-empty`）。
 - 目次：Worker は `[TOC]` を空の `nav.md-toc` で出し、ページが Worker の `headings`（`level, text, line` と、`slugify(text)` と違うときだけの `id`。読むのは `headingId`）からリスト（`ul > li > a[href="#id"]`）を作る。`outline.changed` の `items` には `id` を入れない。
 - パスの補完と切れたリンク：JS→Rust 要求 `fs.list`（`tabId, dir`。応答 `{ entries: [{ name, dir }] | null }`）、`fs.exists`（`tabId, paths`。応答 `{ exists: (boolean | null)[] }`）。印は CodeMirror の `.cm-missing-link`。
+- 集中モード：`config.apply` の `editor.focusMode`。薄くした行は CodeMirror の `.cm-line.cm-focus-dim`。
 - コードのコピーボタン：`#preview` 直下の `.code-copy`（プレビューの中身 `.preview` には入れない。書き出しに含めない）。
 - M6 追加：JS→Rust `status.update` の `rev`（タブの変更回数）。
 - `config.apply` の `preview.maxChars`（`[Preview] MaxChars`、0 で無制限）。超えた文書はプレビューに `.preview-notice` だけを出し、`outline.changed` は送る（Worker 要求の `outlineOnly`）。`check-preview` の `large` は `maxChars: 0` にして描画を測る。

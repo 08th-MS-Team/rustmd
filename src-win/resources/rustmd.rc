@@ -182,6 +182,7 @@ BEGIN
     CMD_TOGGLE_WHITESPACE "空白文字を表示(&H)"
     CMD_TOGGLE_VIM "vi モード(&I)"
     CMD_TOGGLE_FULL_SCREEN "全画面表示(&F)"
+    CMD_TOGGLE_FOCUS_MODE "集中モード(&C)"
     CMD_OPEN_SETTINGS_FILE "設定ファイルを開く(&O)"
     CMD_RELOAD_SETTINGS "設定の再読込(&R)"
     CMD_SETTINGS "設定(&S)..."

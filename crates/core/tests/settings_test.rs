@@ -282,6 +282,17 @@ fn vi_mode_setting() {
     assert!(!load("").vi_mode);
 }
 
+/// FocusMode=1 のとき、ページに集中モードを有効にする設定を送り、書き戻しでも保つ
+#[test]
+fn focus_mode_setting() {
+    let s = load("[Editor]\nFocusMode=1\n");
+    assert!(s.focus_mode);
+    assert_eq!(web_config(&s)["editor"]["focusMode"], true);
+    let s = load("");
+    assert!(!s.focus_mode);
+    assert_eq!(web_config(&s)["editor"]["focusMode"], false);
+}
+
 /// HardwareAcceleration=0 のとき、GPU を使わない設定として読み込む
 #[test]
 fn hardware_acceleration_setting() {
