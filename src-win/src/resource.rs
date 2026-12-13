@@ -84,6 +84,15 @@ pub const IDS_SHORTCUTS_NAME: u32 = 75;
 pub const IDS_STATUS_PASTE_UNTITLED: u32 = 76;
 pub const IDS_STATUS_PASTE_FAILED: u32 = 77;
 pub const IDS_STATUS_PASTED: u32 = 78;
+pub const IDS_FILES_FILTER_CUE: u32 = 79;
+pub const IDS_FILES_UNTITLED: u32 = 80;
+pub const IDS_FILES_UNREADABLE: u32 = 81;
+pub const IDS_FILES_MORE: u32 = 82;
+pub const IDS_FILES_NO_MATCH: u32 = 83;
+pub const IDS_FILES_PARTIAL: u32 = 84;
+pub const IDS_SIDEBAR_SHOW_FILES: u32 = 85;
+pub const IDS_SIDEBAR_SHOW_OUTLINE: u32 = 86;
+pub const IDS_FILES_REFRESH: u32 = 87;
 
 // Menu bar popups.
 pub const IDS_MENU_FILE: u32 = 100;

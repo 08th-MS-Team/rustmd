@@ -104,6 +104,7 @@ pub fn menu_layout() -> Vec<(Menu, Vec<MenuItem>)> {
                 C(CMD_VIEW_PREVIEW_ONLY),
                 S,
                 C(CMD_TOGGLE_SIDEBAR),
+                C(CMD_SIDEBAR_FILES),
                 C(CMD_TOGGLE_TOOLBAR),
                 C(CMD_TOGGLE_STATUSBAR),
                 C(CMD_TOGGLE_SYNC_SCROLL),

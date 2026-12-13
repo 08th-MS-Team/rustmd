@@ -11,6 +11,7 @@ pub mod closed_tabs;
 pub mod command_ids;
 pub mod doc_files;
 pub mod file_change;
+pub mod file_tree;
 pub mod ini;
 pub mod keymap;
 pub mod menu;

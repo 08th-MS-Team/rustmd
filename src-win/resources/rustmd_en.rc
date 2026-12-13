@@ -81,6 +81,15 @@ BEGIN
     IDS_STATUS_PASTE_UNTITLED "Save the document before pasting an image"
     IDS_STATUS_PASTE_FAILED "Could not save the image: %1"
     IDS_STATUS_PASTED "Saved the image: %1"
+    IDS_FILES_FILTER_CUE "Find files"
+    IDS_FILES_UNTITLED "Save the document to see the files of its folder here"
+    IDS_FILES_UNREADABLE "The folder cannot be read"
+    IDS_FILES_MORE "%1 more"
+    IDS_FILES_NO_MATCH "No matching files"
+    IDS_FILES_PARTIAL "Only part of the folders were searched (too many)"
+    IDS_SIDEBAR_SHOW_FILES "Show &Files"
+    IDS_SIDEBAR_SHOW_OUTLINE "Show &Headings"
+    IDS_FILES_REFRESH "&Refresh"
     IDS_CONFIRM_RELOAD_COMMAND "Reload ""%1"" from the file?\n\nUnsaved edits will be lost (Undo brings them back)."
 END
 
@@ -166,6 +175,7 @@ BEGIN
     CMD_TOGGLE_STATUSBAR "Status &Bar"
     CMD_TOGGLE_SYNC_SCROLL "S&ync Scrolling"
     CMD_TOGGLE_SIDEBAR "Si&debar"
+    CMD_SIDEBAR_FILES "Files in Sideb&ar"
     CMD_THEME_LIGHT "&Light Theme"
     CMD_THEME_DARK "Dar&k Theme"
     CMD_THEME_SYSTEM "Follow Syste&m"
