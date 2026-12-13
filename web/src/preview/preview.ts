@@ -1,6 +1,7 @@
 // Preview pane: applies block-level patches from the render worker to the DOM.
-import { blockCount, blockHtml, type PackedBlocks, type RenderResult } from '../protocol';
+import { blockCount, blockHtml, type Heading, type PackedBlocks, type RenderResult } from '../protocol';
 import { sanitizeToFragment } from './sanitize';
+import { renderToc, TOC_CLASS, tocKey } from './toc';
 
 const BLOCK_CLASS = 'md-block';
 /**
@@ -34,6 +35,8 @@ const AWAKE_SECTIONS = 2;
 const DEFAULT_BLOCK_HEIGHT = 28;
 /** Frames during which a jump keeps correcting its offset while sections on screen get their real height. */
 const SETTLE_FRAMES = 8;
+/** Worker HTML of a [TOC] block contains this; blocks without it are never searched for one. */
+const TOC_MARK = `class="${TOC_CLASS}"`;
 
 export class Preview {
   /** One wrapper element per top-level block, in document order. */
@@ -65,6 +68,13 @@ export class Preview {
   /** Bumped by each jump, so an older one stops correcting the offset. */
   private jumpGeneration = 0;
 
+  /** Headings of the document, for [TOC] lists. */
+  private headings: readonly Heading[] = [];
+  /** [TOC] lists built in the preview (detached ones are dropped when the headings change). */
+  private tocs = new Set<HTMLElement>();
+  /** `tocKey` of the headings the lists show; null when there is no list. */
+  private tocShown: string | null = null;
+
   constructor(readonly root: HTMLElement) {
     this.channel.port1.onmessage = () => this.resume?.();
   }
@@ -75,6 +85,8 @@ export class Preview {
     this.resume = null;
     this.resetSleep();
     this.root.replaceChildren();
+    this.tocs.clear();
+    this.tocShown = null;
     this.els = [];
     this.lines = [];
     this.lineCount = 1;
@@ -110,7 +122,33 @@ export class Preview {
     }
     const frag = sanitizeToFragment(raw);
     this.fixImages(frag);
+    if (raw.includes(TOC_MARK)) this.fillTocs(frag, false);
     return frag;
+  }
+
+  /**
+   * Headings of the document (with every worker result that changes them, before its patch is applied): [TOC]
+   * lists are redrawn when what they show changes, and new ones are built from these.
+   */
+  setHeadings(headings: readonly Heading[]): void {
+    this.headings = headings;
+    if (this.tocs.size === 0) return;
+    const key = tocKey(headings);
+    if (key === this.tocShown) return;
+    this.tocShown = key;
+    for (const nav of Array.from(this.tocs)) {
+      if (nav.isConnected) renderToc(nav, headings);
+      else this.tocs.delete(nav);
+    }
+  }
+
+  private fillTocs(root: ParentNode, track: boolean): void {
+    for (const nav of root.querySelectorAll<HTMLElement>(`nav.${TOC_CLASS}`)) {
+      renderToc(nav, this.headings);
+      if (!track) continue;
+      if (this.tocs.size === 0) this.tocShown = tocKey(this.headings);
+      this.tocs.add(nav);
+    }
   }
 
   /** Element with this id (heading anchors, footnotes), waking the block that contains it if needed. */
@@ -496,6 +534,7 @@ export class Preview {
       if (keepRaw) this.raw.set(el as HTMLElement, blockHtml(blocks, index));
     }
     this.fixImages(frag);
+    if (html.includes(TOC_MARK)) this.fillTocs(frag, true);
     if (this.onPending) for (const el of frag.querySelectorAll<HTMLElement>('.md-pending')) this.collected.push(el);
     return frag;
   }
@@ -562,6 +601,7 @@ export class Preview {
     if (raw === undefined) return;
     const frag = sanitizeToFragment(raw);
     this.fixImages(frag);
+    if (raw.includes(TOC_MARK)) this.fillTocs(frag, true);
     if (this.onPending) for (const p of frag.querySelectorAll<HTMLElement>('.md-pending')) this.collected.push(p);
     el.replaceChildren(frag);
   }
