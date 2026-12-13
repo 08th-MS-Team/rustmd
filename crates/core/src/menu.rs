@@ -157,6 +157,8 @@ pub fn menu_layout() -> Vec<(Menu, Vec<MenuItem>)> {
         (
             Menu::Tools,
             vec![
+                C(CMD_COMMAND_PALETTE),
+                S,
                 C(CMD_SETTINGS),
                 S,
                 C(CMD_OPEN_SETTINGS_FILE),

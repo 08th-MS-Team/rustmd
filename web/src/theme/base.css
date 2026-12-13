@@ -289,6 +289,100 @@ body {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 20%, transparent);
 }
+/* Command palette (palette/palette.ts): over the top centre of the window, above both panes. */
+.palette {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, calc(100vw - 24px));
+  max-height: min(420px, calc(100vh - 24px));
+  transform: translateX(-50%);
+  font:
+    13px / 1.4 system-ui,
+    sans-serif;
+  color: var(--ui-fg);
+  background: var(--ui-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px color-mix(in srgb, #000 30%, transparent);
+}
+.palette[hidden] {
+  display: none;
+}
+.palette-input {
+  margin: 6px;
+  padding: 5px 8px;
+  font: inherit;
+  color: var(--editor-fg);
+  background: var(--editor-bg);
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  outline: none;
+}
+.palette-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0 6px;
+  overflow-y: auto;
+  list-style: none;
+}
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.palette-item[aria-selected='true'] {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.palette-item[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+.palette-check {
+  flex: 0 0 1.2em;
+  text-align: center;
+}
+.palette-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.palette-category {
+  opacity: 0.7;
+}
+.palette mark {
+  color: inherit;
+  background: none;
+  font-weight: bold;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+}
+.palette-recent,
+.palette-keys {
+  flex: 0 0 auto;
+  font-size: 12px;
+  opacity: 0.7;
+}
+.palette-keys {
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+.palette-empty {
+  padding: 4px 12px 10px;
+  opacity: 0.7;
+}
+.palette-empty[hidden] {
+  display: none;
+}
 /* Matches in the preview (CSS Custom Highlight API; the DOM is not changed). */
 ::highlight(rustmd-find) {
   background-color: color-mix(in srgb, var(--accent, #0078d4) 30%, transparent);
@@ -298,6 +392,7 @@ body {
   color: #fff;
 }
 @media print {
+  .palette,
   .preview-find {
     display: none !important;
   }
