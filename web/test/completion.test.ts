@@ -56,11 +56,15 @@ describe('補完', () => {
     expect(r?.from).toBe(3);
   });
 
-  it(': の直後や英数字の後、数式の中では、絵文字を出さない', () => {
+  it(': の直後や英数字・コロンの後、数式の中では、絵文字を出さない', () => {
     expect(complete(emojiSource, 'Note:|')).toBeNull();
     expect(complete(emojiSource, 'a :s|')).toBeNull();
     expect(complete(emojiSource, '10:30|')).toBeNull();
-    expect(complete(emojiSource, 'std::sm|')).not.toBeNull(); // the second colon follows a colon
+    expect(complete(emojiSource, 'std::sm|')).toBeNull(); // the second colon follows a colon
+    expect(complete(emojiSource, 'std::vector|')).toBeNull();
+    expect(complete(emojiSource, '::sm|')).toBeNull();
+    expect(complete(emojiSource, '完了:sm|')).not.toBeNull(); // Japanese text needs no space before the colon
+    expect(complete(emojiSource, '(:sm|')).not.toBeNull();
     expect(complete(emojiSource, '$a :sm|')).toBeNull();
   });
 });
