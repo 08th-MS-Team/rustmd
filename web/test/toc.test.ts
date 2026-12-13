@@ -46,6 +46,12 @@ describe('renderToc', () => {
     expect(nav.querySelector('b')).toBeNull();
   });
 
+  it('takes the id from the text when the worker leaves it out', () => {
+    const nav = document.createElement('nav');
+    renderToc(nav, [{ level: 1, text: 'Getting Started!', line: 0 }]);
+    expect(outline(nav)).toEqual(['Getting Started! #getting-started']);
+  });
+
   it('is empty without headings', () => {
     const nav = document.createElement('nav');
     nav.textContent = 'old';
