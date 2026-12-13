@@ -10,7 +10,7 @@ export function toLanguage(value: unknown): Language {
   return value === 'en' ? 'en' : DEFAULT_LANGUAGE;
 }
 
-// Keys are CodeMirror's English phrases (@codemirror/search, @codemirror/view).
+// Keys are CodeMirror's English phrases (@codemirror/search, @codemirror/view) and our own (state.phrase).
 const JA_PHRASES: Record<string, string> = {
   Find: '検索',
   Replace: '置換',
@@ -30,6 +30,8 @@ const JA_PHRASES: Record<string, string> = {
   'Go to line': '指定行へ移動',
   go: '移動',
   'Control character': '制御文字',
+  // Mark on a link whose file does not exist (editor/doc-links.ts).
+  'File not found': 'ファイルが見つかりません',
 };
 
 /** Phrases for EditorState.phrases; English uses CodeMirror's own texts. */

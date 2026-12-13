@@ -22,6 +22,7 @@ import { tableKeymap } from './table';
 import { toggleTask } from './tasks';
 import { loadVim } from './vim';
 import { markdownCompletion } from './completion';
+import { docLinks, type DocFiles, refreshLinks } from './doc-links';
 import { editorColors, markdownHighlight } from './highlight';
 
 export interface EditorCallbacks {
@@ -109,9 +110,11 @@ export class Editor {
 
   private readonly callbacks: EditorCallbacks;
 
-  constructor(parent: HTMLElement, callbacks: EditorCallbacks) {
+  /** `files` lets the editor complete paths and mark links to missing files (doc-links.ts); null leaves both off. */
+  constructor(parent: HTMLElement, callbacks: EditorCallbacks, files: DocFiles | null = null) {
     this.callbacks = callbacks;
     this.baseExtensions = [
+      docLinks(files),
       highlightActiveLine(),
       history(),
       drawSelection(),
@@ -172,6 +175,11 @@ export class Editor {
 
   get activeTab(): number {
     return this.activeId;
+  }
+
+  /** Draws the marks of missing link targets again (after the known answers were forgotten). */
+  refreshLinks(): void {
+    this.view.dispatch({ effects: refreshLinks.of(null) });
   }
 
   has(tabId: number): boolean {
