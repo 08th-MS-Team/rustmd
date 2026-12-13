@@ -47,7 +47,7 @@ function wordStart(text: string, i: number): boolean {
 }
 
 const MATCH = 1;
-const CONSECUTIVE = 5;
+const CONSECUTIVE = 10;
 const WORD_START = 8;
 const FIRST_CHARACTER = 4;
 const GAP = 0.05;
