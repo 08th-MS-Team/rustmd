@@ -24,6 +24,7 @@ import { loadVim } from './vim';
 import { markdownCompletion } from './completion';
 import { docLinks, type DocFiles, refreshLinks } from './doc-links';
 import { editorColors, markdownHighlight } from './highlight';
+import { centerCursor, focusMode } from './focus-mode';
 
 export interface EditorCallbacks {
   /** The document text of a tab changed. */
@@ -42,6 +43,8 @@ export interface EditorConfig {
   showWhitespace: boolean;
   /** vi key bindings (dist/vim.js is loaded the first time). */
   vim: boolean;
+  /** Focus mode: dim all but the cursor's block and keep the cursor line in the middle (focus-mode.ts). */
+  focusMode: boolean;
   language: Language;
 }
 
@@ -87,6 +90,7 @@ const DEFAULT_CONFIG: EditorConfig = {
   lineNumbers: true,
   showWhitespace: false,
   vim: false,
+  focusMode: false,
   language: DEFAULT_LANGUAGE,
 };
 
@@ -167,6 +171,7 @@ export class Editor {
       c.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
       c.wordWrap ? EditorView.lineWrapping : [],
       c.showWhitespace ? [highlightWhitespace(), highlightTrailingWhitespace()] : [],
+      c.focusMode ? focusMode() : [],
       EditorState.tabSize.of(c.tabSize),
       indentUnit.of(c.useSpaces ? ' '.repeat(c.tabSize) : '\t'),
       EditorState.phrases.of(editorPhrases(c.language)),
@@ -330,11 +335,14 @@ export class Editor {
   configure(config: Partial<EditorConfig>): void {
     // Keys that are absent (or undefined) keep their current value.
     const defined = Object.fromEntries(Object.entries(config).filter(([, v]) => v !== undefined));
+    const focusOn = !this.config.focusMode && defined.focusMode === true;
     this.config = { ...this.config, ...defined };
     this.reconfigureAll([
       this.configurable.reconfigure(this.configExtensions()),
       this.keyMode.reconfigure(this.keyModeExtension()),
     ]);
+    // Turning focus mode on brings the cursor line to the middle at once (not while the editor is hidden).
+    if (focusOn && this.tabs.has(this.activeId) && this.hiddenTop === undefined) centerCursor(this.view);
     if (this.config.vim && !this.vimExtension) {
       loadVim()
         .then((api) => {

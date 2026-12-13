@@ -113,6 +113,7 @@ pub fn menu_layout() -> Vec<(Menu, Vec<MenuItem>)> {
                 C(CMD_TOGGLE_WHITESPACE),
                 C(CMD_TOGGLE_VIM),
                 S,
+                C(CMD_TOGGLE_FOCUS_MODE),
                 C(CMD_TOGGLE_FULL_SCREEN),
                 S,
                 C(CMD_ZOOM_IN),

@@ -27,6 +27,7 @@ SHOT=1 .claude/skills/check-preview/run.sh          # スクリーンショッ�
 | `outline` | `outline.changed` の見出し数・レベル・行番号が正しい |
 | `tabs` | 2 タブの本文・プレビュー・未保存状態が独立している、`config.apply` / `editor.command` / `view.setMode` / `status.update` が効く |
 | `focus` | 表示の切り替え（`view.setMode`）で隠れるペインに入力先を残さない。プレビュー（検索バーを含む）を使っているときにエディタのみへ切り替えるとそのまま入力でき、エディタ（検索パネルを含む）からプレビューのみへ切り替えるとプレビューに移る。プレビューのみの表示では `doc.open` / `doc.activate` / `outline.jump` のあともプレビューが入力先になる |
+| `focusmode` | `config.apply` の `editor.focusMode` で集中モードにすると、カーソルの段落以外の行が薄くなり（`.cm-focus-dim`）、クリックでは画面が動かず、矢印キー・入力・Ctrl+End（文書の終わり）でカーソルの行が縦の中央に来る。オフに戻すと薄い行が無くなる |
 | `palette` | `palette.open` でコマンドパレットが両ペインの上に開いて入力欄に入力先が移り、入力で絞り込み（一致なしの案内も出る）、Enter で `palette.run` を送ってエディタへ入力先を戻す。もう一度開くと実行したものが先頭に来て、Esc では何も実行しない |
 | `toc` | `[TOC]` の段落が見出しへのリンクの入れ子のリストになり（h1 の下に h2）、`:tada:` が絵文字になる（見出しの id は `目次-tada`）。リンクのクリックでプレビューがその見出しへ移り、見出しを足すとリストに入り、書き出しの HTML にもリストが入る |
 | `drop` | ファイルのドロップが `drop.files`（File オブジェクト付き）として通知され、`editor.insert` がカーソル位置に入る |
