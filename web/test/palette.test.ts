@@ -34,6 +34,8 @@ describe('fuzzyMatch', () => {
     expect(start).toBeGreaterThan(scattered);
     // "ln" picks the word start of "Line" over the "l" inside "Toggle".
     expect(fuzzyMatch('ln', 'ToggleLineNumbers')!.indices).toEqual([6, 10]);
+    // A consecutive run beats jumping to a later word start ("Vie" + "W" of "Word").
+    expect(fuzzyMatch('view', 'View: Word Wrap')!.indices).toEqual([0, 1, 2, 3]);
   });
 
   it('大文字小文字・全角半角・ひらがなとカタカナを区別しない', () => {
@@ -71,6 +73,20 @@ describe('rankItems', () => {
     expect(save.indices).toEqual([6, 7]);
     const bold = rankItems(items, 'bold', [])[0]!;
     expect(bold.indices).toEqual([]);
+  });
+
+  it('連続した一致は語の頭へ飛ぶ一致より上に来る', () => {
+    const english: PaletteItem[] = [
+      { id: 1, name: 'ToggleWordWrap', title: 'Word Wrap', category: 'View', keys: [] },
+      { id: 2, name: 'ToggleWhitespace', title: 'Show Whitespace', category: 'View', keys: [] },
+      { id: 3, name: 'ViewSplit', title: 'Split', category: 'View', keys: [] },
+      { id: 4, name: 'ViewPreview', title: 'Preview Only', category: 'View', keys: [] },
+    ];
+    const ranked = rankItems(english, 'view', []);
+    // Every item matches "View" from the start with the same score, so registry order remains.
+    expect(ranked.map((r) => r.item.id)).toEqual([1, 2, 3, 4]);
+    expect(ranked.map((r) => r.indices)).toEqual(english.map(() => [0, 1, 2, 3]));
+    expect(rankItems(english, 'viewwr', [])[0]!.item.id).toBe(1);
   });
 
   it('点数が同じなら最近使ったものを先にする', () => {
