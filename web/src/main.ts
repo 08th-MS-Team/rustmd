@@ -15,6 +15,7 @@ import { RenderScheduler } from './preview/scheduler';
 import { ScrollSync } from './preview/sync';
 import type { Heading, RenderResult, WorkerRequest } from './protocol';
 import { applyTheme, type ThemeParams } from './theme/theme';
+import { ViewMode, type Pane } from './view-mode';
 import './theme/preview.css';
 import './theme/base.css';
 
@@ -75,10 +76,6 @@ function headingAt(headings: Heading[], line: number): number {
   return lo - 1;
 }
 
-type Pane = 'editor' | 'preview';
-
-const VIEW_MODES = ['Split', 'SplitVertical', 'EditorOnly', 'PreviewOnly'];
-
 async function createWorker(): Promise<Worker> {
   // Loaded through a blob URL so it does not depend on host-side interception of worker script requests.
   const src = await (await fetch('render.worker.js')).text();
@@ -110,6 +107,16 @@ async function main(): Promise<void> {
     editor.view.requestMeasure();
   };
   const active = () => tabs.get(editor.activeTab);
+  const focusPane = (pane: Pane) =>
+    pane === 'preview' ? active()?.preview.root.focus({ preventScroll: true }) : editor.focus();
+  const view = new ViewMode({
+    app,
+    editor: document.getElementById('editor')!,
+    preview: previewHost,
+    focus: focusPane,
+  });
+  /** Hands the keyboard to the document after the host acted on it: the editor, or the preview if only it shows. */
+  const focusDocument = () => focusPane(view.shownPane());
 
   // Find in the preview (design doc 6.10); the editor keeps CodeMirror's own search panel.
   const find = new PreviewFind({
@@ -298,12 +305,12 @@ async function main(): Promise<void> {
     tab.scheduler.invalidate();
     if (p.activate !== false) {
       activate(p.tabId);
-      editor.focus();
+      focusDocument();
     }
   });
   bridge.onEvent<{ tabId: number }>('doc.activate', (p) => {
     activate(p.tabId);
-    editor.focus();
+    focusDocument();
   });
   bridge.onEvent<{ tabId: number }>('doc.close', (p) => {
     const tab = tabs.get(p.tabId);
@@ -360,7 +367,7 @@ async function main(): Promise<void> {
     sync.suppress();
     editor.goToLine(p.line);
     tab.preview.scrollToLine(p.line, true);
-    editor.focus();
+    focusDocument();
   });
 
   // Zoom (design doc 6.10): editor and preview separately. The commands act on the pane used last; Ctrl+wheel on
@@ -443,9 +450,7 @@ async function main(): Promise<void> {
   });
 
   const setMode = (mode: string) => {
-    if (!VIEW_MODES.includes(mode)) return;
-    app.dataset.mode = mode;
-    editor.view.requestMeasure();
+    if (view.set(mode)) editor.view.requestMeasure();
   };
   bridge.onEvent<{ mode: string }>('view.setMode', (p) => setMode(p.mode));
   bridge.onEvent<ConfigParams>('config.apply', (c) => {

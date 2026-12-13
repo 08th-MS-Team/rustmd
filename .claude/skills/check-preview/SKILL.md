@@ -26,6 +26,7 @@ SHOT=1 .claude/skills/check-preview/run.sh          # スクリーンショッ�
 | `mermaid` | ` ```mermaid ` が `svg` になる、2回目の入力で再描画されない（キャッシュ） |
 | `outline` | `outline.changed` の見出し数・レベル・行番号が正しい |
 | `tabs` | 2 タブの本文・プレビュー・未保存状態が独立している、`config.apply` / `editor.command` / `view.setMode` / `status.update` が効く |
+| `focus` | 表示の切り替え（`view.setMode`）で隠れるペインに入力先を残さない。プレビュー（検索バーを含む）を使っているときにエディタのみへ切り替えるとそのまま入力でき、エディタ（検索パネルを含む）からプレビューのみへ切り替えるとプレビューに移る。プレビューのみの表示では `doc.open` / `doc.activate` / `outline.jump` のあともプレビューが入力先になる |
 | `drop` | ファイルのドロップが `drop.files`（File オブジェクト付き）として通知され、`editor.insert` がカーソル位置に入る |
 | `paste` | 選択した文字の上に URL を貼るとリンク `[文字](URL)` になり、プレビューにリンクが出る。カーソルはリンクの後ろ、1 回の元に戻すで元の文字に戻る。URL でない文字はそのまま貼られ、`paste.image` は送られない |
 | `theme` | `config.apply` の配色・追加 CSS がエディタとプレビューに反映され、Mermaid がダークテーマで描き直される |
