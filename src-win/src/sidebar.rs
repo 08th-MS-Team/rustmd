@@ -1,6 +1,7 @@
 //! Heading outline in a TreeView (design doc 6.5): click jumps, the current heading follows the cursor,
 //! expanded / collapsed state survives edits. A text box above the tree filters the headings; the context
-//! menu limits the levels shown and expands / collapses everything.
+//! menu limits the levels shown and expands / collapses everything. The sidebar can show the files of the
+//! document's folder instead (`file_tree.rs`); the text box then searches them.
 //!
 //! The parent forwards WM_NOTIFY from the tree and EN_CHANGE / WM_CTLCOLOREDIT from the filter box here.
 //! Where the C++ version called back (jump, level changed), the methods return an `Event` instead.
@@ -33,13 +34,15 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DestroyMenu, DestroyWindow, GetCursorPos,
     GetParent, GetWindowTextLengthW, GetWindowTextW, IsWindowVisible, KillTimer, MoveWindow,
-    SendMessageW, SetTimer, SetWindowPos, ShowWindow, TrackPopupMenu, ES_AUTOHSCROLL, MF_CHECKED,
-    MF_POPUP, MF_SEPARATOR, MF_STRING, NONCLIENTMETRICSW, SPI_GETNONCLIENTMETRICS, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOWNA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, TPM_NONOTIFY,
-    TPM_RETURNCMD, TPM_RIGHTBUTTON, WINDOW_EX_STYLE, WINDOW_STYLE, WM_SETFONT, WM_SETREDRAW,
-    WS_CHILD, WS_CLIPSIBLINGS, WS_TABSTOP, WS_VISIBLE,
+    SendMessageW, SetTimer, SetWindowPos, SetWindowTextW, ShowWindow, TrackPopupMenu,
+    ES_AUTOHSCROLL, HMENU, MF_CHECKED, MF_POPUP, MF_SEPARATOR, MF_STRING, NONCLIENTMETRICSW,
+    SPI_GETNONCLIENTMETRICS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOWNA,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
+    WINDOW_EX_STYLE, WINDOW_STYLE, WM_SETFONT, WM_SETREDRAW, WS_CHILD, WS_CLIPSIBLINGS, WS_TABSTOP,
+    WS_VISIBLE,
 };
 
+use crate::file_tree::FileTree;
 use crate::resource::*;
 use crate::strings::{load_string, narrow, wide};
 use crate::ui_colors::UiColors;
@@ -50,6 +53,8 @@ const GAP: i32 = 4;
 const MENU_LEVEL: u32 = 1; // ..6
 const MENU_EXPAND: u32 = 10;
 const MENU_COLLAPSE: u32 = 11;
+const MENU_SWITCH: u32 = 20;
+const MENU_REFRESH: u32 = 21;
 // Filling a large outline (design doc 6.5): the first slice right away, then one slice per timer tick,
 // leaving the rest of each tick to input and painting.
 const FIRST_FILL_MS: u64 = 30;
@@ -70,6 +75,10 @@ pub enum Event {
         focus: bool,
     },
     LevelChanged(i32),
+    /// Open this file (a click or Enter in the file list).
+    Open(String),
+    /// The context menu switched between headings (false) and files (true).
+    ModeChanged(bool),
 }
 
 /// Replaced tree controls (hidden) still being emptied; see clear_tree.
@@ -107,6 +116,13 @@ pub struct Sidebar {
     current: i32,
     /// Selection changes made by code do not jump.
     updating: bool,
+    files: FileTree,
+    /// Shows the files instead of the outline.
+    files_mode: bool,
+    /// Text of the filter box while the files are shown (`filter_text` is the outline's).
+    files_filter: String,
+    /// The sidebar is on screen.
+    shown: bool,
 }
 
 impl Default for Sidebar {
@@ -133,6 +149,10 @@ impl Default for Sidebar {
             max_level: 6,
             current: -1,
             updating: false,
+            files: FileTree::default(),
+            files_mode: false,
+            files_filter: String::new(),
+            shown: true,
         }
     }
 }
@@ -175,7 +195,10 @@ impl Sidebar {
             )
             .unwrap_or_default();
             self.tree = self.create_tree(true);
-            if self.tree.is_invalid() || self.filter.is_invalid() {
+            if self.tree.is_invalid()
+                || self.filter.is_invalid()
+                || !self.files.create(parent, instance)
+            {
                 return false;
             }
             let cue = wide(&load_string(IDS_OUTLINE_FILTER_CUE, &[]));
@@ -229,6 +252,11 @@ impl Sidebar {
     /// The tree (WM_NOTIFY source).
     pub fn hwnd(&self) -> HWND {
         self.tree
+    }
+
+    /// True for the trees of the sidebar (WM_NOTIFY sources).
+    pub fn owns(&self, hwnd: HWND) -> bool {
+        hwnd == self.tree || hwnd == self.files.hwnd()
     }
 
     /// The filter box (WM_COMMAND / WM_CTLCOLOREDIT source).
@@ -351,6 +379,7 @@ impl Sidebar {
                 if !font.is_invalid() {
                     send(self.filter, WM_SETFONT, font.0 as usize, 1);
                     send(self.tree, WM_SETFONT, font.0 as usize, 1);
+                    self.files.set_font(font);
                     if !self.font.is_invalid() {
                         let _ = DeleteObject(self.font.into());
                     }
@@ -383,23 +412,84 @@ impl Sidebar {
                 true,
             );
             let tree_top = bounds.top + filter_height + gap;
-            let _ = MoveWindow(
-                self.tree,
-                bounds.left,
-                tree_top,
-                width,
-                (bounds.bottom - tree_top).max(0),
-                true,
-            );
+            let tree_height = (bounds.bottom - tree_top).max(0);
+            let _ = MoveWindow(self.tree, bounds.left, tree_top, width, tree_height, true);
+            self.files
+                .move_to(bounds.left, tree_top, width, tree_height);
         }
     }
 
-    pub fn show(&self, visible: bool) {
+    pub fn show(&mut self, visible: bool) {
+        self.shown = visible;
         unsafe {
             let cmd = if visible { SW_SHOWNA } else { SW_HIDE };
             let _ = ShowWindow(self.filter, cmd);
-            let _ = ShowWindow(self.tree, cmd);
+            let _ = ShowWindow(
+                self.tree,
+                if visible && !self.files_mode {
+                    SW_SHOWNA
+                } else {
+                    SW_HIDE
+                },
+            );
         }
+        self.files.show(visible && self.files_mode);
+    }
+
+    /// Shows the files of the document's folder (true) or the outline (false) in the sidebar. The filter box
+    /// keeps a text for each.
+    pub fn set_files_mode(&mut self, files: bool) {
+        if files == self.files_mode {
+            return;
+        }
+        let focused = unsafe { GetFocus() };
+        let had_focus = focused == self.tree || focused == self.files.hwnd();
+        self.files_mode = files;
+        let (text, cue) = if files {
+            (self.files_filter.clone(), IDS_FILES_FILTER_CUE)
+        } else {
+            (self.filter_text.clone(), IDS_OUTLINE_FILTER_CUE)
+        };
+        unsafe {
+            // EN_CHANGE comes back to on_filter_changed (through the main window), which finds the text
+            // unchanged.
+            let text = wide(&text);
+            reentrant(self);
+            let _ = SetWindowTextW(self.filter, PCWSTR(text.as_ptr()));
+            let cue = wide(&load_string(cue, &[]));
+            send(self.filter, EM_SETCUEBANNER, 0, cue.as_ptr() as isize);
+            let _ = InvalidateRect(Some(self.filter), None, true);
+        }
+        self.show(self.shown);
+        if had_focus {
+            self.focus_tree();
+        }
+    }
+
+    /// Gives the keyboard to the tree that is shown.
+    pub fn focus_tree(&self) {
+        unsafe {
+            let _ = SetFocus(Some(if self.files_mode {
+                self.files.hwnd()
+            } else {
+                self.tree
+            }));
+        }
+    }
+
+    /// The active document and the open ones, for the file list (absolute paths, empty for untitled).
+    pub fn set_documents(&mut self, active: &str, open: &[String]) {
+        self.files.set_documents(active, open);
+    }
+
+    /// Document extensions for the file list.
+    pub fn set_extensions(&mut self, extensions: &[String]) {
+        self.files.set_extensions(extensions);
+    }
+
+    /// Reads the folders of the file list again (the window became active).
+    pub fn refresh_files(&mut self) {
+        self.files.refresh();
     }
 
     /// Replaces the outline. Rebuilds the tree only when headings were added, removed or renamed.
@@ -428,6 +518,13 @@ impl Sidebar {
             let got = GetWindowTextW(self.filter, &mut buffer);
             narrow(&buffer[..got.max(0) as usize])
         };
+        if self.files_mode {
+            if text != self.files_filter {
+                self.files_filter = text;
+                self.files.set_filter(&self.files_filter);
+            }
+            return;
+        }
         if text == self.filter_text {
             return;
         }
@@ -606,6 +703,62 @@ impl Sidebar {
     fn show_menu(&mut self) -> Option<Event> {
         let command = unsafe {
             let menu = CreatePopupMenu().ok()?;
+            if self.files_mode {
+                let text = wide(&load_string(IDS_SIDEBAR_SHOW_OUTLINE, &[]));
+                let _ = AppendMenuW(menu, MF_STRING, MENU_SWITCH as usize, PCWSTR(text.as_ptr()));
+                let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+                let text = wide(&load_string(IDS_FILES_REFRESH, &[]));
+                let _ = AppendMenuW(
+                    menu,
+                    MF_STRING,
+                    MENU_REFRESH as usize,
+                    PCWSTR(text.as_ptr()),
+                );
+            } else {
+                let text = wide(&load_string(IDS_SIDEBAR_SHOW_FILES, &[]));
+                let _ = AppendMenuW(menu, MF_STRING, MENU_SWITCH as usize, PCWSTR(text.as_ptr()));
+                let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+                self.append_outline_items(menu)?;
+            }
+            let mut pt = POINT::default();
+            let _ = GetCursorPos(&mut pt);
+            let owner = GetParent(self.tree).unwrap_or_default();
+            reentrant(self); // the menu loop runs the fill timers
+            let command = TrackPopupMenu(
+                menu,
+                TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY,
+                pt.x,
+                pt.y,
+                None,
+                owner,
+                None,
+            )
+            .0 as u32;
+            let _ = DestroyMenu(menu); // destroys the submenu too
+            command
+        };
+        if command == MENU_SWITCH {
+            let files = !self.files_mode;
+            self.set_files_mode(files);
+            return Some(Event::ModeChanged(files));
+        }
+        if command == MENU_REFRESH {
+            self.files.refresh();
+            return None;
+        }
+        if (MENU_LEVEL..MENU_LEVEL + 6).contains(&command) {
+            self.set_max_level((command - MENU_LEVEL) as i32 + 1);
+            return Some(Event::LevelChanged(self.max_level));
+        }
+        if command == MENU_EXPAND || command == MENU_COLLAPSE {
+            self.expand_all(command == MENU_EXPAND);
+        }
+        None
+    }
+
+    /// Heading levels and expand / collapse all.
+    unsafe fn append_outline_items(&self, menu: HMENU) -> Option<()> {
+        unsafe {
             let levels = CreatePopupMenu().ok()?;
             for level in 1..=6u32 {
                 let flags = if level as i32 == self.max_level {
@@ -633,36 +786,14 @@ impl Sidebar {
                 MENU_COLLAPSE as usize,
                 PCWSTR(text.as_ptr()),
             );
-            let mut pt = POINT::default();
-            let _ = GetCursorPos(&mut pt);
-            let owner = GetParent(self.tree).unwrap_or_default();
-            reentrant(self); // the menu loop runs the fill timers
-            let command = TrackPopupMenu(
-                menu,
-                TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY,
-                pt.x,
-                pt.y,
-                None,
-                owner,
-                None,
-            )
-            .0 as u32;
-            let _ = DestroyMenu(menu); // destroys the submenu too
-            command
-        };
-        if (MENU_LEVEL..MENU_LEVEL + 6).contains(&command) {
-            self.set_max_level((command - MENU_LEVEL) as i32 + 1);
-            return Some(Event::LevelChanged(self.max_level));
         }
-        if command == MENU_EXPAND || command == MENU_COLLAPSE {
-            self.expand_all(command == MENU_EXPAND);
-        }
-        None
+        Some(())
     }
 
     pub fn set_colors(&mut self, colors: &UiColors) {
         self.colors = *colors;
         self.style_tree();
+        self.files.set_colors(colors);
         unsafe {
             let _ = SetWindowTheme(
                 self.filter,
@@ -706,6 +837,14 @@ impl Sidebar {
     /// `header` must point to the NMHDR (or the larger structure its code implies) of a WM_NOTIFY.
     pub unsafe fn on_notify(&mut self, header: *const NMHDR) -> (LRESULT, Option<Event>) {
         let code = (*header).code;
+        if (*header).hwndFrom == self.files.hwnd() {
+            if code == NM_RCLICK {
+                let event = self.show_menu();
+                return (LRESULT(1), event);
+            }
+            let (result, open) = self.files.on_notify(header);
+            return (result, open.map(Event::Open));
+        }
         match code {
             TVN_SELCHANGEDW => {
                 let info = &*(header as *const NMTREEVIEWW);

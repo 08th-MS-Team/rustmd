@@ -271,6 +271,7 @@ static COMMANDS: &[CommandInfo] = &[
         "Ctrl+Shift+B",
         T::Native,
     ),
+    ci(CMD_SIDEBAR_FILES, "SidebarFiles", "Ctrl+Shift+F", T::Native),
     ci(CMD_THEME_LIGHT, "ThemeLight", "", T::Native),
     ci(CMD_THEME_DARK, "ThemeDark", "", T::Native),
     ci(CMD_THEME_SYSTEM, "ThemeSystem", "", T::Native),

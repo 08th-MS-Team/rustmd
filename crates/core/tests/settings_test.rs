@@ -300,3 +300,21 @@ fn hardware_acceleration_setting() {
     assert!(!load("[General]\nHardwareAcceleration=0\n").hardware_acceleration);
     assert!(!load("").hardware_acceleration);
 }
+
+#[test]
+fn sidebar_view_round_trips_and_rejects_unknown_values() {
+    let mut ini = IniFile::parse(default_ini_text());
+    let mut s = load_settings(&ini, None);
+    assert!(!s.sidebar_files);
+    s.sidebar_files = true;
+    assert!(store_view_state(&mut ini, &s));
+    assert_eq!(ini.get("Window", "SidebarView").as_deref(), Some("Files"));
+    assert!(load_settings(&ini, None).sidebar_files);
+
+    let ini = IniFile::parse("[Window]\nSidebarView=files\n");
+    assert!(load_settings(&ini, None).sidebar_files);
+    let ini = IniFile::parse("[Window]\nSidebarView=Tree\n");
+    let mut warnings = Vec::new();
+    assert!(!load_settings(&ini, Some(&mut warnings)).sidebar_files);
+    assert_eq!(warnings, vec!["[Window] SidebarView".to_owned()]);
+}

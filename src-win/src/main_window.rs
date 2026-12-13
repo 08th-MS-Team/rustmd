@@ -18,9 +18,7 @@ use rustmd_core::bridge_message::{
 };
 use rustmd_core::clipboard_html::make_clipboard_html;
 use rustmd_core::closed_tabs::ClosedTabs;
-use rustmd_core::doc_files::{
-    is_listed_name, resolve_doc_path, sort_entries, DirEntryInfo, MAX_EXISTS_PATHS,
-};
+use rustmd_core::doc_files::{resolve_doc_path, sort_entries, DirEntryInfo, MAX_EXISTS_PATHS};
 use rustmd_core::file_change::{classify_change, ExternalChange, FileStamp};
 use rustmd_core::ini::IniFile;
 use rustmd_core::keymap::{find_command, CommandTarget, KeyChord};
@@ -59,8 +57,7 @@ use windows::Win32::Graphics::Gdi::{
     RDW_INVALIDATE, TRANSPARENT, WHITE_BRUSH,
 };
 use windows::Win32::Storage::FileSystem::{
-    GetFileAttributesW, GetFullPathNameW, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_HIDDEN,
-    FILE_ATTRIBUTE_SYSTEM, INVALID_FILE_ATTRIBUTES,
+    GetFileAttributesW, GetFullPathNameW, FILE_ATTRIBUTE_DIRECTORY, INVALID_FILE_ATTRIBUTES,
 };
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
@@ -95,6 +92,7 @@ use crate::dark_menu::{handle_dark_menu_bar, set_dark_popup_menus};
 use crate::dialogs::{show_file_dialog, FileKind};
 use crate::export_dialog::{show_export_dialog, ExportKind};
 use crate::file_io::{file_stamp, read_file, write_file_atomic, Win32LegacyCodec};
+use crate::file_tree::read_folder;
 use crate::log;
 use crate::print_preview::PrintPreviewWindow;
 use crate::print_view::PrintView;
@@ -121,6 +119,7 @@ const MSG_WEBVIEW_FAILED: u32 = WM_APP + 2; // wParam = HRESULT
 const MSG_CHECK_FILES: u32 = WM_APP + 3; // look for documents changed on disk
 const MSG_RECOVER: u32 = WM_APP + 4; // the WebView2 browser / renderer process died
 const MSG_FOCUS_DOCUMENT: u32 = WM_APP + 5; // give the keyboard to the page (after an outline click)
+const MSG_OPEN_SIDEBAR_FILE: u32 = WM_APP + 6; // open `sidebar_open` (clicked in the file list)
 const TIMER_FILE_CHECK: usize = 1;
 const TIMER_EXIT: usize = 2; // the page did not answer session.get in time
 const TIMER_SNAPSHOT: usize = 3;
@@ -213,25 +212,7 @@ fn is_directory(path: &str) -> bool {
 /// Entries of a folder for path completion (design doc 6.10): hidden and system files are left out.
 /// None when the folder cannot be read.
 fn list_folder(path: &str) -> Option<Vec<DirEntryInfo>> {
-    use std::os::windows::fs::MetadataExt;
-    // Enough to fill the list after filtering; a folder with more files is cut short rather than read whole.
-    const SCAN_LIMIT: usize = 5000;
-    let mut entries = Vec::new();
-    for entry in std::fs::read_dir(path).ok()?.take(SCAN_LIMIT).flatten() {
-        let Ok(name) = entry.file_name().into_string() else {
-            continue;
-        };
-        let Ok(meta) = entry.metadata() else { continue };
-        if !is_listed_name(&name)
-            || meta.file_attributes() & (FILE_ATTRIBUTE_HIDDEN.0 | FILE_ATTRIBUTE_SYSTEM.0) != 0
-        {
-            continue;
-        }
-        entries.push(DirEntryInfo {
-            name,
-            dir: meta.is_dir(),
-        });
-    }
+    let mut entries = read_folder(path)?;
     sort_entries(&mut entries);
     Some(entries)
 }
@@ -548,6 +529,8 @@ pub struct MainWindow {
     status_hint_tab: i32,
     toolbar: Toolbar,
     sidebar: Sidebar,
+    /// File chosen in the sidebar's file list, opened from MSG_OPEN_SIDEBAR_FILE.
+    sidebar_open: Option<String>,
     colors: UiColors,
     theme_config: Value,
     dragging_splitter: bool,
@@ -601,6 +584,7 @@ impl MainWindow {
             status_hint_tab: 0,
             toolbar: Toolbar::default(),
             sidebar: Sidebar::default(),
+            sidebar_open: None,
             colors: UiColors::default(),
             theme_config: Value::Null,
             dragging_splitter: false,
@@ -1084,6 +1068,7 @@ impl MainWindow {
                 }
                 MSG_CHECK_FILES => {
                     self.check_external_changes();
+                    self.sidebar.refresh_files();
                     return zero;
                 }
                 MSG_RECOVER => {
@@ -1092,6 +1077,16 @@ impl MainWindow {
                 }
                 MSG_FOCUS_DOCUMENT => {
                     self.web.focus();
+                    return zero;
+                }
+                MSG_OPEN_SIDEBAR_FILE => {
+                    if let Some(path) = self.sidebar_open.take() {
+                        if self.open_path(&path, OpenOptions::default()) != 0 {
+                            self.web.focus();
+                        } else {
+                            self.sidebar.refresh_files(); // it may have been deleted
+                        }
+                    }
                     return zero;
                 }
                 WM_TIMER => {
@@ -1181,7 +1176,7 @@ impl MainWindow {
             return LRESULT(0);
         }
         let h = &*header;
-        if h.hwndFrom == self.sidebar.hwnd() {
+        if self.sidebar.owns(h.hwndFrom) {
             let (result, event) = self.sidebar.on_notify(header);
             match event {
                 Some(sidebar::Event::Jump { line, focus }) => {
@@ -1204,6 +1199,15 @@ impl MainWindow {
                 }
                 Some(sidebar::Event::LevelChanged(level)) => {
                     self.config.settings.outline_level = level
+                }
+                Some(sidebar::Event::Open(path)) => {
+                    // Posted: opening may show an error, and the tree view is still handling the click.
+                    self.sidebar_open = Some(path);
+                    let _ =
+                        PostMessageW(Some(self.hwnd), MSG_OPEN_SIDEBAR_FILE, WPARAM(0), LPARAM(0));
+                }
+                Some(sidebar::Event::ModeChanged(files)) => {
+                    self.config.settings.sidebar_files = files;
                 }
                 None => {}
             }
@@ -1320,6 +1324,21 @@ impl MainWindow {
             CMD_TOGGLE_SIDEBAR => {
                 self.config.settings.show_sidebar = !self.config.settings.show_sidebar;
                 self.layout();
+            }
+            CMD_SIDEBAR_FILES => {
+                // Shows the file list (and the sidebar if hidden), or goes back to the headings.
+                let st = &mut self.config.settings;
+                let files = !(st.show_sidebar && st.sidebar_files);
+                st.sidebar_files = files;
+                if files {
+                    st.show_sidebar = true;
+                }
+                reentrant(self); // the filter box's EN_CHANGE comes back here
+                self.sidebar.set_files_mode(files);
+                self.layout();
+                if files {
+                    self.sidebar.focus_tree();
+                }
             }
             CMD_THEME_LIGHT | CMD_THEME_DARK | CMD_THEME_SYSTEM => {
                 self.config.settings.theme_name = match id {
@@ -1447,6 +1466,7 @@ impl MainWindow {
             (CMD_TOGGLE_STATUSBAR, st.show_statusbar),
             (CMD_TOGGLE_SYNC_SCROLL, st.sync_scroll),
             (CMD_TOGGLE_SIDEBAR, st.show_sidebar),
+            (CMD_SIDEBAR_FILES, st.show_sidebar && st.sidebar_files),
             (CMD_TOGGLE_WORD_WRAP, st.word_wrap),
             (CMD_TOGGLE_LINE_NUMBERS, st.line_numbers),
             (CMD_TOGGLE_WHITESPACE, st.show_whitespace),
@@ -3411,6 +3431,11 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
         );
         self.sidebar
             .set_max_level(self.config.settings.outline_level);
+        self.sidebar
+            .set_extensions(&self.config.settings.extensions);
+        let files = self.config.settings.sidebar_files;
+        reentrant(self); // the filter box's EN_CHANGE comes back here
+        self.sidebar.set_files_mode(files);
         unsafe {
             let _ = KillTimer(Some(self.hwnd), TIMER_AUTO_SAVE);
             if self.config.settings.auto_save_seconds > 0 {
@@ -3738,6 +3763,13 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
             })
             .collect();
         self.tabs.set_items(items, self.active_id);
+        // The file list marks the open documents and follows the active one's folder.
+        let open: Vec<String> = self.docs.iter().map(|d| d.path.clone()).collect();
+        let active = self
+            .active_document()
+            .map(|d| d.path.clone())
+            .unwrap_or_default();
+        self.sidebar.set_documents(&active, &open);
     }
 
     fn update_title(&mut self) {

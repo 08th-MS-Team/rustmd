@@ -23,6 +23,7 @@ ShowStatusbar=1
 ShowSidebar=1
 SidebarWidth=220
 OutlineLevel=6          ; サイドバーに表示する見出しの深さ（1〜6）
+SidebarView=Outline     ; サイドバーの内容: Outline（見出し）/ Files（文書のフォルダのファイル）
 EditorZoom=100          ; %。表示 > ズーム（Ctrl+Plus / Ctrl+- / Ctrl+0）で変わる
 PreviewZoom=100
 
