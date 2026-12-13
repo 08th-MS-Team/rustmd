@@ -220,6 +220,46 @@ const scenarios = {
     if (!st || st.params.tabId !== 2 || st.params.line !== 3) throw new Error(`status: ${JSON.stringify(st && st.params)}`);
     return {};
   },
+  async focus(page) {
+    // Switching the view never leaves the keyboard in the pane it hides (or on the page itself): typing goes on in
+    // the pane that is shown, and tab switches in PreviewOnly give the keyboard to the preview, not the hidden editor.
+    const ev = (method, params) => page.evaluate((m) => window.__host(m), { type: 'event', method, params });
+    const where = () => page.evaluate(() => {
+      const a = document.activeElement;
+      if (!a || a === document.body) return 'body';
+      if (document.getElementById('editor').contains(a)) return a.closest('.cm-search') ? 'editor-search' : 'editor';
+      if (a.classList.contains('preview-find-input')) return 'preview-find';
+      return a.classList.contains('preview') && !a.hidden ? 'preview' : `other:${a.tagName}.${a.className}`;
+    });
+    const expect = async (want, step) => { const got = await where(); if (got !== want) throw new Error(`${step}: keyboard in ${got}, want ${want}`); };
+    const text = () => request(page, 'doc.getText', { tabId: 1 }).then((r) => r.text);
+    await open(page, '# A\n\napple\n', 1); await page.waitForSelector('.preview h1', { state: 'attached' });
+    // Preview in use (plain click), then EditorOnly: typing reaches the editor without a click.
+    await page.locator('.preview p').first().click(); await expect('preview', 'preview clicked');
+    await ev('view.setMode', { mode: 'EditorOnly' }); await expect('editor', 'preview -> EditorOnly');
+    await page.keyboard.type('x');
+    if (!(await text()).includes('x')) throw new Error(`typing after EditorOnly: ${JSON.stringify(await text())}`);
+    // Same with the preview's find box open.
+    await ev('view.setMode', { mode: 'Split' });
+    await page.locator('.preview p').first().click(); await page.keyboard.press('Control+f'); await expect('preview-find', 'find opened');
+    await ev('view.setMode', { mode: 'EditorOnly' }); await expect('editor', 'find box -> EditorOnly');
+    await page.keyboard.type('y');
+    if (!(await text()).includes('y')) throw new Error(`typing after EditorOnly (find): ${JSON.stringify(await text())}`);
+    // Editor (and its search panel) in use, then PreviewOnly: the shown preview gets the keyboard.
+    await ev('view.setMode', { mode: 'Split' }); await page.locator('.cm-content').click();
+    await ev('view.setMode', { mode: 'PreviewOnly' }); await expect('preview', 'editor -> PreviewOnly');
+    await ev('view.setMode', { mode: 'Split' }); await page.locator('.cm-content').click(); await page.keyboard.press('Control+f');
+    await expect('editor-search', 'editor search opened');
+    await ev('view.setMode', { mode: 'PreviewOnly' }); await expect('preview', 'editor search -> PreviewOnly');
+    // Opening, switching to and jumping in a tab while only the preview shows.
+    await open(page, '# B\n\nbanana\n', 2); await expect('preview', 'doc.open in PreviewOnly');
+    await ev('doc.activate', { tabId: 1 }); await expect('preview', 'doc.activate in PreviewOnly');
+    await ev('outline.jump', { tabId: 1, line: 0 }); await expect('preview', 'outline.jump in PreviewOnly');
+    // Back to a split view: nothing is hidden, the preview keeps the keyboard; EditorOnly moves it to the editor.
+    await ev('view.setMode', { mode: 'SplitVertical' }); await expect('preview', 'PreviewOnly -> SplitVertical');
+    await ev('view.setMode', { mode: 'EditorOnly' }); await expect('editor', 'SplitVertical -> EditorOnly');
+    return {};
+  },
   async drop(page) {
     // Dropped files are reported to the host (with the File objects) instead of being inserted by the editor.
     await open(page, 'text');
