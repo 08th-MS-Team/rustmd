@@ -30,7 +30,7 @@ SHOT=1 .claude/skills/check-preview/run.sh          # スクリーンショッ�
 | `drop` | ファイルのドロップが `drop.files`（File オブジェクト付き）として通知され、`editor.insert` がカーソル位置に入る |
 | `paste` | 選択した文字の上に URL を貼るとリンク `[文字](URL)` になり、プレビューにリンクが出る。カーソルはリンクの後ろ、1 回の元に戻すで元の文字に戻る。URL でない文字はそのまま貼られ、`paste.image` は送られない |
 | `theme` | `config.apply` の配色・追加 CSS がエディタとプレビューに反映され、Mermaid がダークテーマで描き直される |
-| `jump` | `outline.jump` でエディタとプレビューが見出しへ移動し、`outline.current` が届く |
+| `jump` | `outline.jump` でエディタとプレビューが見出しへ移動し、`outline.current` が届く。片方だけの表示で見出しへ移ってから 2 画面に戻すと、隠れていたペインも見出しを表示する（エディタはカーソルが画面内。スクロール同期 ON / OFF の両方） |
 | `session` | `doc.open` の `cursor` / `scroll` / `dirty` で位置と未保存状態が復元され（プレビューも同じ位置へ）、`doc.reload` がカーソルを保ったまま内容を差し替えて未保存を解除し、`session.get` が位置と指定タブの本文を返す |
 | `zoom` | `config.apply` の `view.zoom` と `editor.showWhitespace`、`ZoomIn` / `ZoomReset` が最後に使ったペインだけに効き `view.zoomChanged` が届くこと、書き出し HTML にズームが入らないこと |
 | `export` | `export.getHtml` の単一 HTML（数式・図・画像・フォント埋め込み、`@page`、改ページ）と、選択範囲だけの断片。出力 HTML を別ページで開いてエラーなく表示されること |

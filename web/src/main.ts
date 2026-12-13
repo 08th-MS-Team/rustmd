@@ -15,7 +15,7 @@ import { RenderScheduler } from './preview/scheduler';
 import { ScrollSync } from './preview/sync';
 import type { Heading, RenderResult, WorkerRequest } from './protocol';
 import { applyTheme, type ThemeParams } from './theme/theme';
-import { ViewMode, type Pane } from './view-mode';
+import { hiddenPane, VIEW_MODES, ViewMode, type Pane } from './view-mode';
 import './theme/preview.css';
 import './theme/base.css';
 
@@ -360,13 +360,17 @@ async function main(): Promise<void> {
     return { tabId: p.tabId, text };
   });
 
+  /** Heading line the hidden preview was sent to (outline jump): applied once it is shown, if sync is off. */
+  let previewJump: { tabId: number; line: number } | undefined;
   bridge.onEvent<{ tabId: number; line: number }>('outline.jump', (p) => {
     const tab = tabs.get(p.tabId);
     if (!tab || p.tabId !== editor.activeTab) return;
-    // Both panes go to the heading, whether scroll sync is on or not.
+    // Both panes go to the heading, whether scroll sync is on or not. A hidden pane goes there once it is shown
+    // (the editor keeps the line itself; see setMode).
     sync.suppress();
     editor.goToLine(p.line);
-    tab.preview.scrollToLine(p.line, true);
+    if (hiddenPane(view.mode) === 'preview') previewJump = { tabId: p.tabId, line: p.line };
+    else tab.preview.scrollToLine(p.line, true);
     focusDocument();
   });
 
@@ -449,8 +453,39 @@ async function main(): Promise<void> {
     if (p.tabId === editor.activeTab) editor.insert(p.text);
   });
 
+  // A pane hidden by the view mode can neither be measured nor scrolled. When it is shown again it goes to the
+  // other pane's position (scroll sync on) or to where an outline jump sent it meanwhile (off), so the cursor
+  // and the heading are on screen and typing never lands out of sight.
   const setMode = (mode: string) => {
-    if (view.set(mode)) editor.view.requestMeasure();
+    if (!VIEW_MODES.includes(mode)) return;
+    const before = hiddenPane(view.mode);
+    const after = hiddenPane(mode);
+    const tab = active();
+    // Positions are read before the switch, while both panes can still be measured. A preview with nothing to
+    // scroll (not rendered yet, stopped by MaxChars, short) gives no position to follow.
+    const root = tab?.preview.root;
+    const previewTop =
+      tab && root && before !== 'preview' && !tab.stopped && root.scrollHeight > root.clientHeight
+        ? tab.preview.lineForTop(root.scrollTop)
+        : undefined;
+    const editorTop = editor.topLine();
+    if (after === 'editor') editor.setHidden(true);
+    view.set(mode);
+    if (before === 'editor' && after !== 'editor') {
+      if (sync.enabled && previewTop !== undefined) editor.scrollToLine(previewTop);
+      editor.setHidden(false);
+      sync.suppress();
+    }
+    if (before === 'preview' && after !== 'preview' && tab) {
+      const jump = previewJump?.tabId === tab.id ? previewJump.line : undefined;
+      const line = sync.enabled ? editorTop : jump;
+      if (line !== undefined) {
+        sync.suppress();
+        tab.preview.scrollToLine(line, true);
+      }
+    }
+    if (after !== 'preview') previewJump = undefined;
+    editor.view.requestMeasure();
   };
   bridge.onEvent<{ mode: string }>('view.setMode', (p) => setMode(p.mode));
   bridge.onEvent<ConfigParams>('config.apply', (c) => {
