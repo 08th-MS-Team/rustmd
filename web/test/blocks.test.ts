@@ -35,9 +35,9 @@ describe('parseDoc', () => {
   it('extracts headings as plain text', () => {
     const { doc } = render('# Title *em* `code`\n\npara\n\n### Sub [link](http://x)\n\nSetext\n---\n');
     expect(doc.headings).toEqual([
-      { level: 1, text: 'Title em code', id: 'title-em-code', line: 0 },
-      { level: 3, text: 'Sub link', id: 'sub-link', line: 4 },
-      { level: 2, text: 'Setext', id: 'setext', line: 6 },
+      { level: 1, text: 'Title em code', line: 0 },
+      { level: 3, text: 'Sub link', line: 4 },
+      { level: 2, text: 'Setext', line: 6 },
     ]);
   });
 
@@ -95,8 +95,13 @@ describe('hashString', () => {
   });
 });
 
-/** The line scan leaves anchor ids empty (no preview, so no [TOC]). */
-const noIds = (hs: Heading[]) => hs.map((h) => ({ ...h, id: '' }));
+/** The line scan gives no anchor ids (no preview, so no [TOC]). */
+const noIds = (hs: Heading[]) =>
+  hs.map((h) => {
+    const copy = { ...h };
+    delete copy.id;
+    return copy;
+  });
 
 describe('scanHeadings', () => {
   const full = createMarkdown();

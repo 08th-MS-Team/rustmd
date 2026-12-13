@@ -76,7 +76,7 @@ build.cmd --arch arm64    :: ARM64 版
 - M7 追加：`config.apply` の `editor.showWhitespace` と `view.zoom`（`editor`, `preview`、%）、JS→Rust `view.zoomChanged`。`editor.command` の `ZoomIn` / `ZoomOut` / `ZoomReset` はページ側で処理する。プレビューの倍率は CSS 変数 `--preview-zoom`（書き出しに含めない）。
 - プレビュー内検索：`#preview` 直下の `.preview-find`（入力 `.preview-find-input`、件数 `.preview-find-count`）。プレビューの中身・書き出しに入れない。強調は `CSS.highlights` の `rustmd-find` / `rustmd-find-current`。
 - コマンドパレット：Rust→JS `palette.open`（`items`）、JS→Rust `palette.run`（`id`）。DOM は `body` 直下の `.palette`（入力 `.palette-input`、行 `.palette-item`（`data-name`）、一致なし `.palette-empty`）。
-- 目次：Worker は `[TOC]` を空の `nav.md-toc` で出し、ページが Worker の `headings`（`level, text, id, line`）からリスト（`ul > li > a[href="#id"]`）を作る。`outline.changed` の `items` には `id` を入れない。
+- 目次：Worker は `[TOC]` を空の `nav.md-toc` で出し、ページが Worker の `headings`（`level, text, line` と、`slugify(text)` と違うときだけの `id`。読むのは `headingId`）からリスト（`ul > li > a[href="#id"]`）を作る。`outline.changed` の `items` には `id` を入れない。
 - コードのコピーボタン：`#preview` 直下の `.code-copy`（プレビューの中身 `.preview` には入れない。書き出しに含めない）。
 - M6 追加：JS→Rust `status.update` の `rev`（タブの変更回数）。
 - `config.apply` の `preview.maxChars`（`[Preview] MaxChars`、0 で無制限）。超えた文書はプレビューに `.preview-notice` だけを出し、`outline.changed` は送る（Worker 要求の `outlineOnly`）。`check-preview` の `large` は `maxChars: 0` にして描画を測る。

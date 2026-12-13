@@ -3,10 +3,13 @@
 export interface Heading {
   level: number;
   text: string;
-  /** Anchor id of the heading in the preview (empty if it has none); used by the [TOC] list. */
-  id: string;
   /** 0-based source line. */
   line: number;
+  /**
+   * Anchor id of the heading in the preview, used by the [TOC] list. Left out when it is `slugify(text)`, which is
+   * most headings, so large documents do not carry a second string per heading (read it with `headingId`).
+   */
+  id?: string;
 }
 
 export interface RenderedBlock {

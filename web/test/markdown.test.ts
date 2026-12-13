@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseDoc } from '../src/worker/blocks';
+import { headingId } from '../src/slug';
 import { createMarkdown, slugify } from '../src/worker/markdown';
 import tocEmojiMd from '../../tests/fixtures/toc-emoji.md?raw';
 
@@ -128,6 +129,10 @@ describe('tests/fixtures/toc-emoji.md', () => {
     expect(out).toContain('<code>:smile:</code>');
     expect(out).toContain('<li>顔文字 :) と、リストの中の [TOC]</li>');
     expect(out).toContain('<a href="#%E3%81%AF%E3%81%98%E3%82%81%E3%81%AB-wave">');
-    expect(parseDoc(md, tocEmojiMd).headings.map((h) => h.id)).toContain('はじめに-wave');
+    const headings = parseDoc(md, tocEmojiMd).headings;
+    expect(headings.map((h) => h.id)).toContain('はじめに-wave');
+    // Every heading's anchor in the preview is what the [TOC] list links to.
+    const anchors = [...out.matchAll(/<h[1-6] id="([^"]*)"/g)].map((m) => m[1]);
+    expect(headings.map(headingId)).toEqual(anchors);
   });
 });

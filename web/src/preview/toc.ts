@@ -1,13 +1,14 @@
 // The list of a [TOC] block (worker/plugins/toc.ts writes an empty `<nav class="md-toc">`), built from the
 // document's headings with DOM calls only: nothing here goes through HTML parsing.
 import type { Heading } from '../protocol';
+import { headingId } from '../slug';
 
 export const TOC_CLASS = 'md-toc';
 
 /** What the list shows of the headings; line numbers do not matter, so moving a heading down redraws nothing. */
 export function tocKey(headings: readonly Heading[]): string {
   let key = '';
-  for (const h of headings) key += `${h.level}\u0000${h.id}\u0000${h.text}\u0001`;
+  for (const h of headings) key += `${h.level}\u0000${h.id ?? ''}\u0000${h.text}\u0001`;
   return key;
 }
 
@@ -39,8 +40,9 @@ export function renderToc(nav: HTMLElement, headings: readonly Heading[]): void 
       stack.push(cur);
     }
     const item = doc.createElement('li');
-    const label = doc.createElement(h.id ? 'a' : 'span');
-    if (h.id) label.setAttribute('href', `#${encodeURIComponent(h.id)}`);
+    const id = headingId(h);
+    const label = doc.createElement(id ? 'a' : 'span');
+    if (id) label.setAttribute('href', `#${encodeURIComponent(id)}`);
     label.textContent = h.text;
     item.append(label);
     cur.list.append(item);
