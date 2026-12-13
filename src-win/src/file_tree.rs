@@ -7,24 +7,24 @@ use std::collections::{HashMap, HashSet};
 
 use rustmd_core::doc_files::{is_listed_name, DirEntryInfo};
 use rustmd_core::file_tree::{
-    collect_files, filter_files, folder_name, folder_of, join, match_label, relative_to,
-    tree_entries, FileSearch,
+    collect_files, filter_files, folder_name, folder_of, is_tree_entry, join, match_label,
+    match_tip, relative_to, tree_entries, FileSearch, MAX_FOLDER_SCAN,
 };
 use windows::core::{w, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{InvalidateRect, ScreenToClient, HFONT};
 use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM};
 use windows::Win32::UI::Controls::{
-    SetWindowTheme, HTREEITEM, NMHDR, NMTREEVIEWW, NM_CLICK, NM_DBLCLK, NM_RETURN,
+    SetWindowTheme, HTREEITEM, NMHDR, NMTREEVIEWW, NMTVGETINFOTIPW, NM_CLICK, NM_DBLCLK, NM_RETURN,
     TREE_VIEW_ITEM_STATE_FLAGS, TVE_COLLAPSE, TVE_EXPAND, TVGN_CARET, TVGN_CHILD,
     TVGN_FIRSTVISIBLE, TVGN_NEXT, TVHITTESTINFO, TVHT_ONITEM, TVHT_ONITEMRIGHT, TVIF_CHILDREN,
     TVIF_PARAM, TVIF_STATE, TVIF_TEXT, TVINSERTSTRUCTW, TVINSERTSTRUCTW_0, TVIS_BOLD,
     TVIS_EXPANDED, TVITEMEXW_CHILDREN, TVITEMW, TVI_LAST, TVI_ROOT, TVM_DELETEITEM,
     TVM_ENSUREVISIBLE, TVM_EXPAND, TVM_GETITEMSTATE, TVM_GETITEMW, TVM_GETNEXTITEM, TVM_HITTEST,
     TVM_INSERTITEMW, TVM_SELECTITEM, TVM_SETBKCOLOR, TVM_SETEXTENDEDSTYLE, TVM_SETITEMW,
-    TVM_SETLINECOLOR, TVM_SETTEXTCOLOR, TVN_ITEMEXPANDEDW, TVN_ITEMEXPANDINGW, TVS_EX_DOUBLEBUFFER,
-    TVS_FULLROWSELECT, TVS_HASBUTTONS, TVS_LINESATROOT, TVS_NOHSCROLL, TVS_SHOWSELALWAYS,
-    TVS_TRACKSELECT, WC_TREEVIEWW,
+    TVM_SETLINECOLOR, TVM_SETTEXTCOLOR, TVN_GETINFOTIPW, TVN_ITEMEXPANDEDW, TVN_ITEMEXPANDINGW,
+    TVS_EX_DOUBLEBUFFER, TVS_FULLROWSELECT, TVS_HASBUTTONS, TVS_INFOTIP, TVS_LINESATROOT,
+    TVS_NOHSCROLL, TVS_SHOWSELALWAYS, TVS_TRACKSELECT, WC_TREEVIEWW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, GetCursorPos, MoveWindow, SendMessageW, ShowWindow, SW_HIDE, SW_SHOWNA,
@@ -35,29 +35,39 @@ use crate::resource::*;
 use crate::strings::{load_string, wide};
 use crate::ui_colors::UiColors;
 
-/// Entries of a folder without the hidden ones (dot files, hidden and system files, desktop.ini, Thumbs.db),
-/// unsorted. None when the folder cannot be read.
-pub fn read_folder(path: &str) -> Option<Vec<DirEntryInfo>> {
+/// Entries of a folder that `keep` accepts (name, is a folder), without the hidden ones (dot files, hidden
+/// and system files, desktop.ini, Thumbs.db), unsorted. At most `scan_limit` entries of the folder are looked
+/// at, in the order the disk gives them, so the caller sorts and cuts. None when the folder cannot be read.
+pub fn read_folder(
+    path: &str,
+    scan_limit: usize,
+    keep: impl Fn(&str, bool) -> bool,
+) -> Option<Vec<DirEntryInfo>> {
     use std::os::windows::fs::MetadataExt;
-    // Enough for any folder of documents; a folder with more is cut short rather than read whole.
-    const SCAN_LIMIT: usize = 5000;
     let mut entries = Vec::new();
-    for entry in std::fs::read_dir(path).ok()?.take(SCAN_LIMIT).flatten() {
+    for entry in std::fs::read_dir(path).ok()?.take(scan_limit).flatten() {
         let Ok(name) = entry.file_name().into_string() else {
             continue;
         };
+        // The directory listing carries the attributes: no file is opened here.
         let Ok(meta) = entry.metadata() else { continue };
+        let dir = meta.is_dir();
         if !is_listed_name(&name)
             || meta.file_attributes() & (FILE_ATTRIBUTE_HIDDEN.0 | FILE_ATTRIBUTE_SYSTEM.0) != 0
+            || !keep(&name, dir)
         {
             continue;
         }
-        entries.push(DirEntryInfo {
-            name,
-            dir: meta.is_dir(),
-        });
+        entries.push(DirEntryInfo { name, dir });
     }
     Some(entries)
+}
+
+/// Folders and documents of a folder for the tree and the search (all of it up to `MAX_FOLDER_SCAN`).
+fn read_tree_folder(path: &str, extensions: &[String]) -> Option<Vec<DirEntryInfo>> {
+    read_folder(path, MAX_FOLDER_SCAN, |name, dir| {
+        is_tree_entry(name, dir, extensions)
+    })
 }
 
 /// Absolute path of a '/'-separated path relative to `root`.
@@ -146,6 +156,7 @@ impl FileTree {
                 | WS_TABSTOP
                 | WINDOW_STYLE(
                     TVS_HASBUTTONS
+                        | TVS_INFOTIP
                         | TVS_LINESATROOT
                         | TVS_SHOWSELALWAYS
                         | TVS_FULLROWSELECT
@@ -332,14 +343,18 @@ impl FileTree {
     }
 
     fn read_listing(&self, rel: &str) -> Option<Listing> {
-        let entries = read_folder(&absolute(&self.root, rel))?;
+        let entries = read_tree_folder(&absolute(&self.root, rel), &self.extensions)?;
         let (entries, more) = tree_entries(entries, &self.extensions);
         Some(Listing { entries, more })
     }
 
     fn collect(&self) -> FileSearch {
         let root = self.root.clone();
-        collect_files(|rel| read_folder(&absolute(&root, rel)), &self.extensions)
+        let extensions = &self.extensions;
+        collect_files(
+            |rel| read_tree_folder(&absolute(&root, rel), extensions),
+            extensions,
+        )
     }
 
     fn insert(&mut self, parent: HTREEITEM, text: &str, node: Node, bold: bool) -> HTREEITEM {
@@ -736,7 +751,60 @@ impl FileTree {
                 }
                 (LRESULT(0), None)
             }
+            TVN_GETINFOTIPW => {
+                // A search match shows only its last folder (match_label); the tooltip has the whole path.
+                // Other items keep the default (their text when it is cut off).
+                let info = &*(header as *const NMTVGETINFOTIPW);
+                if !self.filter.is_empty() && !info.pszText.is_null() && info.cchTextMax > 1 {
+                    if let Some(node) = self.node_of(info.hItem) {
+                        if node.kind == Kind::File {
+                            let tip: Vec<u16> = match_tip(&node.rel).encode_utf16().collect();
+                            let n = tip.len().min(info.cchTextMax as usize - 1);
+                            std::ptr::copy_nonoverlapping(tip.as_ptr(), info.pszText.0, n);
+                            *info.pszText.0.add(n) = 0;
+                        }
+                    }
+                }
+                (LRESULT(0), None)
+            }
             _ => (LRESULT(0), None),
         }
+    }
+
+    /// Enter or Down pressed in the filter box (design doc 6.5.1). With `open` and a search showing, returns
+    /// the first match to open. Otherwise selects where the keyboard goes on: the first match while searching,
+    /// else the selected item or the first entry. The caller then gives the tree the keyboard.
+    pub fn enter_from_filter(&mut self, open: bool) -> Option<String> {
+        let root = tree_next(self.tree, HTREEITEM::default(), TVGN_CHILD);
+        let first = if root.0 != 0 {
+            tree_next(self.tree, root, TVGN_CHILD)
+        } else {
+            root
+        };
+        let first_file = (first.0 != 0
+            && self.node_of(first).is_some_and(|n| n.kind == Kind::File))
+        .then_some(first);
+        if open && !self.filter.is_empty() {
+            if let Some(item) = first_file {
+                return self.file_path(item);
+            }
+        }
+        let caret = tree_next(self.tree, HTREEITEM::default(), TVGN_CARET);
+        let target = if !self.filter.is_empty() {
+            first_file.unwrap_or(root)
+        } else if caret.0 != 0 {
+            caret
+        } else if first.0 != 0 {
+            first
+        } else {
+            root
+        };
+        if target.0 != 0 {
+            self.updating = true;
+            send(self.tree, TVM_SELECTITEM, TVGN_CARET as usize, target.0);
+            send(self.tree, TVM_ENSUREVISIBLE, 0, target.0);
+            self.updating = false;
+        }
+        None
     }
 }

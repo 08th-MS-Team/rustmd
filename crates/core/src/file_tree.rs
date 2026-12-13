@@ -8,6 +8,10 @@ use crate::doc_files::DirEntryInfo;
 
 /// Most entries of one folder put in the tree; the rest are counted in a "N more" line.
 pub const MAX_FOLDER_ENTRIES: usize = 1000;
+/// Most entries read from one folder for the tree and the search. Only folders and documents are kept, so the
+/// other files of a folder (pictures, data) no longer push documents out; this only stops a folder of a
+/// hundred thousand files from being read whole.
+pub const MAX_FOLDER_SCAN: usize = 100_000;
 /// Limits of the filter box's search below the document's folder (a drive root or a source tree would
 /// otherwise be read whole on the UI thread).
 pub const SEARCH_MAX_DEPTH: usize = 8;
@@ -172,12 +176,27 @@ pub fn filter_files(files: &[String], filter: &str) -> Vec<usize> {
     by_name
 }
 
-/// Text of a search match: the name, and the folder it is in when that is not the document's folder.
+/// Text of a search match: the name, and the folder it is in when that is not the document's folder. Only the
+/// last folder is named so that the name and its folder fit the sidebar ("docs/sub/a.md" -> "a.md — …\\sub");
+/// [`match_tip`] gives the whole path.
 pub fn match_label(path: &str) -> String {
     match path.rsplit_once('/') {
-        Some((dir, name)) => format!("{name} — {dir}"),
+        Some((dir, name)) => match dir.rsplit_once('/') {
+            Some((_, last)) => format!("{name} — …\\{last}"),
+            None => format!("{name} — {dir}"),
+        },
         None => path.to_owned(),
     }
+}
+
+/// Tooltip of a search match: its path from the document's folder, with Windows separators.
+pub fn match_tip(path: &str) -> String {
+    path.replace('/', "\\")
+}
+
+/// Whether a folder entry belongs in the tree or the search: folders and documents.
+pub fn is_tree_entry(name: &str, dir: bool, extensions: &[String]) -> bool {
+    dir || has_extension(name, extensions)
 }
 
 /// The last part of a folder path ("C:\docs\notes" -> "notes"; a drive root keeps "C:").

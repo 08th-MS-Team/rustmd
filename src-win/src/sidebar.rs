@@ -9,7 +9,8 @@
 use std::collections::HashSet;
 
 use rustmd_core::outline::{
-    outline_keys, outline_parents, same_outline_structure, visible_outline, OutlineItem,
+    first_outline_match, outline_keys, outline_parents, same_outline_structure, visible_outline,
+    OutlineItem,
 };
 use windows::core::{w, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -30,7 +31,7 @@ use windows::Win32::UI::Controls::{
     TVS_TRACKSELECT, WC_EDITW, WC_TREEVIEWW,
 };
 use windows::Win32::UI::HiDpi::{GetDpiForWindow, SystemParametersInfoForDpi};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus, VK_DOWN, VK_RETURN};
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DestroyMenu, DestroyWindow, GetCursorPos,
     GetParent, GetWindowTextLengthW, GetWindowTextW, IsWindowVisible, KillTimer, MoveWindow,
@@ -464,6 +465,38 @@ impl Sidebar {
         if had_focus {
             self.focus_tree();
         }
+    }
+
+    /// Enter or Down pressed in the filter box (design doc 6.5, 6.5.1). Enter opens the first matching file or
+    /// goes to the first matching heading; otherwise the keyboard moves to the list, at the first match while
+    /// filtering. None for other keys, which the box handles; Some(event) when the key was used.
+    pub fn on_filter_key(&mut self, vk: u16) -> Option<Option<Event>> {
+        if vk != VK_RETURN.0 && vk != VK_DOWN.0 {
+            return None;
+        }
+        let enter = vk == VK_RETURN.0;
+        if self.files_mode {
+            if let Some(path) = self.files.enter_from_filter(enter) {
+                return Some(Some(Event::Open(path)));
+            }
+        } else if let Some(i) = first_outline_match(&self.items, &self.order, &self.filter_text) {
+            if enter {
+                return Some(Some(Event::Jump {
+                    line: self.items[i].line,
+                    focus: true,
+                }));
+            }
+            // Not yet in the tree while a large outline is still being filled: the selection stays.
+            let item = self.handles.get(i).copied().unwrap_or_default();
+            if item.0 != 0 {
+                self.updating = true;
+                send(self.tree, TVM_SELECTITEM, TVGN_CARET as usize, item.0);
+                self.updating = false;
+            }
+        }
+        reentrant(self); // the box and the tree are told of the focus change
+        self.focus_tree();
+        Some(None)
     }
 
     /// Gives the keyboard to the tree that is shown.
