@@ -100,4 +100,29 @@ describe('Editor hidden by the view mode', () => {
     editor.setHidden(false);
     expect(scrolls).toEqual([61]);
   });
+
+  it('scrolls a jump made while shown with scrollIntoView, which re-measures (no estimated scrollTop)', () => {
+    editor = create();
+    const scrolls = spyScrolls(editor);
+    editor.goToLine(160);
+    expect(editor.status().line).toBe(161);
+    // One scrollIntoView to the heading line, which CodeMirror re-applies after measuring the lines around it.
+    expect(scrolls).toEqual([161]);
+  });
+
+  it('shows the padding above line 1 when jumping to it', () => {
+    editor = create();
+    editor.goToLine(160);
+    const margins: number[] = [];
+    const dispatch = editor.view.dispatch.bind(editor.view) as (...specs: TransactionSpec[]) => void;
+    vi.spyOn(editor.view, 'dispatch').mockImplementation((...specs: unknown[]) => {
+      for (const spec of specs as TransactionSpec[])
+        for (const effect of [spec.effects ?? []].flat() as StateEffect<{ yMargin?: number }>[])
+          if (effect.value?.yMargin !== undefined) margins.push(effect.value.yMargin);
+      dispatch(...(specs as TransactionSpec[]));
+    });
+    editor.goToLine(0);
+    expect(editor.status().line).toBe(1);
+    expect(margins).toEqual([100]);
+  });
 });

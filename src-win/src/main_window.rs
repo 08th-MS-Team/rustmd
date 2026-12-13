@@ -114,6 +114,7 @@ const MSG_BRIDGE: u32 = WM_APP + 1; // the inbox has messages
 const MSG_WEBVIEW_FAILED: u32 = WM_APP + 2; // wParam = HRESULT
 const MSG_CHECK_FILES: u32 = WM_APP + 3; // look for documents changed on disk
 const MSG_RECOVER: u32 = WM_APP + 4; // the WebView2 browser / renderer process died
+const MSG_FOCUS_DOCUMENT: u32 = WM_APP + 5; // give the keyboard to the page (after an outline click)
 const TIMER_FILE_CHECK: usize = 1;
 const TIMER_EXIT: usize = 2; // the page did not answer session.get in time
 const TIMER_SNAPSHOT: usize = 3;
@@ -1057,6 +1058,10 @@ impl MainWindow {
                     self.on_process_failed();
                     return zero;
                 }
+                MSG_FOCUS_DOCUMENT => {
+                    self.web.focus();
+                    return zero;
+                }
                 WM_TIMER => {
                     match wparam.0 {
                         TIMER_FILE_CHECK => self.check_external_changes(),
@@ -1147,12 +1152,22 @@ impl MainWindow {
         if h.hwndFrom == self.sidebar.hwnd() {
             let (result, event) = self.sidebar.on_notify(header);
             match event {
-                Some(sidebar::Event::Jump(line)) => {
+                Some(sidebar::Event::Jump { line, focus }) => {
                     if self.active_id != 0 {
                         self.send_event(
                             "outline.jump",
                             &json!({"tabId": self.active_id, "line": line}),
                         );
+                        // Posted: the tree view sets the focus to itself while it handles the click.
+                        // The page puts it in the pane that shows the heading (outline.jump).
+                        if focus {
+                            let _ = PostMessageW(
+                                Some(self.hwnd),
+                                MSG_FOCUS_DOCUMENT,
+                                WPARAM(0),
+                                LPARAM(0),
+                            );
+                        }
                     }
                 }
                 Some(sidebar::Event::LevelChanged(level)) => {

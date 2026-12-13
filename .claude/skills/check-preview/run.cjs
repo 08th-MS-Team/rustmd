@@ -352,6 +352,11 @@ const scenarios = {
         await ev('view.setMode', { mode: 'Split' }); await page.waitForTimeout(150);
         await ev('view.setMode', { mode: hide }); await page.waitForTimeout(150);
         await ev('outline.jump', { tabId: 1, line: items[index].line }); await page.waitForTimeout(150);
+        if (hide === 'EditorOnly') {
+          // The shown editor itself puts the heading at the top (scroll sync must not move it meanwhile).
+          const e = await where(items[index].text);
+          if (e.editor === null || Math.abs(e.editor) > 40 || !e.cursorShown) throw new Error(JSON.stringify({ syncScroll, hide, before: 'Split', ...e }));
+        }
         await ev('view.setMode', { mode: 'Split' }); await page.waitForTimeout(400);
         const w = await where(items[index].text);
         cases.push({ syncScroll, hide, ...w });

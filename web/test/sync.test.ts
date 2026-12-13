@@ -142,4 +142,44 @@ describe('ScrollSync.scrolled', () => {
     sync.scrolled(1);
     expect(frames).toHaveLength(0);
   });
+
+  it('片方のペインが表示モードで隠れているとき、スクロールしても追従しない', () => {
+    const editor = pane(400, 1000, 200, 10);
+    const preview = pane(0);
+    preview.shown = () => false;
+    const sync = new ScrollSync([editor, preview]);
+    sync.scrolled(0);
+    expect(frames).toHaveLength(0);
+    sync.follow(0);
+    sync.follow(1);
+    expect(preview.scrolledTo).toEqual([]);
+    expect(editor.scrolledTo).toEqual([]);
+  });
+
+  it('フレームを待つ間にペインが隠れたとき、追従しない', () => {
+    // An outline jump in "editor only" right after the switch: the editor must stay on the heading.
+    const editor = pane(400, 1000, 200, 10);
+    const preview = pane(400, 1000, 200, 3);
+    let previewShown = true;
+    preview.shown = () => previewShown;
+    const sync = new ScrollSync([editor, preview]);
+    sync.scrolled(1);
+    previewShown = false;
+    runFrames();
+    expect(editor.scrolledTo).toEqual([]);
+    expect(editor.el.scrollTop).toBe(400);
+  });
+
+  it('隠れていたペインが表示に戻ったとき、また追従する', () => {
+    const editor = pane(400, 1000, 200, 10);
+    const preview = pane(0);
+    let previewShown = false;
+    preview.shown = () => previewShown;
+    const sync = new ScrollSync([editor, preview]);
+    sync.scrolled(0);
+    previewShown = true;
+    sync.scrolled(0);
+    runFrames();
+    expect(preview.scrolledTo).toEqual([10]);
+  });
 });
