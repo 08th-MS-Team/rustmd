@@ -93,6 +93,13 @@ export class Editor {
   readonly view: EditorView;
   private readonly tabs = new Map<number, TabState>();
   private activeId = 0;
+  /**
+   * Set while the view mode hides the editor (display: none): the top line to show once it is shown again.
+   * A hidden scroller can neither be measured nor scrolled, so scrolls asked for meanwhile land here.
+   */
+  private hiddenTop: number | undefined;
+  /** A scroll was asked for while hidden: `hiddenTop` is applied when the editor is shown. */
+  private hiddenMoved = false;
   private config = DEFAULT_CONFIG;
   private readonly configurable = new Compartment();
   // First in the extension list: vi bindings must see keys before the default keymaps.
@@ -242,6 +249,12 @@ export class Editor {
   private restoreScroll(tab: TabState): void {
     const line = tab.pendingLine;
     tab.pendingLine = undefined;
+    if (this.hiddenTop !== undefined) {
+      // Shown later, by setHidden(false).
+      this.hiddenTop = line ?? tab.topLine;
+      this.hiddenMoved = true;
+      return;
+    }
     if (line !== undefined) {
       // scrollIntoView re-measures until the line really is at the top (heights of lines not yet drawn are estimates).
       const doc = this.view.state.doc;
@@ -279,8 +292,13 @@ export class Editor {
     const tab = this.tabs.get(this.activeId);
     if (!tab) return;
     tab.state = this.view.state;
-    tab.scroll = this.view.scrollSnapshot();
     tab.topLine = this.topLine();
+    if (this.hiddenTop === undefined) tab.scroll = this.view.scrollSnapshot();
+    else {
+      // A snapshot of a hidden view is meaningless: keep the line instead.
+      tab.scroll = undefined;
+      tab.pendingLine = this.hiddenTop;
+    }
   }
 
   private stateOf(tabId: number): EditorState | undefined {
@@ -414,8 +432,35 @@ export class Editor {
     };
   }
 
+  /**
+   * Tells the editor that the view mode hides (true) or shows (false) it. Hide it before the switch, while its
+   * position can still be read; show it after, so a scroll asked for while it was hidden (outline jump, scroll
+   * sync, tab switch) is applied once it can be measured.
+   */
+  setHidden(hidden: boolean): void {
+    if (hidden) {
+      if (this.hiddenTop !== undefined) return;
+      this.hiddenTop = this.topLine();
+      this.hiddenMoved = false;
+      return;
+    }
+    const line = this.hiddenTop;
+    const moved = this.hiddenMoved;
+    this.hiddenTop = undefined;
+    this.hiddenMoved = false;
+    if (line === undefined || !moved) return;
+    // scrollIntoView re-measures until the line really is at the top (heights of lines not yet drawn are
+    // estimates); line 0 also brings the content padding above it into view.
+    const doc = this.view.state.doc;
+    const n = Math.min(Math.max(Math.floor(line), 0), doc.lines - 1);
+    this.view.dispatch({
+      effects: EditorView.scrollIntoView(doc.line(n + 1).from, { y: 'start', yMargin: n === 0 ? 100 : 0 }),
+    });
+  }
+
   /** 0-based source line at the top of the viewport, with a fractional part for partially scrolled lines. */
   topLine(): number {
+    if (this.hiddenTop !== undefined) return this.hiddenTop;
     const view = this.view;
     const block = view.lineBlockAtHeight(view.scrollDOM.scrollTop);
     const line = view.state.doc.lineAt(block.from).number - 1;
@@ -427,6 +472,11 @@ export class Editor {
   scrollToLine(line: number): void {
     const view = this.view;
     const doc = view.state.doc;
+    if (this.hiddenTop !== undefined) {
+      this.hiddenTop = Math.min(Math.max(line, 0), doc.lines - 1);
+      this.hiddenMoved = true;
+      return;
+    }
     const n = Math.min(Math.max(Math.floor(line), 0), doc.lines - 1);
     const block = view.lineBlockAt(doc.line(n + 1).from);
     view.scrollDOM.scrollTop = block.top + (line - n) * block.height;
