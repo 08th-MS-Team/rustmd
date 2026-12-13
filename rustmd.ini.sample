@@ -36,6 +36,7 @@ WordWrap=1
 LineNumbers=1
 ShowWhitespace=0        ; 1: 空白とタブを表示する
 ViMode=0                ; 1: vi のキー操作（表示 > vi モード）
+FocusMode=0             ; 1: 集中モード（表示 > 集中モード、F8）
 PasteImageFolder=images ; 貼り付けた画像の保存先。文書のフォルダからの相対パス（. で文書と同じフォルダ）
 
 [Preview]

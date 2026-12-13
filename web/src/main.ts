@@ -566,6 +566,7 @@ async function main(): Promise<void> {
         lineNumbers: e.lineNumbers,
         showWhitespace: e.showWhitespace,
         vim: e.vim,
+        focusMode: e.focusMode,
       });
     }
     language = toLanguage(c.language);

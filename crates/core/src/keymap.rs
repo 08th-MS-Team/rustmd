@@ -283,6 +283,7 @@ static COMMANDS: &[CommandInfo] = &[
     ci(CMD_TOGGLE_WHITESPACE, "ToggleWhitespace", "", T::Native),
     ci(CMD_TOGGLE_VIM, "ToggleViMode", "", T::Native),
     ci(CMD_TOGGLE_FULL_SCREEN, "ToggleFullScreen", "F11", T::Native),
+    ci(CMD_TOGGLE_FOCUS_MODE, "ToggleFocusMode", "F8", T::Native),
     ci(CMD_OPEN_SETTINGS_FILE, "OpenSettingsFile", "", T::Native),
     ci(CMD_RELOAD_SETTINGS, "ReloadSettings", "", T::Native),
     ci(CMD_SETTINGS, "Settings", "Ctrl+,", T::Native),
