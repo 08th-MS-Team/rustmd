@@ -86,6 +86,15 @@ BEGIN
     IDS_STATUS_PASTE_UNTITLED "画像を貼り付けるには、先に文書を保存してください"
     IDS_STATUS_PASTE_FAILED "画像を保存できませんでした: %1"
     IDS_STATUS_PASTED "画像を保存しました: %1"
+    IDS_FILES_FILTER_CUE "ファイル名で探す"
+    IDS_FILES_UNTITLED "文書を保存すると、そのフォルダのファイルがここに出ます"
+    IDS_FILES_UNREADABLE "フォルダを読めません"
+    IDS_FILES_MORE "ほか %1 件"
+    IDS_FILES_NO_MATCH "一致するファイルはありません"
+    IDS_FILES_PARTIAL "フォルダが多いため一部だけを探しました"
+    IDS_SIDEBAR_SHOW_FILES "ファイル一覧を表示(&F)"
+    IDS_SIDEBAR_SHOW_OUTLINE "見出しを表示(&H)"
+    IDS_FILES_REFRESH "最新の状態にする(&R)"
     IDS_CONFIRM_RELOAD_COMMAND "「%1」をファイルから読み直しますか？\n\n保存していない編集内容は失われます（元に戻すで戻せます）。"
 END
 
@@ -171,6 +180,7 @@ BEGIN
     CMD_TOGGLE_STATUSBAR "ステータスバー(&B)"
     CMD_TOGGLE_SYNC_SCROLL "スクロール同期(&Y)"
     CMD_TOGGLE_SIDEBAR "サイドバー(&D)"
+    CMD_SIDEBAR_FILES "ファイル一覧(&A)"
     CMD_THEME_LIGHT "ライトテーマ(&L)"
     CMD_THEME_DARK "ダークテーマ(&K)"
     CMD_THEME_SYSTEM "システムのテーマに合わせる(&M)"

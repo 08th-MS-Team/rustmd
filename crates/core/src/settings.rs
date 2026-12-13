@@ -94,6 +94,8 @@ pub struct Settings {
     pub preview_zoom: i32,
     /// Deepest heading level shown in the sidebar.
     pub outline_level: i32,
+    /// The sidebar shows the files of the document's folder instead of the headings (`[Window] SidebarView`).
+    pub sidebar_files: bool,
 
     // [Editor]
     pub editor_font_family: String,
@@ -166,6 +168,7 @@ impl Default for Settings {
             editor_zoom: 100,
             preview_zoom: 100,
             outline_level: 6,
+            sidebar_files: false,
             editor_font_family: "BIZ UDGothic, Consolas, monospace".into(),
             editor_font_size: 14.0,
             editor_line_height: 1.6,
@@ -465,6 +468,13 @@ pub fn load_settings(ini: &IniFile, warnings: Option<&mut Vec<String>>) -> Setti
     r.integer("Window", "EditorZoom", &mut s.editor_zoom, zmin, zmax);
     r.integer("Window", "PreviewZoom", &mut s.preview_zoom, zmin, zmax);
     r.integer("Window", "OutlineLevel", &mut s.outline_level, 1, 6);
+    if let Some(v) = r.raw("Window", "SidebarView") {
+        match lower(&v).as_str() {
+            "outline" => s.sidebar_files = false,
+            "files" => s.sidebar_files = true,
+            _ => r.warn("Window", "SidebarView"),
+        }
+    }
 
     r.text("Editor", "FontFamily", &mut s.editor_font_family);
     r.number("Editor", "FontSize", &mut s.editor_font_size, 6.0, 72.0);
@@ -578,6 +588,11 @@ pub fn store_view_state(ini: &mut IniFile, s: &Settings) -> bool {
     put(ini, "EditorZoom", &s.editor_zoom.to_string());
     put(ini, "PreviewZoom", &s.preview_zoom.to_string());
     put(ini, "OutlineLevel", &s.outline_level.to_string());
+    put(
+        ini,
+        "SidebarView",
+        if s.sidebar_files { "Files" } else { "Outline" },
+    );
     // Toggled from the View menu.
     changed |= ini.set("Editor", "WordWrap", flag(s.word_wrap));
     changed |= ini.set("Editor", "LineNumbers", flag(s.line_numbers));
@@ -841,6 +856,7 @@ pub fn default_ini_text() -> &'static str {
         "ShowSidebar=1\r\n",
         "SidebarWidth=220\r\n",
         "OutlineLevel=6          ; サイドバーに表示する見出しの深さ（1〜6）\r\n",
+        "SidebarView=Outline     ; サイドバーの内容: Outline（見出し）/ Files（文書のフォルダのファイル）\r\n",
         "EditorZoom=100          ; %。表示 > ズーム（Ctrl+Plus / Ctrl+- / Ctrl+0）で変わる\r\n",
         "PreviewZoom=100\r\n",
         "\r\n",
