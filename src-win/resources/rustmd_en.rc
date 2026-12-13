@@ -182,6 +182,7 @@ BEGIN
     CMD_SETTINGS "&Settings..."
     CMD_ASSOC_REGISTER "&Register in ""Open with"""
     CMD_ASSOC_UNREGISTER "&Unregister"
+    CMD_COMMAND_PALETTE "Command &Palette..."
     CMD_HELP_ABOUT "&About rustmd"
     CMD_HELP_SHORTCUTS "&Keyboard Shortcuts"
     CMD_TAB_CLOSE_OTHERS "Close &Other Tabs"

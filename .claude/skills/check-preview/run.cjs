@@ -402,6 +402,46 @@ const scenarios = {
     await page.waitForFunction((n) => window.__sent.filter((x) => x.method === 'render.done' && x.params.tabId === 1).length > n, n, { timeout: 5000 });
     return { scroll: t1.scroll, previewHeading: pv.heading };
   },
+  async palette(page) {
+    // Command palette (design doc 6.11): palette.open shows the host's list over both panes, typing filters it,
+    // Enter sends palette.run and gives the keyboard back to the editor that had it.
+    const ev = (method, params) => page.evaluate(([method, params]) => window.__host({ type: 'event', method, params }), [method, params]);
+    await open(page, '# Title\n\ntext'); await waitSent(page, 'render.done');
+    await page.locator('.cm-content').click();
+    const items = [
+      { id: 40003, name: 'FileSave', title: '保存', category: 'ファイル', keys: ['Ctrl+S'] },
+      { id: 40115, name: 'ToggleLineNumbers', title: '行番号', category: '表示', keys: [], checked: true },
+      { id: 40011, name: 'FileReload', title: '再読込', category: 'ファイル', keys: [], disabled: true },
+      { id: 40060, name: 'Bold', title: '太字', category: '挿入', keys: ['Ctrl+B'] },
+    ];
+    await ev('palette.open', { items });
+    const box = page.locator('.palette');
+    await box.waitFor({ state: 'visible', timeout: 3000 });
+    if (!(await page.evaluate(() => document.activeElement?.classList.contains('palette-input')))) throw new Error('input not focused');
+    // On top of both panes.
+    const b = await box.boundingBox();
+    const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('.palette') !== null, [b.x + b.width / 2, b.y + 10]);
+    if (!hit) throw new Error('palette covered');
+    await page.keyboard.type('gyou');
+    let rows = await page.locator('.palette-item').count();
+    if (rows !== 0 || !(await page.locator('.palette-empty').isVisible())) throw new Error(`no-match ${rows}`);
+    await page.locator('.palette-input').fill('bold');
+    rows = await page.locator('.palette-item').count();
+    if (rows !== 1) throw new Error(`filter ${rows}`);
+    if (SHOT) await page.screenshot({ path: path.join(LOG, 'shots', 'palette-filter.png') });
+    await page.keyboard.press('Enter');
+    const run = (await sent(page, 'palette.run')).pop();
+    if (!run || run.params.id !== 40060) throw new Error(`run ${JSON.stringify(run)}`);
+    if (await box.isVisible()) throw new Error('still open');
+    if (!(await page.evaluate(() => document.activeElement?.classList.contains('cm-content')))) throw new Error('focus not back in the editor');
+    // Again: the command just run comes first; Esc closes without running.
+    await ev('palette.open', { items });
+    const first = await page.locator('.palette-item').first().getAttribute('data-name');
+    if (first !== 'Bold') throw new Error(`recent first ${first}`);
+    await page.keyboard.press('Escape');
+    if ((await sent(page, 'palette.run')).length !== 1 || (await box.isVisible())) throw new Error('escape');
+    return {};
+  },
   async zoom(page) {
     // Per-pane zoom: config.apply sets it, ZoomIn acts on the pane used last, the host is told, exports are unaffected.
     const ev = (method, params) => page.evaluate(([method, params]) => window.__host({ type: 'event', method, params }), [method, params]);

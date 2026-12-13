@@ -286,6 +286,12 @@ static COMMANDS: &[CommandInfo] = &[
     ci(CMD_OPEN_SETTINGS_FILE, "OpenSettingsFile", "", T::Native),
     ci(CMD_RELOAD_SETTINGS, "ReloadSettings", "", T::Native),
     ci(CMD_SETTINGS, "Settings", "Ctrl+,", T::Native),
+    ci(
+        CMD_COMMAND_PALETTE,
+        "CommandPalette",
+        "Ctrl+Shift+P",
+        T::Native,
+    ),
     ci(CMD_ASSOC_REGISTER, "AssociationRegister", "", T::Native),
     ci(CMD_ASSOC_UNREGISTER, "AssociationUnregister", "", T::Native),
     ci(CMD_HELP_SHORTCUTS, "HelpShortcuts", "", T::Native),
