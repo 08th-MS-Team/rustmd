@@ -101,7 +101,10 @@ export function headingSlug(inline: Token | undefined): string {
 
 /** Outline entry of a heading block (`open` is its `heading_open` token). */
 export function headingOf(open: Token, inline: Token | undefined, line: number): Heading {
-  return { level: Number(open.tag.slice(1)), text: inlineText(inline), id: headingSlug(inline), line };
+  const heading: Heading = { level: Number(open.tag.slice(1)), text: inlineText(inline), line };
+  const id = headingSlug(inline);
+  if (id !== slugify(heading.text)) heading.id = id;
+  return heading;
 }
 
 export function parseDoc(md: MarkdownIt, text: string, options: ParseOptions = {}): ParsedDoc {
@@ -220,7 +223,7 @@ const NOT_PARAGRAPH = /^(?: {4}| {0,3}(?:[-+*>|<]|\d+[.)]|#|`{3}|~{3}|\$\$)|[ \t
 /**
  * Top-level headings found by a line scan, without markdown-it (used when the document is too large to render).
  * Close to `parseDoc` for ordinary documents: ATX and setext headings outside fenced code and front matter. Inline
- * markup in the heading text is kept as written. No anchor ids: the preview (and so any [TOC]) is not shown.
+ * markup in the heading text is kept as written. No `id`: the preview (and so any [TOC]) is not shown.
  */
 export function scanHeadings(text: string): Heading[] {
   const headings: Heading[] = [];
@@ -246,10 +249,10 @@ export function scanHeadings(text: string): Heading[] {
       const atx = ATX.exec(s);
       const setext = prev ? SETEXT.exec(s) : null;
       if (atx) {
-        headings.push({ level: atx[1]!.length, text: (atx[2] ?? '').trim(), id: '', line });
+        headings.push({ level: atx[1]!.length, text: (atx[2] ?? '').trim(), line });
         prev = '';
       } else if (setext) {
-        headings.push({ level: setext[1]![0] === '=' ? 1 : 2, text: prev.trim(), id: '', line: line - 1 });
+        headings.push({ level: setext[1]![0] === '=' ? 1 : 2, text: prev.trim(), line: line - 1 });
         prev = '';
       } else {
         prev = NOT_PARAGRAPH.test(s) ? '' : s;

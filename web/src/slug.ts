@@ -8,3 +8,8 @@ export function slugify(text: string): string {
     .replace(/[^\p{L}\p{N}\p{M}\s_-]/gu, '')
     .replace(/\s/g, '-');
 }
+
+/** Anchor id of a heading from the worker (see `Heading.id`). */
+export function headingId(h: { text: string; id?: string }): string {
+  return h.id ?? slugify(h.text);
+}
