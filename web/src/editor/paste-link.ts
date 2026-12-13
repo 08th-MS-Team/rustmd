@@ -1,7 +1,8 @@
 // Pasting a URL over selected text makes the text a link: `[text](url)` (design doc 6.10).
 // `linkPaste` is a pure function from an EditorState to a transaction, so it can be unit-tested without a view.
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { syntaxTree } from '@codemirror/language';
-import { EditorSelection, type EditorState, type TransactionSpec } from '@codemirror/state';
+import { EditorSelection, type EditorState, type Extension, type TransactionSpec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 
 /**
@@ -125,3 +126,13 @@ export const pasteLink = EditorView.domEventHandlers({
     return true;
   },
 });
+
+/**
+ * The Markdown language for the editor, with URL pastes handled by `pasteLink` only. CodeMirror's own
+ * `pasteURLAsLink` (on by default) would take the paste first: it only checks the start of the text, so it
+ * linked code, URLs with spaces and `mailto:`, and left the text selected instead of putting the cursor after
+ * the link.
+ */
+export function markdownWithLinkPaste(): Extension {
+  return [pasteLink, markdown({ base: markdownLanguage, pasteURLAsLink: false })];
+}
