@@ -22,6 +22,7 @@ use rustmd_core::ini::IniFile;
 use rustmd_core::keymap::{find_command, CommandTarget, KeyChord};
 use rustmd_core::menu::{menu_layout, Menu, MenuItem, Submenu};
 use rustmd_core::outline::{parse_outline, OutlineItem};
+use rustmd_core::palette::{is_palette_command, palette_entries};
 use rustmd_core::paste_image::{
     decode_base64, image_extension, paste_image_directory, paste_image_file_name, Stamp,
     MAX_PASTE_IMAGE_BYTES,
@@ -1352,6 +1353,7 @@ impl MainWindow {
                 self.set_association(id == CMD_ASSOC_REGISTER)
             }
             CMD_SETTINGS => self.show_settings(),
+            CMD_COMMAND_PALETTE => self.open_command_palette(),
             CMD_HELP_ABOUT => self.show_about(),
             CMD_HELP_SHORTCUTS => {
                 reentrant(self);
@@ -1366,10 +1368,6 @@ impl MainWindow {
             self.fill_recent_menu();
             return;
         }
-        let st = &self.config.settings;
-        let active = self.active_document();
-        let has_file = active.is_some_and(|d| !d.path.is_empty());
-        let encoding = active.map_or(Encoding::Utf8, |d| d.format.encoding);
         unsafe {
             for id in [
                 CMD_FILE_RELOAD,
@@ -1377,61 +1375,113 @@ impl MainWindow {
                 CMD_REOPEN_UTF16LE,
                 CMD_REOPEN_UTF16BE,
                 CMD_REOPEN_SJIS,
+                CMD_TAB_REOPEN,
             ] {
+                let enabled = self.command_enabled(id);
                 let _ = EnableMenuItem(
                     menu,
                     id as u32,
-                    MF_BYCOMMAND | if has_file { MF_ENABLED } else { MF_GRAYED },
+                    MF_BYCOMMAND | if enabled { MF_ENABLED } else { MF_GRAYED },
                 );
             }
-            let check = |id: i32, on: bool| {
+            for (id, on) in self.command_checks() {
                 CheckMenuItem(
                     menu,
                     id as u32,
                     (MF_BYCOMMAND | if on { MF_CHECKED } else { MF_UNCHECKED }).0,
                 );
-            };
-            check(CMD_VIEW_SPLIT, st.view_mode == ViewMode::Split);
-            check(
+            }
+        }
+    }
+
+    /// Commands that show a check mark in the menu (and in the command palette), with their state.
+    fn command_checks(&self) -> Vec<(i32, bool)> {
+        let st = &self.config.settings;
+        let active = self.active_document();
+        let has_file = active.is_some_and(|d| !d.path.is_empty());
+        let encoding = active.map_or(Encoding::Utf8, |d| d.format.encoding);
+        let kind = theme_kind(&st.theme_name);
+        vec![
+            (CMD_VIEW_SPLIT, st.view_mode == ViewMode::Split),
+            (
                 CMD_VIEW_SPLIT_VERTICAL,
                 st.view_mode == ViewMode::SplitVertical,
-            );
-            check(CMD_VIEW_EDITOR_ONLY, st.view_mode == ViewMode::EditorOnly);
-            check(CMD_VIEW_PREVIEW_ONLY, st.view_mode == ViewMode::PreviewOnly);
-            check(CMD_TOGGLE_TOOLBAR, st.show_toolbar);
-            check(CMD_TOGGLE_STATUSBAR, st.show_statusbar);
-            check(CMD_TOGGLE_SYNC_SCROLL, st.sync_scroll);
-            check(CMD_TOGGLE_SIDEBAR, st.show_sidebar);
-            check(CMD_TOGGLE_WORD_WRAP, st.word_wrap);
-            check(CMD_TOGGLE_LINE_NUMBERS, st.line_numbers);
-            check(CMD_TOGGLE_WHITESPACE, st.show_whitespace);
-            check(CMD_TOGGLE_VIM, st.vi_mode);
-            check(CMD_TOGGLE_FULL_SCREEN, self.full_screen.is_some());
-            let kind = theme_kind(&st.theme_name);
-            check(CMD_THEME_LIGHT, kind == ThemeKind::Light);
-            check(CMD_THEME_DARK, kind == ThemeKind::Dark);
-            check(CMD_THEME_SYSTEM, kind == ThemeKind::System);
-            check(CMD_REOPEN_UTF8, has_file && encoding == Encoding::Utf8);
-            check(
+            ),
+            (CMD_VIEW_EDITOR_ONLY, st.view_mode == ViewMode::EditorOnly),
+            (CMD_VIEW_PREVIEW_ONLY, st.view_mode == ViewMode::PreviewOnly),
+            (CMD_TOGGLE_TOOLBAR, st.show_toolbar),
+            (CMD_TOGGLE_STATUSBAR, st.show_statusbar),
+            (CMD_TOGGLE_SYNC_SCROLL, st.sync_scroll),
+            (CMD_TOGGLE_SIDEBAR, st.show_sidebar),
+            (CMD_TOGGLE_WORD_WRAP, st.word_wrap),
+            (CMD_TOGGLE_LINE_NUMBERS, st.line_numbers),
+            (CMD_TOGGLE_WHITESPACE, st.show_whitespace),
+            (CMD_TOGGLE_VIM, st.vi_mode),
+            (CMD_TOGGLE_FULL_SCREEN, self.full_screen.is_some()),
+            (CMD_THEME_LIGHT, kind == ThemeKind::Light),
+            (CMD_THEME_DARK, kind == ThemeKind::Dark),
+            (CMD_THEME_SYSTEM, kind == ThemeKind::System),
+            (CMD_REOPEN_UTF8, has_file && encoding == Encoding::Utf8),
+            (
                 CMD_REOPEN_UTF16LE,
                 has_file && encoding == Encoding::Utf16LE,
-            );
-            check(
+            ),
+            (
                 CMD_REOPEN_UTF16BE,
                 has_file && encoding == Encoding::Utf16BE,
-            );
-            check(CMD_REOPEN_SJIS, has_file && encoding == Encoding::Cp932);
-            let _ = EnableMenuItem(
-                menu,
-                CMD_TAB_REOPEN as u32,
-                MF_BYCOMMAND
-                    | if self.closed_tabs.is_empty() {
-                        MF_GRAYED
-                    } else {
-                        MF_ENABLED
-                    },
-            );
+            ),
+            (CMD_REOPEN_SJIS, has_file && encoding == Encoding::Cp932),
+        ]
+    }
+
+    /// Whether a command can run now; the menu grays the reload items and "reopen closed tab" with it, and
+    /// the command palette dims every command it refuses.
+    fn command_enabled(&self, id: i32) -> bool {
+        let has_file = self.active_document().is_some_and(|d| !d.path.is_empty());
+        match id {
+            CMD_FILE_RELOAD | CMD_REOPEN_UTF8 | CMD_REOPEN_UTF16LE | CMD_REOPEN_UTF16BE
+            | CMD_REOPEN_SJIS => has_file,
+            CMD_TAB_REOPEN => !self.closed_tabs.is_empty(),
+            _ if (CMD_TAB_1..=CMD_TAB_9).contains(&id) => {
+                ((id - CMD_TAB_1) as usize) < self.docs.len()
+            }
+            _ => {
+                !find_command(id).is_some_and(|c| c.target == CommandTarget::Editor)
+                    || (self.web_ready && self.active_id != 0)
+            }
         }
+    }
+
+    /// Ctrl+Shift+P (design doc 6.11): the page shows the list and sends back `palette.run`.
+    fn open_command_palette(&mut self) {
+        if !self.web_ready {
+            return;
+        }
+        let checks = self.command_checks();
+        let items: Vec<Value> = palette_entries(&self.config.keys)
+            .into_iter()
+            .map(|e| {
+                let mut item = json!({
+                    "id": e.command,
+                    "name": e.name,
+                    "title": plain_title(s(e.command as u32)),
+                    "keys": e.keys,
+                });
+                if let Some(menu) = e.menu {
+                    item["category"] = json!(plain_title(s(menu_title(menu))));
+                }
+                if !self.command_enabled(e.command) {
+                    item["disabled"] = json!(true);
+                }
+                if let Some(&(_, on)) = checks.iter().find(|(id, _)| *id == e.command) {
+                    item["checked"] = json!(on);
+                }
+                item
+            })
+            .collect();
+        // From the menu the keyboard may be in the sidebar or the tab bar.
+        self.web.focus();
+        self.send_event("palette.open", &json!({ "items": items }));
     }
 
     fn on_web_view_failed(&mut self, hr: HRESULT) {
@@ -1612,6 +1662,20 @@ impl MainWindow {
                         if tab_id == self.active_id {
                             self.sidebar.set_items(outline);
                         }
+                    }
+                }
+            }
+            "palette.run" => {
+                // Posted like a menu click, so the command runs from the message loop as it does from the menu.
+                let id = int_or(p, "id", 0);
+                if is_palette_command(id) && self.command_enabled(id) {
+                    unsafe {
+                        let _ = PostMessageW(
+                            Some(self.hwnd),
+                            WM_COMMAND,
+                            makewparam(id as u32, 0),
+                            LPARAM(0),
+                        );
                     }
                 }
             }
