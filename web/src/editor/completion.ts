@@ -1,5 +1,6 @@
 // Editor completion (@codemirror/autocomplete): fenced-code languages, TeX commands inside math,
-// heading anchors for in-document links, and emoji shortcodes. Static lists keep it light; nothing is fetched.
+// heading anchors for in-document links, emoji shortcodes, and paths of files next to the document (doc-links.ts,
+// the only source that asks the host). The other lists are static, which keeps them light.
 import {
   autocompletion,
   type Completion,
@@ -9,6 +10,7 @@ import {
 } from '@codemirror/autocomplete';
 import type { Extension } from '@codemirror/state';
 import { EMOJI, isWordChar } from '../emoji';
+import { docPathSource } from './doc-links';
 import { slugify } from '../slug';
 
 const FENCE_LANGUAGES = (
@@ -101,7 +103,7 @@ export const emojiSource: CompletionSource = (context) => {
 
 export function markdownCompletion(): Extension {
   return autocompletion({
-    override: [fenceLanguageSource, texCommandSource, headingAnchorSource, emojiSource],
+    override: [fenceLanguageSource, texCommandSource, headingAnchorSource, emojiSource, docPathSource],
     icons: false,
   });
 }

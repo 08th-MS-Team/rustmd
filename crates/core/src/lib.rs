@@ -9,6 +9,7 @@ pub mod bridge_message;
 pub mod clipboard_html;
 pub mod closed_tabs;
 pub mod command_ids;
+pub mod doc_files;
 pub mod file_change;
 pub mod ini;
 pub mod keymap;

@@ -13,10 +13,14 @@ use std::sync::OnceLock;
 use rustmd_core::asset_path::{doc_base_url, is_external_web_url};
 use rustmd_core::association::{association_cleanup, association_values};
 use rustmd_core::bridge_message::{
-    make_bridge_event, make_bridge_request, parse_bridge_message, BridgeMessage, MessageType,
+    make_bridge_error, make_bridge_event, make_bridge_request, make_bridge_response,
+    parse_bridge_message, BridgeMessage, MessageType,
 };
 use rustmd_core::clipboard_html::make_clipboard_html;
 use rustmd_core::closed_tabs::ClosedTabs;
+use rustmd_core::doc_files::{
+    is_listed_name, resolve_doc_path, sort_entries, DirEntryInfo, MAX_EXISTS_PATHS,
+};
 use rustmd_core::file_change::{classify_change, ExternalChange, FileStamp};
 use rustmd_core::ini::IniFile;
 use rustmd_core::keymap::{find_command, CommandTarget, KeyChord};
@@ -55,7 +59,8 @@ use windows::Win32::Graphics::Gdi::{
     RDW_INVALIDATE, TRANSPARENT, WHITE_BRUSH,
 };
 use windows::Win32::Storage::FileSystem::{
-    GetFileAttributesW, GetFullPathNameW, FILE_ATTRIBUTE_DIRECTORY, INVALID_FILE_ATTRIBUTES,
+    GetFileAttributesW, GetFullPathNameW, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_HIDDEN,
+    FILE_ATTRIBUTE_SYSTEM, INVALID_FILE_ATTRIBUTES,
 };
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
@@ -203,6 +208,32 @@ fn exists(path: &str) -> bool {
 fn is_directory(path: &str) -> bool {
     let a = attributes(path);
     a != INVALID_FILE_ATTRIBUTES && a & FILE_ATTRIBUTE_DIRECTORY.0 != 0
+}
+
+/// Entries of a folder for path completion (design doc 6.10): hidden and system files are left out.
+/// None when the folder cannot be read.
+fn list_folder(path: &str) -> Option<Vec<DirEntryInfo>> {
+    use std::os::windows::fs::MetadataExt;
+    // Enough to fill the list after filtering; a folder with more files is cut short rather than read whole.
+    const SCAN_LIMIT: usize = 5000;
+    let mut entries = Vec::new();
+    for entry in std::fs::read_dir(path).ok()?.take(SCAN_LIMIT).flatten() {
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        let Ok(meta) = entry.metadata() else { continue };
+        if !is_listed_name(&name)
+            || meta.file_attributes() & (FILE_ATTRIBUTE_HIDDEN.0 | FILE_ATTRIBUTE_SYSTEM.0) != 0
+        {
+            continue;
+        }
+        entries.push(DirEntryInfo {
+            name,
+            dir: meta.is_dir(),
+        });
+    }
+    sort_entries(&mut entries);
+    Some(entries)
 }
 
 /// "保存(&S)..." -> "保存" for tooltips.
@@ -1527,6 +1558,14 @@ impl MainWindow {
             self.on_save_text(&save, &m);
             return;
         }
+        if m.kind == MessageType::Request {
+            let reply = match self.on_bridge_request(&m.method, &m.data) {
+                Some(result) => make_bridge_response(m.id, &result),
+                None => make_bridge_error(m.id, "unknown method"),
+            };
+            self.web.post_json(&reply);
+            return;
+        }
         if m.kind != MessageType::Event {
             return;
         }
@@ -1689,6 +1728,47 @@ impl MainWindow {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Requests from the page. None for an unknown method. Never panics on unexpected JSON.
+    fn on_bridge_request(&self, method: &str, p: &Value) -> Option<Value> {
+        // Folder of the document of the tab; untitled documents have none.
+        let doc_dir = self
+            .find(int_or(p, "tabId", 0))
+            .map(|d| parent_directory(&d.path).to_owned())
+            .filter(|d| !d.is_empty());
+        match method {
+            // Path completion (design doc 6.10): a folder inside the document folder.
+            "fs.list" => {
+                let dir = str_of(p, "dir").unwrap_or("");
+                let entries = doc_dir
+                    .and_then(|d| resolve_doc_path(&d, dir, false))
+                    .and_then(|path| list_folder(&path))
+                    .map(|v| {
+                        v.into_iter()
+                            .map(|e| json!({"name": e.name, "dir": e.dir}))
+                            .collect::<Vec<_>>()
+                    });
+                Some(json!({ "entries": entries }))
+            }
+            // Missing link targets (design doc 6.10): true / false per path, null when it cannot be told.
+            "fs.exists" => {
+                let paths = p.get("paths").and_then(Value::as_array);
+                let exists: Vec<Value> = paths
+                    .into_iter()
+                    .flatten()
+                    .take(MAX_EXISTS_PATHS)
+                    .map(|v| {
+                        let path = v
+                            .as_str()
+                            .and_then(|rel| resolve_doc_path(doc_dir.as_deref()?, rel, true));
+                        path.map_or(Value::Null, |path| Value::Bool(exists(&path)))
+                    })
+                    .collect();
+                Some(json!({ "exists": exists }))
+            }
+            _ => None,
         }
     }
 
