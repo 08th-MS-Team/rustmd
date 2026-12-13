@@ -77,3 +77,15 @@ fn visible_outline_level_limit_and_filter_keep_ancestors() {
     assert!(visible_outline(&items, &parents, "notes", 2).is_empty());
     assert_eq!(visible_outline(&items, &parents, "us", 6), vec![0, 3]);
 }
+
+#[test]
+fn first_outline_match_skips_parents_shown_for_shape() {
+    let items = vec![it(1, "Guide", 1), it(2, "Install", 3), it(2, "Usage", 5)];
+    let parents = outline_parents(&items);
+    let order = visible_outline(&items, &parents, "us", 6);
+    assert_eq!(order, vec![0, 2]);
+    assert_eq!(first_outline_match(&items, &order, "us"), Some(2));
+    assert_eq!(first_outline_match(&items, &order, "US"), Some(2));
+    assert_eq!(first_outline_match(&items, &order, ""), None);
+    assert_eq!(first_outline_match(&items, &order, "zzz"), None);
+}
