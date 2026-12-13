@@ -177,6 +177,7 @@ BEGIN
     CMD_TOGGLE_WHITESPACE "S&how Whitespace"
     CMD_TOGGLE_VIM "v&i Mode"
     CMD_TOGGLE_FULL_SCREEN "&Full Screen"
+    CMD_TOGGLE_FOCUS_MODE "Fo&cus Mode"
     CMD_OPEN_SETTINGS_FILE "&Open Settings File"
     CMD_RELOAD_SETTINGS "&Reload Settings"
     CMD_SETTINGS "&Settings..."

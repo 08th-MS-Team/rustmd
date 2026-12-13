@@ -1335,12 +1335,14 @@ impl MainWindow {
             CMD_TOGGLE_WORD_WRAP
             | CMD_TOGGLE_LINE_NUMBERS
             | CMD_TOGGLE_WHITESPACE
-            | CMD_TOGGLE_VIM => {
+            | CMD_TOGGLE_VIM
+            | CMD_TOGGLE_FOCUS_MODE => {
                 let st = &mut self.config.settings;
                 let flag = match id {
                     CMD_TOGGLE_WORD_WRAP => &mut st.word_wrap,
                     CMD_TOGGLE_LINE_NUMBERS => &mut st.line_numbers,
                     CMD_TOGGLE_VIM => &mut st.vi_mode,
+                    CMD_TOGGLE_FOCUS_MODE => &mut st.focus_mode,
                     _ => &mut st.show_whitespace,
                 };
                 *flag = !*flag;
@@ -1349,6 +1351,7 @@ impl MainWindow {
                     "lineNumbers": st.line_numbers,
                     "showWhitespace": st.show_whitespace,
                     "vim": st.vi_mode,
+                    "focusMode": st.focus_mode,
                 });
                 self.send_event("config.apply", &json!({"editor": editor}));
             }
@@ -1448,6 +1451,7 @@ impl MainWindow {
             (CMD_TOGGLE_LINE_NUMBERS, st.line_numbers),
             (CMD_TOGGLE_WHITESPACE, st.show_whitespace),
             (CMD_TOGGLE_VIM, st.vi_mode),
+            (CMD_TOGGLE_FOCUS_MODE, st.focus_mode),
             (CMD_TOGGLE_FULL_SCREEN, self.full_screen.is_some()),
             (CMD_THEME_LIGHT, kind == ThemeKind::Light),
             (CMD_THEME_DARK, kind == ThemeKind::Dark),

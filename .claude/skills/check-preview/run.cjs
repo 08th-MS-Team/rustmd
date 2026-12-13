@@ -452,6 +452,56 @@ const scenarios = {
     await page.waitForFunction((n) => window.__sent.filter((x) => x.method === 'render.done' && x.params.tabId === 1).length > n, n, { timeout: 5000 });
     return { scroll: t1.scroll, previewHeading: pv.heading };
   },
+  async focusmode(page) {
+    // Focus mode (design doc 6.12): every line but the cursor's block is dimmed, and the cursor line stays in the
+    // vertical middle while typing and moving by key (also at the end of the document), but not after a click.
+    const ev = (method, params) => page.evaluate(([method, params]) => window.__host({ type: 'event', method, params }), [method, params]);
+    await open(page, bigDoc(50)); await waitSent(page, 'render.done', 1);
+    await ev('view.setMode', { mode: 'EditorOnly' });
+    await ev('config.apply', { editor: { focusMode: true } });
+    const state = () => page.evaluate(() => {
+      const sc = document.querySelector('.cm-scroller').getBoundingClientRect();
+      const cursor = document.querySelector('.cm-cursor-primary, .cm-cursor')?.getBoundingClientRect();
+      const lines = [...document.querySelectorAll('.cm-line')];
+      const bright = lines.filter((l) => getComputedStyle(l).opacity === '1' && !l.classList.contains('cm-focus-dim')).map((l) => l.textContent);
+      const dimmed = lines.filter((l) => l.classList.contains('cm-focus-dim')).length;
+      const cursorLine = lines.find((l) => { const r = l.getBoundingClientRect(); return cursor && r.top <= cursor.top + 2 && r.bottom >= cursor.bottom - 2; });
+      return {
+        offset: cursor ? Math.round((cursor.top + cursor.bottom) / 2 - (sc.top + sc.bottom) / 2) : null,
+        cursorDim: cursorLine ? cursorLine.classList.contains('cm-focus-dim') : null,
+        bright, dimmed, lineHeight: cursor ? cursor.height : 0,
+      };
+    });
+    const near = (s) => s.offset !== null && Math.abs(s.offset) <= Math.max(s.lineHeight, 24);
+    // Place the cursor in a paragraph by clicking: the click itself does not move the view to the middle.
+    const target = page.locator('.cm-line', { hasText: '本文テキスト' }).nth(6);
+    const before = await target.boundingBox();
+    await target.click({ position: { x: 30, y: 5 } }); await page.waitForTimeout(200);
+    const after = await target.boundingBox();
+    if (Math.abs(after.y - before.y) > 2) throw new Error(`click scrolled ${before.y} -> ${after.y}`);
+    let s = await state();
+    if (s.cursorDim !== false || s.dimmed === 0) throw new Error(`dim ${JSON.stringify(s)}`);
+    if (s.bright.length < 1 || !s.bright.every((t) => t.startsWith('本文テキスト') || t === '')) throw new Error(`bright ${JSON.stringify(s.bright)}`);
+    // Moving and typing bring the cursor line to the middle.
+    for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowDown');
+    await page.waitForTimeout(200);
+    s = await state();
+    if (!near(s) || s.cursorDim) throw new Error(`after keys ${JSON.stringify({ ...s, bright: undefined })}`);
+    await page.keyboard.type('abc'); await page.keyboard.press('Enter'); await page.keyboard.type('def');
+    await page.waitForTimeout(200);
+    s = await state();
+    if (!near(s)) throw new Error(`after typing ${JSON.stringify({ ...s, bright: undefined })}`);
+    // The last line can come to the middle too (space below the document).
+    await page.keyboard.press('Control+End'); await page.waitForTimeout(300);
+    s = await state();
+    if (!near(s)) throw new Error(`at end ${JSON.stringify({ ...s, bright: undefined })}`);
+    if (SHOT) await page.screenshot({ path: path.join(LOG, 'shots', 'focusmode.png') });
+    // Off again: nothing dimmed.
+    await ev('config.apply', { editor: { focusMode: false } }); await page.waitForTimeout(100);
+    s = await state();
+    if (s.dimmed !== 0) throw new Error(`still dimmed ${s.dimmed}`);
+    return {};
+  },
   async palette(page) {
     // Command palette (design doc 6.11): palette.open shows the host's list over both panes, typing filters it,
     // Enter sends palette.run and gives the keyboard back to the editor that had it.
