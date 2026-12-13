@@ -20,6 +20,8 @@ mod export_dialog;
 #[cfg(windows)]
 mod file_io;
 #[cfg(windows)]
+mod file_tree;
+#[cfg(windows)]
 mod log;
 #[cfg(windows)]
 mod main_window;
