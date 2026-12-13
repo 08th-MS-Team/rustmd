@@ -124,3 +124,17 @@ pub fn visible_outline(
         .map(|i| i as i32)
         .collect()
 }
+
+/// The heading the filter box's Enter goes to: the first shown heading that matches `filter` itself (not a
+/// parent shown only to keep the tree's shape). `order` is what [`visible_outline`] returned. None with an
+/// empty filter or no match.
+pub fn first_outline_match(items: &[OutlineItem], order: &[i32], filter: &str) -> Option<usize> {
+    let needle = filter.to_ascii_lowercase();
+    if needle.is_empty() {
+        return None;
+    }
+    order
+        .iter()
+        .map(|&i| i as usize)
+        .find(|&i| items[i].text.to_ascii_lowercase().contains(&needle))
+}

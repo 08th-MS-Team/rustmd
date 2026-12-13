@@ -159,7 +159,12 @@ fn filter_matches_every_word_and_puts_name_matches_first() {
 #[test]
 fn labels_and_folder_names() {
     assert_eq!(match_label("a.md"), "a.md");
-    assert_eq!(match_label("docs/sub/a.md"), "a.md — docs/sub");
+    assert_eq!(match_label("docs/a.md"), "a.md — docs");
+    assert_eq!(match_label("docs/sub/a.md"), "a.md — …\\sub");
+    assert_eq!(match_tip("docs/sub/a.md"), "docs\\sub\\a.md");
+    assert!(is_tree_entry("sub", true, &exts()));
+    assert!(is_tree_entry("a.MD", false, &exts()));
+    assert!(!is_tree_entry("a.png", false, &exts()));
     assert_eq!(folder_name("C:\\docs\\notes"), "notes");
     assert_eq!(folder_name("C:\\docs\\notes\\"), "notes");
     assert_eq!(folder_name("\\\\srv\\share"), "share");
