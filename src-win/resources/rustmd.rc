@@ -173,7 +173,7 @@ BEGIN
     CMD_TOGGLE_SIDEBAR "サイドバー(&D)"
     CMD_THEME_LIGHT "ライトテーマ(&L)"
     CMD_THEME_DARK "ダークテーマ(&K)"
-    CMD_THEME_SYSTEM "システムに合わせる(&M)"
+    CMD_THEME_SYSTEM "システムのテーマに合わせる(&M)"
     CMD_ZOOM_IN "拡大(&Z)"
     CMD_ZOOM_OUT "縮小(&O)"
     CMD_ZOOM_RESET "ズームを元に戻す(&R)"
