@@ -1,5 +1,5 @@
 // Editor completion (@codemirror/autocomplete): fenced-code languages, TeX commands inside math,
-// and heading anchors for in-document links. Small static lists keep it light; nothing is fetched.
+// heading anchors for in-document links, and emoji shortcodes. Static lists keep it light; nothing is fetched.
 import {
   autocompletion,
   type Completion,
@@ -8,6 +8,7 @@ import {
   type CompletionSource,
 } from '@codemirror/autocomplete';
 import type { Extension } from '@codemirror/state';
+import { EMOJI, isWordChar } from '../emoji';
 import { slugify } from '../slug';
 
 const FENCE_LANGUAGES = (
@@ -79,9 +80,28 @@ export const headingAnchorSource: CompletionSource = (context): CompletionResult
   return { from: m.from + 3, options, validFor: /^[^\s)]*$/ };
 };
 
+let emojiOptions: Completion[] | null = null;
+
+/**
+ * :name: emoji shortcodes, after a colon and two characters of the name (a colon alone is too common). Picking
+ * one inserts the shortcode, which the preview shows as the emoji (the file stays plain text).
+ */
+export const emojiSource: CompletionSource = (context) => {
+  const m = context.matchBefore(/:[a-z0-9_+-]*/);
+  if (!m || (m.to - m.from < 3 && !context.explicit)) return null;
+  if (m.from > 0 && isWordChar(context.state.doc.sliceString(m.from - 1, m.from).charCodeAt(0))) return null;
+  if (insideMath(context)) return null;
+  emojiOptions ??= Object.entries(EMOJI).map(([name, char]) => ({
+    label: `:${name}:`,
+    detail: char,
+    type: 'text',
+  }));
+  return { from: m.from, options: emojiOptions, validFor: /^:[a-z0-9_+-]*:?$/ };
+};
+
 export function markdownCompletion(): Extension {
   return autocompletion({
-    override: [fenceLanguageSource, texCommandSource, headingAnchorSource],
+    override: [fenceLanguageSource, texCommandSource, headingAnchorSource, emojiSource],
     icons: false,
   });
 }

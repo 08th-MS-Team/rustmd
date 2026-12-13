@@ -442,6 +442,35 @@ const scenarios = {
     if ((await sent(page, 'palette.run')).length !== 1 || (await box.isVisible())) throw new Error('escape');
     return {};
   },
+  async toc(page) {
+    // [TOC] and emoji (design doc 6.7): the list is built in the page from the headings, its links scroll the
+    // preview, it follows heading edits and is part of the export.
+    const ev = (method, params) => page.evaluate(([method, params]) => window.__host({ type: 'event', method, params }), [method, params]);
+    const text = '# 目次 :tada:\n\n[TOC]\n\n' + bigDoc(20);
+    await open(page, text); await waitSent(page, 'outline.changed');
+    await page.waitForSelector('.preview nav.md-toc a', { state: 'attached' });
+    const exp = (text.match(/^#{1,6} /gm) || []).length;
+    const links = await page.evaluate(() => [...document.querySelectorAll('.preview:not([hidden]) nav.md-toc a')].map((a) => [a.getAttribute('href'), a.textContent]));
+    if (links.length !== exp) throw new Error(`links ${links.length} != ${exp}`);
+    if (links[0][0] !== '#' + encodeURIComponent('目次-tada') || links[0][1] !== '目次 🎉') throw new Error(`first ${JSON.stringify(links[0])}`);
+    const h1 = await page.evaluate(() => document.querySelector('.preview:not([hidden]) h1')?.textContent);
+    if (h1 !== '目次 🎉') throw new Error(`h1 ${h1}`);
+    // The sections are nested under the h1.
+    if ((await page.locator('.preview nav.md-toc > ul > li > ul > li').count()) !== exp - 1) throw new Error('nesting');
+    await page.locator('.preview nav.md-toc a', { hasText: /^節 30$/ }).click();
+    await page.waitForFunction(() => {
+      const p = document.querySelector('.preview:not([hidden])');
+      const h = [...p.querySelectorAll('h2')].find((e) => e.textContent === '節 30');
+      return h && Math.abs(h.getBoundingClientRect().top - p.getBoundingClientRect().top) < 40;
+    }, null, { timeout: 3000 });
+    // A new heading reaches the list.
+    await ev('doc.reload', { tabId: 1, text: text + '## 追加の節\n' });
+    await page.waitForFunction(() => [...document.querySelectorAll('.preview:not([hidden]) nav.md-toc a')].some((a) => a.textContent === '追加の節'), null, { timeout: 5000 });
+    const html = (await request(page, 'export.getHtml', { tabId: 1 })).html;
+    if (!/<nav class="md-toc"><ul><li><a href="#/.test(html) || !html.includes('追加の節')) throw new Error('export');
+    if (SHOT) await page.screenshot({ path: path.join(LOG, 'shots', 'toc.png') });
+    return { links: links.length + 1 };
+  },
   async zoom(page) {
     // Per-pane zoom: config.apply sets it, ZoomIn acts on the pane used last, the host is told, exports are unaffected.
     const ev = (method, params) => page.evaluate(([method, params]) => window.__host({ type: 'event', method, params }), [method, params]);

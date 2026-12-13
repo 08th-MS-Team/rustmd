@@ -75,6 +75,7 @@
  "lodash-es",
  "markdown-it",
  "markdown-it-deflist",
+ "markdown-it-emoji",
  "markdown-it-footnote",
  "markdown-it-task-lists",
  "marked",

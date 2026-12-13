@@ -1,6 +1,7 @@
 import MarkdownIt from 'markdown-it';
 import { describe, expect, it } from 'vitest';
 import { countLines, diffBlocks, hashString, parseDoc, scanHeadings } from '../src/worker/blocks';
+import type { Heading } from '../src/protocol';
 import { createMarkdown } from '../src/worker/markdown';
 import basicMd from '../../tests/fixtures/basic.md?raw';
 import mathMd from '../../tests/fixtures/math.md?raw';
@@ -34,9 +35,9 @@ describe('parseDoc', () => {
   it('extracts headings as plain text', () => {
     const { doc } = render('# Title *em* `code`\n\npara\n\n### Sub [link](http://x)\n\nSetext\n---\n');
     expect(doc.headings).toEqual([
-      { level: 1, text: 'Title em code', line: 0 },
-      { level: 3, text: 'Sub link', line: 4 },
-      { level: 2, text: 'Setext', line: 6 },
+      { level: 1, text: 'Title em code', id: 'title-em-code', line: 0 },
+      { level: 3, text: 'Sub link', id: 'sub-link', line: 4 },
+      { level: 2, text: 'Setext', id: 'setext', line: 6 },
     ]);
   });
 
@@ -94,6 +95,9 @@ describe('hashString', () => {
   });
 });
 
+/** The line scan leaves anchor ids empty (no preview, so no [TOC]). */
+const noIds = (hs: Heading[]) => hs.map((h) => ({ ...h, id: '' }));
+
 describe('scanHeadings', () => {
   const full = createMarkdown();
   const sample = [
@@ -132,18 +136,18 @@ describe('scanHeadings', () => {
   ].join('\r\n');
 
   it('markdown-it を使わずに、parseDoc と同じ見出しを拾う', () => {
-    expect(scanHeadings(sample)).toEqual(parseDoc(full, sample).headings);
+    expect(scanHeadings(sample)).toEqual(noIds(parseDoc(full, sample).headings));
     expect(scanHeadings(sample).map((h) => h.text)).toEqual(['One', 'Setext two', 'Three', 'Setext one', 'Six']);
   });
 
   it('tests/fixtures の文書で parseDoc と同じ見出しを拾う', () => {
     for (const [name, text] of Object.entries({ basicMd, mathMd, mermaidMd })) {
-      expect(scanHeadings(text), name).toEqual(parseDoc(full, text).headings);
+      expect(scanHeadings(text), name).toEqual(noIds(parseDoc(full, text).headings));
     }
   });
 
   it('閉じていない front matter は通常の行として扱う', () => {
     const text = '---\n# Head\n';
-    expect(scanHeadings(text)).toEqual(parseDoc(full, text).headings);
+    expect(scanHeadings(text)).toEqual(noIds(parseDoc(full, text).headings));
   });
 });
