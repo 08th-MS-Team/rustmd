@@ -85,13 +85,18 @@ export const headingAnchorSource: CompletionSource = (context): CompletionResult
 let emojiOptions: Completion[] | null = null;
 
 /**
- * :name: emoji shortcodes, after a colon and two characters of the name (a colon alone is too common). Picking
+ * :name: emoji shortcodes, after a colon and two characters of the name (a colon alone is too common), when the
+ * colon does not follow a letter, a digit or another colon. Picking
  * one inserts the shortcode, which the preview shows as the emoji (the file stays plain text).
  */
 export const emojiSource: CompletionSource = (context) => {
   const m = context.matchBefore(/:[a-z0-9_+-]*/);
   if (!m || (m.to - m.from < 3 && !context.explicit)) return null;
-  if (m.from > 0 && isWordChar(context.state.doc.sliceString(m.from - 1, m.from).charCodeAt(0))) return null;
+  // Not right after a letter, a digit or another colon (10:30, Note:, std::vector).
+  if (m.from > 0) {
+    const before = context.state.doc.sliceString(m.from - 1, m.from).charCodeAt(0);
+    if (isWordChar(before) || before === 0x3a) return null;
+  }
   if (insideMath(context)) return null;
   emojiOptions ??= Object.entries(EMOJI).map(([name, char]) => ({
     label: `:${name}:`,

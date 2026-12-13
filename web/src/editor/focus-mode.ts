@@ -148,13 +148,13 @@ class FocusMode {
    * transaction extender lets it come after every dispatch of one key press: vi mode moves the cursor and then asks
    * for a scroll of its own, which would replace a "center" target given with the first one.
    */
-  private queueCenter(): void {
+  queueCenter(): void {
     if (this.centerQueued) return;
     this.centerQueued = true;
     queueMicrotask(() => {
       this.centerQueued = false;
       const view = this.view;
-      // Not while the IME is composing (the candidate window follows the text); compositionend updates again.
+      // Not while the IME is composing (the candidate window follows the text); compositionend asks again.
       if (view.composing || !view.dom.isConnected || !view.plugin(focusModePlugin)) return;
       centerCursor(view);
     });
@@ -166,7 +166,18 @@ export function centerCursor(view: EditorView): void {
   view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: 'center' }) });
 }
 
-const focusModePlugin = ViewPlugin.fromClass(FocusMode, { decorations: (v) => v.decorations });
+const focusModePlugin = ViewPlugin.fromClass(FocusMode, {
+  decorations: (v) => v.decorations,
+  eventObservers: {
+    // Committing a conversion (MS-IME's Enter) often changes neither the text nor the selection, so no update
+    // comes after it and the line would stay where it was until the next key. Center once the composition is over.
+    // From a later task: the editor reads the IME's last DOM changes right after this event, and a dispatch
+    // before that would drop them.
+    compositionend(this: FocusMode) {
+      setTimeout(() => this.queueCenter(), 0);
+    },
+  },
+});
 
 const focusModeTheme = EditorView.baseTheme({
   // Opacity rather than a color, so every theme (and the syntax colors) dims the same way.
