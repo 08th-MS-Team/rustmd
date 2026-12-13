@@ -91,3 +91,27 @@ export function findLabels(language: Language): FindLabels {
         none: 'No results',
       };
 }
+
+/** Command palette (palette/palette.ts). */
+export interface PaletteLabels {
+  title: string;
+  placeholder: string;
+  none: string;
+  recent: string;
+}
+
+export function paletteLabels(language: Language): PaletteLabels {
+  return language === 'ja'
+    ? {
+        title: 'コマンドパレット',
+        placeholder: 'コマンド名を入力',
+        none: '一致するコマンドはありません',
+        recent: '最近使った',
+      }
+    : {
+        title: 'Command palette',
+        placeholder: 'Type a command name',
+        none: 'No matching commands',
+        recent: 'recently used',
+      };
+}

@@ -14,6 +14,7 @@ pub mod ini;
 pub mod keymap;
 pub mod menu;
 pub mod outline;
+pub mod palette;
 pub mod paste_image;
 pub mod path_util;
 pub mod session;

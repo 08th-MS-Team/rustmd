@@ -1,12 +1,21 @@
 // Entry point: wires the editor, the render worker, the per-tab previews and the host bridge together.
 import { Bridge, hostPort } from './bridge';
-import { copyCodeLabels, exportStoppedText, findLabels, previewStoppedText, toLanguage, type Language } from './i18n';
+import {
+  copyCodeLabels,
+  exportStoppedText,
+  findLabels,
+  paletteLabels,
+  previewStoppedText,
+  toLanguage,
+  type Language,
+} from './i18n';
 import { Editor, type EditorConfig } from './editor/editor';
 import { pastedImages, toBase64 } from './editor/paste-image';
 import { exportBody, exportDocument, type ExportOptions } from './export/export';
 import { setDiagramTheme } from './ext/diagram';
 import { BACKGROUND_LIMIT, Enhancer } from './ext/enhance';
 import { LoadProbe } from './load-probe';
+import { CommandPalette, type PaletteItem } from './palette/palette';
 import { CopyCodeButton } from './preview/copy-code';
 import { PreviewFind } from './preview/find';
 import { FindBar } from './preview/find-bar';
@@ -135,6 +144,16 @@ async function main(): Promise<void> {
       else editor.focus();
     },
   );
+  // Command palette (design doc 6.11): the host sends the list, the page searches it and sends back the choice.
+  const palette = new CommandPalette(
+    document.body,
+    () => paletteLabels(language),
+    (id) => bridge.send('palette.run', { id }),
+    () => focusDocument(),
+  );
+  bridge.onEvent<{ items?: PaletteItem[] }>('palette.open', (p) => {
+    if (Array.isArray(p.items)) palette.open(p.items);
+  });
   let findPaintQueued = false;
   let findPaintTimer: ReturnType<typeof setTimeout> | undefined;
   /** Highlights follow the viewport; once more after scrolling stops, for sections woken meanwhile. */
@@ -509,6 +528,7 @@ async function main(): Promise<void> {
     language = toLanguage(c.language);
     editor.configure({ language });
     findBar.applyLabels();
+    palette.applyLabels();
     document.documentElement.lang = language;
     const p = c.preview;
     if (p) {

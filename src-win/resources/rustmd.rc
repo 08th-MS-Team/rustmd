@@ -187,6 +187,7 @@ BEGIN
     CMD_SETTINGS "設定(&S)..."
     CMD_ASSOC_REGISTER "「プログラムから開く」に登録(&R)"
     CMD_ASSOC_UNREGISTER "登録を解除(&U)"
+    CMD_COMMAND_PALETTE "コマンドパレット(&P)..."
     CMD_HELP_ABOUT "バージョン情報(&A)"
     CMD_HELP_SHORTCUTS "ショートカット一覧(&K)"
     CMD_TAB_CLOSE_OTHERS "他のタブを閉じる(&O)"
