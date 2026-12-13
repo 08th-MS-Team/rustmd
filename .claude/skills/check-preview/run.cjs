@@ -303,6 +303,56 @@ const scenarios = {
     if ((await sent(page, 'paste.image')).length) throw new Error('paste.image sent for text');
     return {};
   },
+  async links(page) {
+    // Paths of files next to the document (design doc 6.10): completion inside a link target (fs.list) and a
+    // wavy mark on links whose file is missing (fs.exists). The mock answers in place of the host.
+    const answer = (method, reply) => page.evaluate(([method, reply]) => {
+      for (const x of window.__sent) {
+        if (x.type !== 'request' || x.method !== method || x.answered) continue;
+        x.answered = true;
+        const result = method === 'fs.exists' ? { exists: x.params.paths.map((p) => reply.includes(p)) } : { entries: reply[x.params.dir] ?? null };
+        window.__host({ type: 'response', id: x.id, result });
+      }
+    }, [method, reply]);
+    const asked = (method, n) => page.waitForFunction(([m, n]) => window.__sent.filter((x) => x.type === 'request' && x.method === m).length >= n, [method, n], { timeout: 5000 });
+    const lastParams = (method) => page.evaluate((m) => window.__sent.filter((x) => x.method === m).pop().params, method);
+    const existing = ['pic.png', 'images/shot 1.png'];
+    await open(page, '![ok](pic.png) [gone](none.md) [web](https://example.com)\n\n');
+    await asked('fs.exists', 1);
+    const first = await lastParams('fs.exists');
+    if (first.tabId !== 1 || JSON.stringify(first.paths) !== '["pic.png","none.md"]') throw new Error(`exists: ${JSON.stringify(first)}`);
+    await answer('fs.exists', existing);
+    await page.waitForSelector('.cm-missing-link', { timeout: 5000 });
+    const marks = await page.$$eval('.cm-missing-link', (e) => e.map((x) => x.textContent));
+    if (JSON.stringify(marks) !== '["none.md"]') throw new Error(`marks: ${JSON.stringify(marks)}`);
+    const style = await page.$eval('.cm-missing-link', (e) => getComputedStyle(e).textDecorationStyle);
+    if (style !== 'wavy') throw new Error(`mark style: ${style}`);
+
+    await page.locator('.cm-content').click(); await page.keyboard.press('Control+End');
+    await page.keyboard.type('![](');
+    await asked('fs.list', 1);
+    const tree = { '': [{ name: 'images', dir: true }, { name: 'notes.md', dir: false }, { name: 'pic.png', dir: false }], images: [{ name: 'shot 1.png', dir: false }] };
+    await answer('fs.list', tree);
+    const items = page.locator('.cm-tooltip-autocomplete li');
+    await items.first().waitFor({ timeout: 5000 });
+    const shown = await items.allInnerTexts();
+    if (shown.join('|') !== 'images/|pic.png') throw new Error(`options: ${shown.join('|')}`);
+    await page.keyboard.press('Enter');
+    await asked('fs.list', 2);
+    if ((await lastParams('fs.list')).dir !== 'images') throw new Error('folder not listed after picking it');
+    await answer('fs.list', tree);
+    await page.waitForFunction(() => document.querySelector('.cm-tooltip-autocomplete li')?.textContent === 'shot 1.png', null, { timeout: 5000 });
+    await page.keyboard.press('Enter');
+    const line = await page.evaluate(() => [...document.querySelectorAll('.cm-line')].pop().textContent);
+    if (!line.startsWith('![](images/shot%201.png')) throw new Error(`inserted: ${line}`);
+    // The new link is checked too, and it exists: still a single mark.
+    await page.keyboard.type(')');
+    await page.waitForFunction(() => window.__sent.some((x) => x.method === 'fs.exists' && x.params.paths.includes('images/shot 1.png')), null, { timeout: 5000 });
+    await answer('fs.exists', existing);
+    await page.waitForTimeout(100);
+    if ((await page.locator('.cm-missing-link').count()) !== 1) throw new Error('existing file marked');
+    return {};
+  },
   async theme(page) {
     // Dark palette reaches editor, preview and Mermaid (diagrams re-render with the dark theme).
     await open(page, fixture('mermaid.md')); await page.waitForSelector('.preview .mermaid svg', { state: 'attached', timeout: 15000 });

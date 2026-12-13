@@ -9,6 +9,7 @@ import {
   toLanguage,
   type Language,
 } from './i18n';
+import { DocFiles, type DirEntry } from './editor/doc-links';
 import { Editor, type EditorConfig } from './editor/editor';
 import { pastedImages, toBase64 } from './editor/paste-image';
 import { exportBody, exportDocument, type ExportOptions } from './export/export';
@@ -71,6 +72,8 @@ interface Tab {
   pendingScroll?: number;
   /** The document is longer than `maxChars`: the preview shows a notice, the worker extracts only headings. */
   stopped: boolean;
+  /** The document is saved somewhere (has a base URL), so relative links can be completed and checked. */
+  hasFolder: boolean;
 }
 
 /** Index of the last heading at or above `line`, or -1. */
@@ -196,11 +199,31 @@ async function main(): Promise<void> {
     });
   };
 
-  const editor = new Editor(document.getElementById('editor')!, {
-    onDocChanged: (tabId) => tabs.get(tabId)?.scheduler.invalidate(),
-    onDirtyChanged: (tabId, dirty) => bridge.send('doc.changed', { tabId, dirty }),
-    onSelectionChanged: sendStatus,
+  // Files next to the document, for path completion and the mark on missing link targets (design doc 6.10).
+  const docFiles: DocFiles = new DocFiles({
+    folderTab: (): number | null => (tabs.get(editor.activeTab)?.hasFolder ? editor.activeTab : null),
+    list: (tabId, dir) =>
+      bridge.request<{ entries?: DirEntry[] | null }>('fs.list', { tabId, dir }).then((r) => r?.entries ?? null),
+    exists: (tabId, paths) =>
+      bridge.request<{ exists?: (boolean | null)[] }>('fs.exists', { tabId, paths }).then((r) => r?.exists ?? []),
   });
+  /** Files of the tab's folder may have changed: ask the host again. */
+  const forgetFiles = (tabId?: number) => {
+    docFiles.invalidate(tabId);
+    if (tabId === undefined || tabId === editor.activeTab) editor.refreshLinks();
+  };
+
+  const editor = new Editor(
+    document.getElementById('editor')!,
+    {
+      onDocChanged: (tabId) => tabs.get(tabId)?.scheduler.invalidate(),
+      onDirtyChanged: (tabId, dirty) => bridge.send('doc.changed', { tabId, dirty }),
+      onSelectionChanged: sendStatus,
+    },
+    docFiles,
+  );
+  // Back from another app (or from the tab bar, the sidebar): files may have been added or removed meanwhile.
+  window.addEventListener('focus', () => forgetFiles());
 
   const sync = new ScrollSync([
     {
@@ -247,6 +270,7 @@ async function main(): Promise<void> {
       currentHeading: -2,
       seq: 0,
       stopped: false,
+      hasFolder: false,
       scheduler: new RenderScheduler({
         start: () => {
           const text = editor.getText(id) ?? '';
@@ -327,6 +351,8 @@ async function main(): Promise<void> {
     tab.headings = [];
     tab.scheduler.reset();
     tab.preview.setBaseUrl(p.baseUrl ?? '');
+    tab.hasFolder = !!p.baseUrl;
+    docFiles.invalidate(p.tabId);
     editor.open(p.tabId, p.text, { cursor: p.cursor, scroll: p.scroll, dirty: p.dirty });
     tab.pendingScroll = p.scroll && p.scroll > 0 ? p.scroll : undefined;
     tab.scheduler.invalidate();
@@ -347,9 +373,14 @@ async function main(): Promise<void> {
     tab.preview.clear();
     tab.preview.root.remove();
     tabs.delete(p.tabId);
+    docFiles.invalidate(p.tabId);
     editor.close(p.tabId);
   });
-  bridge.onEvent<{ tabId: number }>('doc.saved', (p) => editor.markSaved(p.tabId));
+  bridge.onEvent<{ tabId: number }>('doc.saved', (p) => {
+    editor.markSaved(p.tabId);
+    // Saved under another name maybe, so the folder may be another one.
+    forgetFiles(p.tabId);
+  });
   // The file changed on disk and was read again (design doc 6.9).
   bridge.onEvent<{ tabId: number; text: string }>('doc.reload', (p) => editor.reload(p.tabId, p.text));
   // Tab positions (and the text of the listed tabs) for session.json, collected when the app exits.
@@ -363,9 +394,13 @@ async function main(): Promise<void> {
     }
     return { tabs: result };
   });
-  bridge.onEvent<{ tabId: number; baseUrl: string }>('doc.baseUrl', (p) =>
-    tabs.get(p.tabId)?.preview.setBaseUrl(p.baseUrl),
-  );
+  bridge.onEvent<{ tabId: number; baseUrl: string }>('doc.baseUrl', (p) => {
+    const tab = tabs.get(p.tabId);
+    if (!tab) return;
+    tab.preview.setBaseUrl(p.baseUrl);
+    tab.hasFolder = !!p.baseUrl;
+    forgetFiles(p.tabId);
+  });
 
   // Export / print / copy as HTML (design doc 6.8). With `fragment`, only the body markup is returned,
   // limited to the selected lines when there is a selection, together with the selected source text.
@@ -477,6 +512,8 @@ async function main(): Promise<void> {
     else void editor.run(p.name);
   });
   bridge.onEvent<{ tabId: number; text: string }>('editor.insert', (p) => {
+    // A link to a file the host just saved (pasted image) or that was dropped.
+    forgetFiles(p.tabId);
     if (p.tabId === editor.activeTab) editor.insert(p.text);
   });
 
