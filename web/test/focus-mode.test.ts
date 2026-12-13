@@ -172,6 +172,22 @@ describe('Editor in focus mode', () => {
     expect(ys.filter((y) => y === 'center')).toEqual([]);
   });
 
+  it('centers when an IME conversion is committed, not while it is being composed', async () => {
+    editor = create(true);
+    const ys = spyScrolls(editor);
+    const input = (editor.view as unknown as { inputState: { composing: number } }).inputState;
+    input.composing = 1; // composing: the candidate window follows the text, so the view stays where it is
+    editor.view.dispatch({ changes: { from: 0, insert: 'へんかん' }, userEvent: 'input.type.compose' });
+    await flush();
+    expect(ys).toEqual([]);
+    // Committing (Enter in MS-IME) often changes nothing in the text, so only compositionend is left to act on.
+    editor.view.contentDOM.dispatchEvent(new CompositionEvent('compositionend', { data: '変換' }));
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await flush();
+    expect(input.composing).toBe(-1);
+    expect(ys).toEqual(['center']);
+  });
+
   it('centers once when the mode is turned on', () => {
     editor = create(false);
     const ys = spyScrolls(editor);
