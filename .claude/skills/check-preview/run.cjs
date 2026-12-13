@@ -330,6 +330,37 @@ const scenarios = {
       return { preview: Math.round(h.getBoundingClientRect().top - pv.getBoundingClientRect().top), editorTop: ed.scrollTop };
     }, target.text);
     if (Math.abs(r.preview) > 40 || r.editorTop <= 0) throw new Error(JSON.stringify(r));
+    // A jump while one pane is hidden by the view mode: that pane shows the heading (and the editor its cursor)
+    // once it is shown again, with scroll sync on and off, so typing never lands off screen.
+    const ev = (method, params) => page.evaluate(([method, params]) => window.__host({ type: 'event', method, params }), [method, params]);
+    const where = (text) => page.evaluate((text) => {
+      const pv = document.querySelector('.preview:not([hidden])');
+      const h = [...pv.querySelectorAll('h2')].find((e) => e.textContent === text);
+      const sc = document.querySelector('.cm-scroller').getBoundingClientRect();
+      const cursor = document.querySelector('.cm-cursor')?.getBoundingClientRect();
+      const line = [...document.querySelectorAll('.cm-line')].find((e) => e.textContent === `## ${text}`)?.getBoundingClientRect();
+      return {
+        preview: Math.round(h.getBoundingClientRect().top - pv.getBoundingClientRect().top),
+        editor: line ? Math.round(line.top - sc.top) : null,
+        cursorShown: !!cursor && cursor.top >= sc.top && cursor.bottom <= sc.bottom,
+      };
+    }, text);
+    const cases = [];
+    for (const syncScroll of [true, false]) {
+      await ev('config.apply', { preview: { syncScroll } });
+      for (const [hide, index] of [['PreviewOnly', syncScroll ? 20 : 60], ['EditorOnly', syncScroll ? 180 : 140]]) {
+        await ev('view.setMode', { mode: 'Split' }); await page.waitForTimeout(150);
+        await ev('view.setMode', { mode: hide }); await page.waitForTimeout(150);
+        await ev('outline.jump', { tabId: 1, line: items[index].line }); await page.waitForTimeout(150);
+        await ev('view.setMode', { mode: 'Split' }); await page.waitForTimeout(400);
+        const w = await where(items[index].text);
+        cases.push({ syncScroll, hide, ...w });
+        // Only the pane that was hidden is checked: the other one stays put while its width changes.
+        const bad = hide === 'PreviewOnly' ? w.editor === null || Math.abs(w.editor) > 40 || !w.cursorShown : Math.abs(w.preview) > 40;
+        if (bad) throw new Error(JSON.stringify(cases));
+      }
+    }
+    await ev('config.apply', { preview: { syncScroll: true } });
     return {};
   },
   async session(page) {
