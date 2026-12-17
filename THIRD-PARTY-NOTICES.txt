@@ -253,7 +253,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ----------------------------------------------------------------------
-serde 1.0.229 (MIT OR Apache-2.0)
+serde 1.0.230 (MIT OR Apache-2.0)
 https://github.com/serde-rs/serde
 
 --- LICENSE-APACHE ---
@@ -460,7 +460,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------
-serde_core 1.0.229 (MIT OR Apache-2.0)
+serde_core 1.0.230 (MIT OR Apache-2.0)
 https://github.com/serde-rs/serde
 
 --- LICENSE-APACHE ---
@@ -4065,7 +4065,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ----------------------------------------------------------------------
-@codemirror/view 6.44.2 (MIT)
+@codemirror/view 6.44.3 (MIT)
 
 MIT License
 
