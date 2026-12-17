@@ -75,10 +75,12 @@ extern "system" {}
 // Browser features rustmd does not use (it shows local documents only): background downloads and
 // pings, component updates, translation, autofill and SmartScreen lookups, and the spare renderer
 // kept for the next navigation. About 7 MB less memory together (design doc 6.4).
+// --expose-gc gives the render worker `gc()`: it collects once idle after a heavy parse, which V8
+// never does on its own (web/src/worker/idle-gc.ts).
 const LIGHT_BROWSER_ARGUMENTS: &str =
     "--disable-background-networking --disable-component-update --no-pings \
 --disable-features=msSmartScreenProtection,AutofillServerCommunication,Translate,msEdgeTranslate,\
-SpareRendererForSitePerProcess";
+SpareRendererForSitePerProcess --js-flags=--expose-gc";
 
 fn is_app_url(url: &str) -> bool {
     asset_path_from_url(url, APP_ORIGIN).is_some()
