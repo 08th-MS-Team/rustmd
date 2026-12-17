@@ -1,6 +1,7 @@
 // Markdown -> HTML conversion off the UI thread. Returns block-level patches (see protocol.ts).
 import { packBlocks, type RenderResult, type WorkerRequest } from '../protocol';
 import { countLines, scanHeadings } from './blocks';
+import { exposedGc, GC_WORK_MS, IdleGc } from './idle-gc';
 import { updateDoc, type DocState } from './incremental';
 import { createMarkdown } from './markdown';
 
@@ -15,11 +16,21 @@ interface TabState {
 const tabs = new Map<number, TabState>();
 const EMPTY: TabState = { doc: null, lineCount: 1, headings: '' };
 
+/** Lines of a closed tab above which its freed state is worth an idle GC. */
+const FORGET_GC_LINES = 10_000;
+
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
+const idleGc = new IdleGc({
+  gc: exposedGc(ctx),
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+});
 ctx.onmessage = (e: MessageEvent<WorkerRequest>) => {
   const req = e.data;
   if (req.type === 'forget') {
+    const closed = tabs.get(req.tabId);
     tabs.delete(req.tabId);
+    if (closed && closed.lineCount >= FORGET_GC_LINES) idleGc.note(GC_WORK_MS);
     return;
   }
   const t0 = performance.now();
@@ -45,6 +56,7 @@ ctx.onmessage = (e: MessageEvent<WorkerRequest>) => {
       outlineOnly: true,
     };
     ctx.postMessage(result);
+    idleGc.note(result.workerMs);
     return;
   }
   // Only the edited region of a large document is parsed again (incremental.ts).
@@ -66,4 +78,5 @@ ctx.onmessage = (e: MessageEvent<WorkerRequest>) => {
     workerMs: performance.now() - t0,
   };
   ctx.postMessage(result, [result.blocks.offsets.buffer, result.blocks.lines.buffer]);
+  idleGc.note(result.workerMs);
 };
