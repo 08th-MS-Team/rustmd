@@ -53,6 +53,14 @@ export interface RenderResult {
   outlineOnly?: boolean;
 }
 
+/** The worker threw while rendering `seq` of `tabId`; it has dropped that tab's state (design doc 6.4). */
+export interface RenderError {
+  type: 'error';
+  seq: number;
+  tabId: number;
+  message: string;
+}
+
 /**
  * Replaced blocks in transport form: one string plus offsets, so posting a patch of a huge document
  * clones one large string instead of hundreds of thousands of small objects.
