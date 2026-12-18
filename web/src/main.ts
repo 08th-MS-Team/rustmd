@@ -5,6 +5,7 @@ import {
   exportStoppedText,
   findLabels,
   paletteLabels,
+  previewFailedText,
   previewStoppedText,
   toLanguage,
   type Language,
@@ -21,9 +22,10 @@ import { CopyCodeButton } from './preview/copy-code';
 import { PreviewFind } from './preview/find';
 import { FindBar } from './preview/find-bar';
 import { Preview } from './preview/preview';
+import { RenderFailures } from './preview/recovery';
 import { RenderScheduler } from './preview/scheduler';
 import { ScrollSync } from './preview/sync';
-import type { Heading, RenderResult, WorkerRequest } from './protocol';
+import type { Heading, RenderError, RenderResult, WorkerRequest } from './protocol';
 import { applyTheme, type ThemeParams } from './theme/theme';
 import { hiddenPane, VIEW_MODES, ViewMode, type Pane } from './view-mode';
 import './theme/preview.css';
@@ -102,6 +104,7 @@ async function main(): Promise<void> {
   const previewHost = document.getElementById('preview')!;
   const root = document.documentElement;
   const tabs = new Map<number, Tab>();
+  const failures = new RenderFailures();
   const loadProbe = new LoadProbe();
   // [Preview] MaxChars (design doc 6.4). The host sends it with the first config.apply.
   let maxChars = 2_000_000;
@@ -216,7 +219,10 @@ async function main(): Promise<void> {
   const editor = new Editor(
     document.getElementById('editor')!,
     {
-      onDocChanged: (tabId) => tabs.get(tabId)?.scheduler.invalidate(),
+      onDocChanged: (tabId) => {
+        failures.reset(tabId);
+        tabs.get(tabId)?.scheduler.invalidate();
+      },
       onDirtyChanged: (tabId, dirty) => bridge.send('doc.changed', { tabId, dirty }),
       onSelectionChanged: sendStatus,
     },
@@ -309,12 +315,34 @@ async function main(): Promise<void> {
     if (findBar.isOpen) void find.refresh(false);
   };
 
-  worker.onmessage = (e: MessageEvent<RenderResult>) => {
+  // A render that threw (in the worker or while applying the patch) drops the tab's state and renders the whole
+  // text again once; if that fails too, the preview shows a notice until the next edit (design doc 6.4).
+  const renderFailed = (tab: Tab, message: string) => {
+    console.error(`render failed (tab ${tab.id}): ${message}`);
+    post({ type: 'forget', tabId: tab.id });
+    tab.seq++;
+    tab.headings = [];
+    tab.preview.setHeadings([]);
+    if (failures.failed(tab.id)) {
+      tab.preview.clear();
+      tab.scheduler.invalidate();
+    } else {
+      tab.preview.showNotice(previewFailedText(language));
+    }
+    tab.scheduler.done(0);
+  };
+
+  worker.onmessage = (e: MessageEvent<RenderResult | RenderError>) => {
     const r = e.data;
     const tab = tabs.get(r.tabId);
     // A result for a document that has been replaced or closed meanwhile is dropped.
     if (!tab || r.seq !== tab.seq) return;
+    if (r.type === 'error') {
+      renderFailed(tab, r.message);
+      return;
+    }
     const finish = () => {
+      failures.reset(tab.id);
       if (tab.pendingScroll !== undefined) {
         if (tab.id === editor.activeTab) sync.suppress();
         tab.preview.scrollToLine(tab.pendingScroll, true);
@@ -338,9 +366,14 @@ async function main(): Promise<void> {
     else {
       // Before the patch, so [TOC] blocks it inserts are built with the new headings.
       if (r.headings) tab.preview.setHeadings(r.headings);
-      tab.preview.apply(r, finish);
+      try {
+        tab.preview.apply(r, finish);
+      } catch (err) {
+        renderFailed(tab, String(err));
+      }
     }
   };
+  worker.onerror = (e) => console.error(`render worker: ${e.message}`);
 
   bridge.onEvent<DocOpenParams>('doc.open', (p) => {
     post({ type: 'forget', tabId: p.tabId });
@@ -350,6 +383,7 @@ async function main(): Promise<void> {
     tab.preview.clear();
     tab.headings = [];
     tab.scheduler.reset();
+    failures.reset(p.tabId);
     tab.preview.setBaseUrl(p.baseUrl ?? '');
     tab.hasFolder = !!p.baseUrl;
     docFiles.invalidate(p.tabId);
@@ -373,6 +407,8 @@ async function main(): Promise<void> {
     tab.preview.clear();
     tab.preview.root.remove();
     tabs.delete(p.tabId);
+    tab.scheduler.dispose();
+    failures.reset(p.tabId);
     docFiles.invalidate(p.tabId);
     editor.close(p.tabId);
   });
@@ -408,7 +444,9 @@ async function main(): Promise<void> {
     const tab = tabs.get(p.tabId);
     if (!tab) throw new Error(`unknown tab ${p.tabId}`);
     await tab.scheduler.whenIdle();
+    if (tabs.get(p.tabId) !== tab) throw new Error(`tab ${p.tabId} was closed`);
     if (tab.stopped) throw new Error(exportStoppedText(language));
+    if (failures.gaveUp(p.tabId)) throw new Error(previewFailedText(language));
     if (p.fragment) {
       const selection = editor.selection(p.tabId);
       const options = { ...p, lines: selection ? { from: selection.from, to: selection.to } : undefined };
