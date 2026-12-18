@@ -4,7 +4,7 @@ Windows 向けポータブル Markdown エディタ（Rust + Win32 + WebView2、
 C++ 版 mdview 0.4.0（M7 まで）を移植したもの。仕様の正は `docs/basic-design.md`（移植で変えた点は 3.5 章）。仕様変更を伴う実装をしたら設計書も同じコミットで更新し、決定は 15 章の表に 1 行足す。
 `docs/handoff.md` は Rust 版を始めたときの要件メモ（出典。更新しない）。中身は Tauri v2・`mdview`・`src-tauri` 前提で、実装は Tauri ではなく Win32 + WebView2、名前は rustmd なので、今のコードや名前とは違う。仕様は設計書を読む。
 
-**現状：C++ 版の M7 までを移植済み。** Linux では `test-core`（Windows ターゲットでの型検査を含む）、`test-web`、`check-preview` が通る。Windows CI（PR #1）で `build.cmd --test` と起動・描画の計測が通った（設計書 14 章）。Linux でも xwin＋lld-link でリンクまで確かめられる（test-core スキル）。実機で確かめた範囲は設計書 14 章にあり、未確認の範囲も 14 章に従う。
+**現状：C++ 版の M7 までを移植済み。** Linux では `test-core`（Windows ターゲットでの型検査を含む）、`test-web`、`check-preview` が通る。Windows CI で `build.cmd --test` と起動・描画の計測が通った（設計書 14 章）。Linux でも xwin＋lld-link でリンクまで確かめられる（test-core スキル）。実機で確かめた範囲は設計書 14 章にあり、未確認の範囲も 14 章に従う。
 `check-preview` は引数なしで全シナリオが通る状態を保つ（Playwright が要る。下の「効率化の指針」）。
 
 ## 応答・文書
@@ -31,7 +31,7 @@ C++ 版 mdview 0.4.0（M7 まで）を移植したもの。仕様の正は `docs
 cd web && npm ci && npm run build      # dist/ を生成（exe に RCDATA として埋め込まれる）
 ```
 
-### Rust（Linux、この開発コンテナ）
+### Rust（Linux の開発コンテナ）
 ```sh
 cargo test --workspace                                            # crates/core の単体テストなど
 cargo clippy -p rustmd --target x86_64-pc-windows-msvc -- -D warnings   # src-win の型検査（リンクしない）
@@ -49,7 +49,7 @@ build.cmd --arch arm64    :: ARM64 版
 - 依存パッケージを変えたら、CI が `THIRD-PARTY-NOTICES.txt` の差分を検出する（npm 節と Rust 節）。作り直しは `just notices`（Linux では `python3`、Windows では `python` を `justfile` が選ぶ。下の「Windows 実機」）。ELK（EPL/GPL）は `build.mjs` でスタブに、lang-html の JavaScript / CSS 文法は `src/editor/plain-lang.ts` に置き換えている。
 - UI に出す文字列は `src-win/resources/rustmd.rc`（日本語）と `rustmd_en.rc`（英語）の STRINGTABLE に同じ ID で置き、`load_string()` で読む（Rust ソースに日本語の UI 文言を直書きしない）。ダイアログも両方に同じレイアウトで置く。ページ側の文言は `web/src/i18n.ts`。
 - コマンドを追加するときは 5 か所を揃える：`crates/core/src/command_ids.rs` と `src-win/resources/command_ids.h`（ID。テストが一致を確かめる）、`crates/core/src/keymap.rs`（名前・既定キー・実行先）、`rustmd.rc` と `rustmd_en.rc`（ID と同じ番号の STRINGTABLE にタイトル。同じメニューの中でアクセスキーを重ねない。`menu_test` が確かめる）、`crates/core/src/menu.rs`（メニュー配置）と `main_window.rs`（ネイティブ実行なら `on_command`）。エディタ側で実行するものは `web/src/editor/commands.ts` に同名で実装する。リソース ID を足したら `resource.h` と `src-win/src/resource.rs` の両方に書く（同じくテストで照合）。
-- **この開発コンテナ（Linux）では Windows 本体をリンク・実行できない。** `src-win` を変えたら `test-core` の `win-clippy` で型検査し、動作は `ci-windows` スキルで CI に確かめさせる（CI の回数には上限があるので、まとめて 1 回にする）。
+- **Linux の開発コンテナでは Windows 本体を実行できない**（リンクまでは `test-core` の xwin 手順で確かめられる）。 `src-win` を変えたら `test-core` の `win-clippy` で型検査し、動作は `ci-windows` スキルで CI に確かめさせる（CI の回数には上限があるので、まとめて 1 回にする）。
 
 ### Windows 実機（PowerShell / コマンドプロンプト）
 スキル（`.claude/skills/*/run.sh`、`tools/run-logged.sh`）は bash 前提なので、Windows 実機では Git Bash で動かすか、下の `just` と npm のスクリプトを直接実行する。`python3` は Windows では Microsoft Store のスタブで失敗するので、直書きせず `just` を使うか `python`（`justfile` が OS で切り替える）と書く。
@@ -78,7 +78,7 @@ just notices              :: 依存を変えたあと THIRD-PARTY-NOTICES.txt �
 3. **OS 依存を `crates/core` に持ち込まない。** `windows` クレートが要るものは `src-win` に置き、`crates/core` のトレイト（`LegacyCodec` など）を実装する。
 4. **Web 側は `bridge.ts` 以外で `chrome.webview` に触れない。** テストではモックブリッジに差し替える。
 5. **依存の再インストールを避ける。** `npm ci` はロックファイルのハッシュが変わった時だけ（スクリプトと build.rs が判定済み）。`target/` は消さない。
-6. **大きなファイルを丸ごと読まない。** 設計書は章見出しで `grep -n '^## '` してから該当章だけ読む。生成物（`web/dist/`, `build/`, `target/`, `node_modules/`）は読まない・検索しない。
+6. **大きなファイルを丸ごと読まない。** 設計書は章見出しで `grep -n '^## '` してから該当章だけ読む。生成物（`web/dist/`, `build/`, `target/`, `node_modules/`）は読まない・検索しない（`build/logs/` のログは除く）。
 7. **性能目標（設計書 6.4）を壊さない。** 描画パイプライン・Worker・差分適用を触ったら `check-preview` の計測値を前回と比較して報告する。
 
 ## テストが前提とする契約（変更時はスキルも合わせて直す）
@@ -86,21 +86,21 @@ just notices              :: 依存を変えたあと THIRD-PARTY-NOTICES.txt �
 - DOM：プレビュー領域 `.preview`（タブごとに 1 つ、非アクティブは `hidden`）、CodeMirror の `.cm-content` / `.cm-scroller`、数式エラー `.math-error`、Mermaid は `.mermaid svg`。
 - JS→Rust：起動完了で `app.ready`、プレビュー反映毎に `render.done`（`params.renderMs`）、見出し変化で `outline.changed`（`params.items`）。
 - Rust→JS：`doc.open`（`tabId, text, baseUrl, cursor, scroll`）、`doc.activate` / `doc.close`（`tabId`）、`doc.saved`（`tabId, rev`）、`config.apply`、`view.setMode`、`editor.command`（`name`）、`editor.insert`、要求 `doc.getText`（応答 `{ tabId, text, rev }`）。
-- JS→Rust（M2 追加）：`doc.changed`、`status.update`（`line, column, selected, chars`）、`drop.files`。
+- JS→Rust：`doc.changed`、`status.update`（`line, column, selected, chars`）、`drop.files`。
 - 画像の貼り付け：JS→Rust `paste.image`（`tabId, images`：base64 の配列）。Rust が保存して `editor.insert` でリンクを返す。
-- M4 追加：Rust→JS 要求 `export.getHtml`（応答 `{ html }` / `fragment` 時 `{ html, text }`）、`doc.baseUrl`。プレビュー内容の CSS は `web/src/theme/preview.css`（書き出し HTML にもそのまま埋め込まれる。アプリ固有のスタイルは `base.css` へ）。
-- M7 追加：`config.apply` の `editor.showWhitespace` と `view.zoom`（`editor`, `preview`、%）、JS→Rust `view.zoomChanged`。`editor.command` の `ZoomIn` / `ZoomOut` / `ZoomReset` はページ側で処理する。プレビューの倍率は CSS 変数 `--preview-zoom`（書き出しに含めない）。
+- 書き出し：Rust→JS 要求 `export.getHtml`（応答 `{ html }` / `fragment` 時 `{ html, text }`）、`doc.baseUrl`。プレビュー内容の CSS は `web/src/theme/preview.css`（書き出し HTML にもそのまま埋め込まれる。アプリ固有のスタイルは `base.css` へ）。
+- 表示：`config.apply` の `editor.showWhitespace` と `view.zoom`（`editor`, `preview`、%）、JS→Rust `view.zoomChanged`。`editor.command` の `ZoomIn` / `ZoomOut` / `ZoomReset` はページ側で処理する。プレビューの倍率は CSS 変数 `--preview-zoom`（書き出しに含めない）。
 - プレビュー内検索：`#preview` 直下の `.preview-find`（入力 `.preview-find-input`、件数 `.preview-find-count`）。プレビューの中身・書き出しに入れない。強調は `CSS.highlights` の `rustmd-find` / `rustmd-find-current`。
 - コマンドパレット：Rust→JS `palette.open`（`items`）、JS→Rust `palette.run`（`id`）。DOM は `body` 直下の `.palette`（入力 `.palette-input`、行 `.palette-item`（`data-name`）、一致なし `.palette-empty`）。
 - 目次：Worker は `[TOC]` を空の `nav.md-toc` で出し、ページが Worker の `headings`（`level, text, line` と、`slugify(text)` と違うときだけの `id`。読むのは `headingId`）からリスト（`ul > li > a[href="#id"]`）を作る。`outline.changed` の `items` には `id` を入れない。
 - パスの補完と切れたリンク：JS→Rust 要求 `fs.list`（`tabId, dir`。応答 `{ entries: [{ name, dir }] | null }`）、`fs.exists`（`tabId, paths`。応答 `{ exists: (boolean | null)[] }`）。印は CodeMirror の `.cm-missing-link`。
 - 集中モード：`config.apply` の `editor.focusMode`。薄くした行は CodeMirror の `.cm-line.cm-focus-dim`。
 - コードのコピーボタン：`#preview` 直下の `.code-copy`（プレビューの中身 `.preview` には入れない。書き出しに含めない）。
-- M6 追加：JS→Rust `status.update` の `rev`（タブの変更回数）。
+- JS→Rust `status.update` の `rev`（タブの変更回数）。
 - `config.apply` の `preview.maxChars`（`[Preview] MaxChars`、0 で無制限）。超えた文書はプレビューに `.preview-notice` だけを出し、`outline.changed` は送る（Worker 要求の `outlineOnly`）。`check-preview` の `large` は `maxChars: 0` にして描画を測る。
 - 性能計測：JS→Rust `perf.load`（`tabId, editableMs, previewMs, maxStallMs`。`doc.open` から測る）。Rust 側はログに `perf: load.<名前> N ms` と書き、`tools/perf-probe.ps1` が読む。
-- M5 追加：Rust→JS `doc.open` の `scroll`（先頭行）/ `dirty`、`doc.reload`（`tabId, text`）、要求 `session.get`（`withText`、応答 `{ tabs: [{ tabId, cursor, scroll, text? }] }`）。
-- M3 追加：Rust→JS `outline.jump`（`tabId, line`）、`config.apply` の `theme`（`dark, colors, css`）。JS→Rust `outline.current`（`index`）。
+- セッション：Rust→JS `doc.open` の `scroll`（先頭行）/ `dirty`、`doc.reload`（`tabId, text`）、要求 `session.get`（`withText`、応答 `{ tabs: [{ tabId, cursor, scroll, text? }] }`）。
+- アウトラインとテーマ：Rust→JS `outline.jump`（`tabId, line`）、`config.apply` の `theme`（`dark, colors, css`）。JS→Rust `outline.current`（`index`）。
 - 数式・図の未描画の目印は `.md-pending`（Worker が出力し、UI スレッドが描画後に外す）。
 - デバッグ用カウンタ `window.__mermaidRenders`（Mermaid 描画回数）。
 - サンプル文書は `tests/fixtures/`。大容量文書はスクリプトで生成し、コミットしない。
