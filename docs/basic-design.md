@@ -3,8 +3,10 @@
 | 項目 | 内容 |
 |---|---|
 | 文書 | 概要設計書（基本設計） |
-| 版 | 1.0（Rust 版。C++ 版 mdview 0.4.0（M7）の移植） |
+| 文書の版 | 1.0（Rust 版。C++ 版 mdview 0.4.0（M7）の移植） |
+| 対象のアプリの版 | 0.5.1（`Cargo.toml` の `[workspace.package] version`） |
 | 作成日 | 2026-11-16 |
+| 最終更新 | 2026-12-18 |
 | 対象 | rustmd — Windows 向けポータブル Markdown エディタ |
 
 ---
@@ -51,7 +53,7 @@ C++ 版（mdview 0.4.0、M7 まで実装済み）の構成と機能をそのま�
 | 追加ランタイム | 不要（CRT は静的リンク） |
 | 配置 | 任意フォルダ（USB メモリ可）。レジストリ書き込みなし |
 
-> WebView2 Runtime が無い環境向けに、**Fixed Version Runtime** を exe 同梱フォルダに置いて使う方式も設定で選択可能とする（7.3 `[WebView] RuntimePath`）。
+> WebView2 Runtime が無い環境向けの **Fixed Version Runtime**（exe の隣などに置いて使う方式）を設定で選ぶ機能は**未実装**（14 章の候補）。今は Evergreen の Runtime だけを使い、ユーザーデータは `rustmd.data\WebView2` に固定する。
 
 ---
 
@@ -89,7 +91,7 @@ flowchart LR
     CFG[Config / INI]
     KEY[KeyMap]
     IO[FileIO / Encoding]
-    FW[FileWatcher]
+    FW[外部変更の確認<br/>2 秒ごと・アクティブ時]
     EXP[Exporter / Printer]
     PWV[印刷用 WebView2<br/>（非表示・遅延生成）]
     BR[Bridge<br/>JSON メッセージ]
@@ -200,39 +202,42 @@ flowchart LR
 
 | メニュー | 項目 |
 |---|---|
-| ファイル | 新規, 開く, 最近使ったファイル▶, 保存, 名前を付けて保存, すべて保存, 再読込, エンコード指定で再読込▶, エクスポート▶(HTML, PDF), 印刷プレビュー, 印刷, タブを閉じる, 閉じたタブを開き直す, 終了 |
-| 編集 | 元に戻す, やり直し, 切り取り, コピー, 貼り付け, HTML としてコピー, 検索, 置換, 次を検索, 行へ移動, すべて選択 |
-| 表示 | 表示モード▶, サイドバー, ファイル一覧, ツールバー, ステータスバー, スクロール同期, 行番号, 折り返し, 空白文字, vi モード, 集中モード, 全画面表示, ズーム▶, テーマ▶ |
+| ファイル | 新規, 開く, 最近使ったファイル▶, 再読込, エンコード指定で再読込▶, 保存, 名前を付けて保存, すべて保存, HTML エクスポート, PDF エクスポート, 印刷プレビュー, 印刷, タブを閉じる, 閉じたタブを開き直す, 終了 |
+| 編集 | 元に戻す, やり直し, HTML としてコピー, 検索, 置換, すべて選択 |
+| 表示 | 2 画面左右, 2 画面上下, エディタのみ, プレビューのみ, サイドバー, ファイル一覧, ツールバー, ステータスバー, スクロール同期, 行番号, 折り返し, 空白文字, vi モード, 集中モード, 全画面表示, 拡大, 縮小, ズームを元に戻す, テーマ（システムに合わせる・ライト・ダーク）, 次のタブ, 前のタブ |
 | 挿入 | 見出し▶, 太字, 斜体, 取消線, インラインコード, リンク, 画像, 箇条書き, 番号付きリスト, タスクリスト, 引用, コードブロック, 表, 数式ブロック, Mermaid 図, 水平線, 日付 |
 | ツール | コマンドパレット, 設定, 設定ファイルを開く, 設定の再読込, 関連付け▶ |
 | ヘルプ | ショートカット一覧, バージョン情報 |
+
+「▶」はサブメニュー。表示メニューのモード・ズーム・テーマはサブメニューにせず、区切り線で並べる。切り取り・コピー・貼り付け・次を検索（F3）・行へ移動（Ctrl+G）はメニューに無く、CodeMirror の標準のキーで実行する。実際の構成は `crates/core/src/menu.rs`（`menu_layout`）。
 
 ---
 
 ## 5. モジュール構成
 
-### 5.1 ネイティブ（Rust、`src-win/src`）
+### 5.1 ネイティブ（Rust、`src-win/src` と `crates/core`）
 
-| モジュール | 責務 |
+役割の名前は C++ 版のクラス名で、3.2 の図と 6 章の説明もこの名前で書く。Rust 版では役割ごとに 1 つのモジュールにはなっておらず、多くは `main_window.rs`（`MainWindow`）が持つか、OS 非依存の部分が `crates/core` にある。
+
+| 役割（C++ 版のクラス名） | Rust での置き場所 |
 |---|---|
-| `App` | エントリポイント、多重起動制御、コマンドライン解析、メッセージループ |
-| `MainWindow` | トップレベルウィンドウ、子コントロールのレイアウト、メニュー |
-| `Toolbar` | ToolbarWindow32、アイコン（埋め込み SVG→ビットマップ化 or Segoe Fluent Icons） |
-| `TabBar` | タブの描画（オーナードロー）、並べ替え（ドラッグ）、未保存マーク、中クリックで閉じる |
-| `StatusBar` | 行:列、選択数、文字数、エンコード、改行コード、レンダリング時間 |
-| `Sidebar` | アウトライン TreeView、見出しジャンプ、折り畳み、フィルタ。ファイル一覧（`FileTree`、6.5.1）との切り替え |
-| `WebHost` | WebView2 環境/コントローラ生成、資産配信、ナビゲーション制御、アクセラレータキー転送 |
-| `Bridge` | Rust⇔JS の JSON メッセージ送受信・ディスパッチ |
-| `DocumentManager` | タブ＝`Document` の生成・破棄・保存状態管理、セッション保存/復元 |
-| `Document` | パス、エンコード、BOM、改行コード、更新フラグ、最終更新時刻 |
-| `FileIO` | 読み書き、エンコード判定・変換、アトミック保存（一時ファイル→`ReplaceFileW`） |
-| `FileWatcher` | `ReadDirectoryChangesW` による外部変更検知 |
-| `Config` | UTF-8 INI の読込・書込（コメント・未知キー保持） |
-| `KeyMap` | ショートカット定義の解析、コマンド ID への解決 |
-| `CommandRegistry` | 全コマンドの一元管理（メニュー・ツールバー・ショートカットが共通利用） |
-| `Exporter` | HTML 生成、PDF 出力（`PrintToPdf`） |
-| `Printer` | 印刷（`ShowPrintUI` / `Print`） |
-| `ResourceServer` | RCDATA からの資産取得、文書フォルダの画像配信 |
+| `App`：エントリポイント、多重起動制御、コマンドライン解析、メッセージループ | `src-win/src/main.rs`（多重起動は `WM_COPYDATA` で転送） |
+| `MainWindow`：トップレベルウィンドウ、子コントロールのレイアウト、メニュー | `main_window.rs`。メニューの構成は `crates/core/src/menu.rs`、色は `ui_colors.rs`、ダーク表示は `dark_menu.rs` |
+| `Toolbar`：ToolbarWindow32 とアイコン | `toolbar.rs` |
+| `TabBar`：オーナードローのタブ、並べ替え、未保存マーク、中クリックで閉じる | `tab_bar.rs`。閉じたタブの履歴は `crates/core/src/closed_tabs.rs` |
+| `StatusBar`：行:列、選択数、文字数、エンコード、改行コード、レンダリング時間 | `main_window.rs`（`update_status`）。文言は `strings.rs` と STRINGTABLE |
+| `Sidebar`：アウトライン TreeView、見出しジャンプ、折り畳み、フィルタ。ファイル一覧（6.5.1）との切り替え | `sidebar.rs`、`file_tree.rs`。決まりは `crates/core/src/outline.rs`、`file_tree.rs` |
+| `WebHost`：WebView2 環境/コントローラ生成、資産配信、ナビゲーション制御、アクセラレータキー転送 | `web_host.rs`。埋め込み資産の取り出しは `assets.rs`、文書フォルダの配信の検証は `crates/core/src/asset_path.rs` |
+| `Bridge`：Rust⇔JS の JSON メッセージ送受信・ディスパッチ | `main_window.rs`（`on_bridge_message`、`on_bridge_request`）。メッセージの解析は `crates/core/src/bridge_message.rs` |
+| `DocumentManager` / `Document`：タブ＝文書の生成・破棄・保存状態、セッション保存/復元 | `main_window.rs`（`Document`）。セッションは `crates/core/src/session.rs` |
+| `FileIO`：読み書き、エンコード判定・変換、アトミック保存（一時ファイル→`ReplaceFileW`） | `file_io.rs`。判定と変換は `crates/core/src/text_codec.rs`、`utf.rs` |
+| `FileWatcher`：外部変更の検知 | 専用のモジュールは無い。`main_window.rs` の `TIMER_FILE_CHECK`（2 秒ごと）と `WM_ACTIVATEAPP` から `check_external_changes()` を呼び、`crates/core/src/file_change.rs` の `classify_change` が更新時刻とサイズを比べる（6.9） |
+| `Config`：UTF-8 INI の読込・書込（コメント・未知キー保持） | `app_config.rs`。INI と設定の型は `crates/core/src/ini.rs`、`settings.rs`。テーマは `theme.rs`。設定ダイアログは `settings_dialog.rs` |
+| `KeyMap` / `CommandRegistry`：ショートカットの解析、コマンドの一元管理 | `crates/core/src/keymap.rs`（名前・既定キー・実行先）、`command_ids.rs`。一覧の表示は `shortcuts_dialog.rs`、パレットは `palette.rs` |
+| `Exporter`：HTML 生成、PDF 出力（`PrintToPdf`） | `main_window.rs`、`export_dialog.rs`。HTML は Web 側（`web/src/export/`）が作る |
+| `Printer`：印刷（`ShowPrintUI` / `Print`） | `print_view.rs`、`print_preview.rs` |
+| `ResourceServer`：RCDATA からの資産取得、文書フォルダの画像配信 | `web_host.rs`（`WebResourceRequested`）と `assets.rs` |
+| （共通） | `dialogs.rs`（開く・保存）、`dlg.rs`（ダイアログの部品）、`strings.rs`、`util.rs`、`log.rs` |
 
 ### 5.2 Web（TypeScript）
 
@@ -266,9 +271,9 @@ sequenceDiagram
   A->>W: ウィンドウ生成・表示（ネイティブ部のみ先に描画）
   W->>H: CreateCoreWebView2Environment（非同期）
   H->>J: https://app.rustmd/index.html 読込
-  J-->>H: ready
-  H->>J: config（テーマ・フォント・キーマップ）
-  A->>J: openDocument（引数ファイル or セッション復元）
+  J-->>H: app.ready
+  H->>J: config.apply（テーマ・フォント・エディタとプレビューの設定・表示・言語）
+  A->>J: doc.open（引数ファイル or セッション復元）
 ```
 
 - ネイティブ枠を先に表示し、WebView2 初期化を待つ間は背景色をテーマ色で塗る（白フラッシュ防止：`DefaultBackgroundColor` を設定）。
@@ -304,8 +309,7 @@ sequenceDiagram
   - プレビュー→エディタ：逆写像。ループ防止のため、同期でスクロールさせた側のイベントを短時間（約 120ms）無視する。
   - どちらかが末尾までスクロールしたら、もう一方も末尾に合わせる。
   - 非常に大きな文書（数千ブロック超）は画面外のレイアウトを省略しているため、同期位置は近似になる。
-- カーソル行に対応するプレビュー要素を薄くハイライト（設定で ON/OFF）。
-- プレビュー内ダブルクリック→該当ソース行へジャンプ。
+- ソースとプレビューを結びつける操作は、見出しのクリックでの `outline.jump`（6.5）とスクロール同期だけ。カーソル行に対応するプレビュー要素のハイライトと、プレビューのダブルクリックでのソース行へのジャンプは未実装（14 章の候補）。
 
 ### 6.4 レンダリングパイプライン（追従性の要）
 
@@ -340,7 +344,7 @@ flowchart LR
   プレビューを止めている間は書き出し・印刷・HTML としてコピーはできない（エラーとして知らせる）。
   理由：メモリの大半はプレビューの DOM（文書全体を要素にする）と、Worker が全文を解析するたびに作るトークン列（一時的だが数百 MB）で、どちらも文書の大きさに比例する（下の計測）。
 - **部分的な解析**（`worker/incremental.ts`）：2 万文字以上の文書では、Worker は全文を markdown-it に通さない。
-  - 編集後は、前回の本文との共通の先頭と末尾から変わった行を求め、その前後のブロックだけを解析し直す。範囲は変更箇所の 2 ブロック前から 2 ブロック後まで。範囲の先頭のブロックと末尾の 2 ブロックが前回と同じ結果（鍵と行）になったら、そこで解析が合流したとみなす。合わなければ範囲を 8、32 ブロックに広げ、それでも合わなければ全文を解析する。閉じていないコードフェンスなどがこれで拾える。
+  - 編集後は、前回の本文との共通の先頭と末尾から変わった行を求め、その前後のブロックだけを解析し直す。範囲は変更箇所の 2 ブロック前から 2 ブロック後まで。範囲の先頭のブロックと末尾の数ブロック（広げた幅と同じ数。最初は 2）が前回と同じ結果（鍵と行）になったら、そこで解析が合流したとみなす。合わなければ範囲を 8、32 ブロックに広げ（`MARGINS = [2, 8, 32]`）、それでも合わなければ全文を解析する。閉じていないコードフェンスなどがこれで拾える。
   - 全文の解析に戻す場合：範囲内（新旧どちらか）に `]:`（リンク参照・脚注の定義）がある。変更した行か描き直すブロックに脚注の参照（`[^`、`^[`）がある（番号が文書全体で通しのため）。先頭行の `---` が閉じていない（後の `---` で front matter になる）。閉じる行のない `$$` がある文書で、変更した行に `$$` がある（`$$` は文書の末尾まで閉じる行を探すため）。範囲の外のリンク参照は前回の表を渡して解決し、末尾の脚注一覧ブロックはそのまま残す。全文を解析し直すときも、約 512KB 以上の文書は開くときと同じく片に分けて解析し（下）、前回と同じブロックを差分から外す。10MB の脚注入り文書で脚注の参照を 1 つ消すと、全文の一括解析（約 2.4 秒、Node で 600MB のヒープ上限で足りない）が分割解析（約 3.6 秒、600MB で収まる）になる（2026-11-30）。
   - 開いた直後は、文書を約 256KB ずつ行の境目で切って解析し、切れ目の手前の 3 ブロックは次の片で解析し直す。片ごとに HTML にしてトークン列を捨てるので、全文のトークン列を同時に持たない。閉じない構造で片が終わるときは片を倍にする。
   - リンク参照・脚注の定義（`]:`）がある文書は 2 回に分けて片を回す。1 回目はブロックの解析だけを行い、各片の採用した範囲から定義（参照はラベルごとに最初のもの、脚注はラベル）を集める。2 回目は集めた定義を全片で共有してインラインを解析し、脚注の番号は片をまたいで文書の順に振る。脚注の定義は片ごとにブロック列から外して取っておき、最後に `footnote_tail` に渡して脚注一覧を作る。片の切れ目はブロックの解析だけで決まるので、2 回とも同じになる。脚注の定義が入れ子になっているときは全文を解析する。定義（`]:`）も脚注の参照（`[^`、`^[`）もない文書は、片ごとに `parseDoc` を 1 回呼ぶだけの経路（`parsePlainSlices`）を通す（汎用の経路より約 0.1〜0.2 秒速い。14 章）。
@@ -363,14 +367,14 @@ flowchart LR
 約 10MB の文書は `perf-large` ジョブで測る。Windows の実行時間が 2 倍に数えられる非公開リポジトリのため、手動実行（`workflow_dispatch`）と、文書の読み込み・描画に関わるファイル（`web/src/preview` / `worker` / `editor` / `ext`、`main.ts`、`web_host.rs`、`sidebar.rs` など）を変えた main への push のときだけ走らせる（`perf-scope` ジョブが判定）。main への push と main での手動実行の値を基準値として保存し（`actions/cache`、windows ジョブと同じ方式）、次の実行ではその最新の値と比べる。編集可能まで 3 秒を超えたら警告を出す。
 
 実機（x64、2026-11-19、`HardwareAcceleration=0`）での計測：小文書で起動から編集可能まで約 0.55 秒、Private 合計約 130MB。約 1MB の文書（見出し約 1 万）で編集可能まで約 40ms（`doc.open` から）、プレビュー全体の反映約 1 秒、最長停止約 80ms、Private 合計約 430MB。
-約 10MB の文書は CI（`perf-large`）で、`doc.open` から編集可能まで約 0.3 秒・最長停止約 0.35 秒・プレビュー全体の反映約 13 秒、Private 合計約 2GB。ただし起動からプレビュー完了までは約 44 秒かかっていた。差の大半はサイドバーのツリーを一度に作る間 UI スレッドが止まっていたためで、ツリーを少しずつ作るよう直した（6.5）。直した後は約 18 秒（ページの準備 3.6 秒＋プレビュー 13.9 秒、ネイティブ側の停止は約 1 秒）。数式・図を表示範囲の近くだけ描くようにした後（6.7）、手元の実機（空きメモリに余裕があるとき）で 10MB は起動からプレビュー完了まで約 9.3 秒、`doc.open` から編集可能まで約 0.14 秒、最長停止約 0.25 秒、Private 合計約 1.87GB（修正前 2.22GB）、最小化時約 0.95GB（同 1.61GB）。CI では同じ版で最長停止が 1.5 秒になった回があり、ランナーのぶれか GC の可能性がある（手元と 3MB では再現しない）。その後、プレビューの休眠と部分的な解析（上の「段階的な反映」「部分的な解析」）でメモリの主な要因（プレビューの DOM と Worker のトークン列）を減らした。
+約 10MB の文書は CI（`perf-large`）で、`doc.open` から編集可能まで約 0.3 秒・最長停止約 0.35 秒・プレビュー全体の反映約 13 秒、Private 合計約 2GB。ただし起動からプレビュー完了までは約 44 秒かかっていた。差の大半はサイドバーのツリーを一度に作る間 UI スレッドが止まっていたためで、ツリーを少しずつ作るよう直した（6.5）。直した後は約 18 秒（ページの準備 3.6 秒＋プレビュー 13.9 秒、ネイティブ側の停止は約 1 秒）。数式・図を表示範囲の近くだけ描くようにした後（6.7）、手元の実機（空きメモリに余裕があるとき）で 10MB は起動からプレビュー完了まで約 9.3 秒、`doc.open` から編集可能まで約 0.14 秒、最長停止約 0.25 秒、Private 合計約 1.87GB（修正前 2.22GB）、最小化時約 0.95GB（同 1.61GB）（以上、約 2GB を含めて 2026-11 時点の値。その後の改善で、2026-12-18 の再計測では Private 合計は開いた直後の約 1,070〜1,100MB から約 32 秒で約 420MB に自然に下がる。14 章）。CI では同じ版で最長停止が 1.5 秒になった回があり、ランナーのぶれか GC の可能性がある（手元と 3MB では再現しない）。その後、プレビューの休眠と部分的な解析（上の「段階的な反映」「部分的な解析」）でメモリの主な要因（プレビューの DOM と Worker のトークン列）を減らした。
 内訳（手元の実機、2026-11-20、CDP で計測）：ほぼすべてが WebView2 のレンダラープロセス 1 つ（最大約 1.78GB、約 30 秒後に約 0.88GB）。落ち着いた後の JS ヒープはページ約 54MB・Worker 約 25MB だけで、残り約 0.8GB はプレビューの DOM（要素約 117 万、テキストノード約 161 万、属性ノード約 92 万）。読み込み直後の山は Worker のヒープ（約 0.6GB。全文の markdown-it トークン列）とページのヒープ（約 0.19GB）で、入力のたびに全文を解析し直すため、10 文字打つとレンダラーは約 0.9GB から約 1.78GB に増えた（リークではなく、GC で戻る）。
 これを受けて `[Preview] MaxChars` を入れた（上）。既定の上限で 10MB の文書を開くと、Private 合計約 0.38GB（同じ手元の実機で修正前 1.88GB）、起動からの `first.render` 約 2.3 秒（同 10.3 秒）、10 文字入力してもレンダラーは約 0.31GB。CI の `perf-large` はプレビューの描画を測り続けるため `MaxChars=0` で測る（`perf-probe.ps1 -Preview`）。ページ側の計測（`perf.load`）には ネイティブ側の停止が入らないため、`first.render` − `app.ready` と `previewMs` の差も見る。
 
 `[General] HardwareAcceleration=0`（既定）は WebView2 を `--disable-gpu` で起動する（次回の起動から反映）。手元の計測（小文書）では Private 合計が約 190MB から約 131MB に減り（約 3 割）、上の目標を満たす。GPU による合成をしないため、大きな文書のスクロールが重く感じる環境では `1` にする（設定ダイアログの「GPU で描画する」でも切り替えられる。変更すると、起動し直すと反映される旨をステータスバーに出す）。
 WebView2 は使わない機能を止めて起動する（`web_host.rs` の `LIGHT_BROWSER_ARGUMENTS`）：バックグラウンド通信と ping、コンポーネント更新、翻訳、自動入力、SmartScreen の照会、次のナビゲーション用の予備レンダラー。合わせて約 7MB 減る（約 131MB から約 124MB）。サイト分離の無効化（`--disable-site-isolation-trials`）は減らなかったので使わない。
 
-**手すきの GC**（`web/src/worker/idle-gc.ts`）：WebView2 は `--js-flags=--expose-gc` も付けて起動し、Worker が `gc()` を使えるようにする。Worker は処理時間を足していき、合計が 500ms を超えた後に要求が 5 秒途切れたら、メモリを減らす種類の GC（`gc({ type: 'major', execution: 'sync', flavor: 'last-resort' })`。V8 がメモリ不足の通知で行うもので、何回か回して空いたページを OS に返す）を 1 回呼んで合計を 0 に戻す。1 万行以上の文書のタブを閉じたときも合計に 500ms を足す。`gc()` が無い環境（`check-preview` のヘッドレス Chromium、vitest）では何もしない。理由：Worker は解析を終えると何も割り当てないので、V8 の大きな GC が自然には走らず、開いたときの解析のゴミ（10MB の文書で約 0.5GB）が残り続ける（14 章の解決済み）。5 秒待つのは、大きな文書のプレビューを作り終えてから GC するため（GC の補助スレッドがプレビューの構築と CPU を取り合わないように）。GC は Worker のスレッドで走るので、入力は止めない。
+**手すきの GC**（`web/src/worker/idle-gc.ts`）：WebView2 は `--js-flags=--expose-gc` も付けて起動し、Worker が `gc()` を使えるようにする。Worker は処理時間を足していき、合計が 500ms を超えた後に要求が 5 秒途切れたら、メモリを減らす種類の GC（`gc({ type: 'major', execution: 'sync', flavor: 'last-resort' })`。V8 がメモリ不足の通知で行うもので、何回か回して空いたページを OS に返す）を 1 回呼んで合計を 0 に戻す。1 万行以上の文書のタブを閉じたときも合計に 500ms を足す。`gc()` が無い環境（`check-preview` のヘッドレス Chromium、vitest）では何もしない。理由：Worker は解析を終えると何も割り当てないので、V8 の大きな GC が自然には始まりにくく、開いたときの解析のゴミ（10MB の文書で約 0.5GB）が約 30 秒残る（その後は約 32 秒で自然に下がる。14 章の解決済み）。手すきで GC すると、最初の解放が約 32 秒から約 12 秒に早まり、その間のピークが約 4 割減る（最終値は変わらない）。5 秒待つのは、大きな文書のプレビューを作り終えてから GC するため（GC の補助スレッドがプレビューの構築と CPU を取り合わないように）。GC は Worker のスレッドで走るので、入力は止めない。
 
 M5 時点の計測（`check-preview`、Linux のヘッドレス Chromium。実機の値は別途確認が必要）：
 約 10MB の文書を開いて編集可能になるまで約 0.2 秒、プレビュー全体の反映が約 5.5 秒（その間の UI スレッドの最長停止は約 0.2 秒）、
@@ -390,7 +394,7 @@ M5 時点の計測（`check-preview`、Linux のヘッドレス Chromium。実�
 - 幅はサイドバー右端のスプリッタをドラッグして変更し、`[Window] SidebarWidth` に保存する。
 - サイドバー上部の入力欄で見出しを絞り込む（大文字小文字を区別しない部分一致。一致した見出しの親も表示し、木の形を保つ）。入力欄で Enter を押すと最初に一致した見出しへ移り、↓ を押すとその見出しを選んでツリーへ入力先を移す（`core::first_outline_match`）。
 - 右クリックメニューで表示する見出しレベル（1〜6、`[Window] OutlineLevel`）と、すべて展開／すべて折りたたむを選べる。
-  絞り込み・レベル制限で隠れた見出しにカーソルがあるときは、表示されている最も近い親を選択表示する。判定は `core::visibleOutline`。
+  絞り込み・レベル制限で隠れた見出しにカーソルがあるときは、表示されている最も近い親を選択表示する。判定は `core::visible_outline`。
 - 見出しのドラッグで**セクション単位の移動**（将来拡張候補）。
 
 #### 6.5.1 フォルダのファイル一覧
@@ -504,7 +508,7 @@ M5 時点の計測（`check-preview`、Linux のヘッドレス Chromium。実�
   失敗や、文字コードで表せない文字があって欠落する場合は保存せず、ダイアログを出さずにステータスバーに表示する。
 - **バックアップ**：`[General] Backup=1` で保存のたびに直前の内容を `<ファイル名>.bak` に残す（`ReplaceFileW` のバックアップ機能）。
 - **最近使ったファイル**：開いた／名前を付けて保存したファイルを `[Recent] File1..File10` に新しい順で保持。見つからなくなったものは選んだときに一覧から外す。
-- **エンコード指定で再読込**：UTF-8 / UTF-16 LE / UTF-16 BE / Shift_JIS を指定して読み直す（`core::decodeTextAs`。不正なバイト列は U+FFFD）。以後の保存もその文字コード。
+- **エンコード指定で再読込**：UTF-8 / UTF-16 LE / UTF-16 BE / Shift_JIS を指定して読み直す（`core::decode_text_as`。不正なバイト列は U+FFFD）。以後の保存もその文字コード。
 - 対応拡張子（既定）：`.md; .markdown; .mdown; .mkd; .txt`（INI で変更可）。
 
 ### 6.10 その他編集支援
@@ -581,22 +585,24 @@ M5 時点の計測（`check-preview`、Linux のヘッドレス Chromium。実�
 
 | セクション | 内容 |
 |---|---|
-| `[General]` | 多重起動、セッション復元（`RestoreSession` / `RestoreUntitled`）、外部変更時の自動再読込（`AutoReload`）、自動保存（`AutoSave`）、バックアップ（`Backup`）、ログ（`Log`）、既定エンコード/改行、表示言語（`Language`） |
-| `[Window]` | 位置・サイズ・最大化、表示モード、スプリッタ比率、各バー表示 |
-| `[Editor]` | フォント、サイズ、行間、タブ幅、折り返し、行番号、空白表示、貼り付けた画像の保存先（`PasteImageFolder`） |
+| `[General]` | 多重起動、GPU での描画（`HardwareAcceleration`、既定 0）、セッション復元（`RestoreSession` / `RestoreUntitled`）、外部変更時の自動再読込（`AutoReload`）、自動保存（`AutoSave`）、バックアップ（`Backup`）、ログ（`Log`）、既定エンコード/改行、表示言語（`Language`） |
+| `[Window]` | 位置・サイズ・最大化（`X` / `Y` / `Width` / `Height` / `Maximized`）、表示モード、スプリッタ比率、各バー表示、サイドバーの幅・内容・見出しの深さ（`OutlineLevel`、1〜6、既定 6）、ズーム（`EditorZoom` / `PreviewZoom`、既定 100） |
+| `[Editor]` | フォント、サイズ、行間、タブ幅、折り返し、行番号、空白表示、vi モード（`ViMode`）、集中モード、貼り付けた画像の保存先（`PasteImageFolder`） |
 | `[Preview]` | フォント、サイズ、幅、スクロール同期、カスタム CSS |
 | `[Theme]` | テーマ名、各色の上書き |
-| `[Export]` | 用紙、余白、ヘッダ/フッタ、画像埋め込み、印刷用テーマ |
+| `[Export]` | 用紙、余白、ヘッダ/フッタ、画像埋め込み、印刷用テーマ、書き出し・印刷のたびの確認画面（`ShowDialog`、既定 1） |
 | `[Keys]` | ショートカット割当 |
-| `[WebView]` | Runtime パス、ユーザーデータフォルダ、追加引数 |
 | `[Recent]` | 最近使ったファイル |
 
 ### 7.3 設定例
+
+`rustmd.ini.sample` が全項目を載せた見本で、ここには主な項目だけを挙げる。`[Window]` の位置・サイズ（`X` / `Y` / `Width` / `Height` / `Maximized`）は終了時にアプリが書き込む。ズームの倍率は、INI から読むときは 50〜300（`settings.rs` の `ZOOM_STEPS` の両端）に丸める。ページからの `view.zoomChanged`（9.2）は 25〜500 に丸めて保存する。
 
 ```ini
 ; rustmd 設定ファイル (UTF-8)
 [General]
 SingleInstance=1
+HardwareAcceleration=0  ; 1: GPU を使う（メモリが増える。次回の起動から）
 RestoreSession=1
 RestoreUntitled=1
 AutoReload=1
@@ -611,8 +617,11 @@ SplitRatio=0.5
 SidebarWidth=220
 ShowSidebar=1
 SidebarView=Outline     ; Outline（見出し）/ Files（文書のフォルダのファイル、6.5.1）
+OutlineLevel=6          ; サイドバーに出す見出しの深さ（1〜6）
 ShowToolbar=1
 ShowStatusbar=1
+EditorZoom=100          ; %（50〜300）
+PreviewZoom=100
 
 [Editor]
 FontFamily=BIZ UDGothic, Consolas, monospace
@@ -623,6 +632,7 @@ UseSpaces=1
 WordWrap=1
 LineNumbers=1
 ShowWhitespace=0
+ViMode=0                ; 1: vi のキー操作
 FocusMode=0             ; 1: 集中モード（6.12）
 PasteImageFolder=images ; 貼り付けた画像の保存先（文書のフォルダからの相対パス）
 
@@ -633,11 +643,10 @@ FontSize=16
 MaxWidth=900            ; px。0 で無制限
 SyncScroll=1
 MaxChars=2000000        ; これより長い文書はプレビューしない（文字数）。0 で無制限（6.4）
-HighlightCursorLine=1
 CustomCss=themes\my.css ; exe からの相対パス可
 
 [Theme]
-Name=Dark               ; Light / Dark / System / themes\*.ini のファイル名
+Name=System             ; Light / Dark / System（既定）/ themes\*.ini のファイル名
 ; 個別上書き（#RRGGBB）
 EditorBackground=#1E1E1E
 EditorForeground=#D4D4D4
@@ -662,16 +671,13 @@ HeaderFooter=1
 EmbedImages=1
 EmbedFonts=1
 PrintTheme=Light        ; Light / Current
+ShowDialog=1            ; 1: 書き出し・印刷のたびに確認画面を出す
 
 [Keys]
 ; コマンド名=キー（複数は | 区切り、空で無効化）
 FileSave=Ctrl+S
 Bold=Ctrl+B
 ToggleSidebar=Ctrl+Shift+B
-
-[WebView]
-RuntimePath=            ; 空: Evergreen。Fixed Version 使用時はフォルダを指定
-UserDataFolder=rustmd.data\WebView2
 ```
 
 - テーマは `themes\*.ini`（色定義）と `themes\*.css`（プレビュー用 CSS）を追加することで拡張可能。
@@ -708,7 +714,8 @@ UserDataFolder=rustmd.data\WebView2
 | | すべて保存 / 印刷 / PDF エクスポート | Ctrl+Alt+S / Ctrl+P / Ctrl+Shift+E |
 | タブ | 閉じる / 閉じたタブを再度開く | Ctrl+W / Ctrl+Shift+T |
 | | 次 / 前のタブ / n 番目 | Ctrl+Tab / Ctrl+Shift+Tab / Alt+1〜9 |
-| 編集 | 検索 / 置換 / 次を検索 / 行へ移動 | Ctrl+F / Ctrl+H / F3 / Ctrl+G（プレビューでは Ctrl+F / F3 がプレビュー内検索、6.10） |
+| 編集 | 検索 / 置換 | Ctrl+F / Ctrl+H（プレビューでは Ctrl+F がプレビュー内検索、6.10） |
+| | 次を検索 / 行へ移動 | F3 / Ctrl+G（CodeMirror の標準のキー。`keymap.rs` にコマンドが無く、`[Keys]` では変えられない。プレビューでは F3 がプレビュー内検索の次へ） |
 | 書式 | 太字 / 斜体 / 取消線 / インラインコード | Ctrl+B / Ctrl+I / Ctrl+Shift+X / Ctrl+` |
 | | 見出し H1〜H6 / リンク / 画像 | Ctrl+Alt+1〜6 / Ctrl+K / Ctrl+Shift+I |
 | 表示 | 2 画面左右 / 上下 / エディタのみ / プレビューのみ | Ctrl+1 / Ctrl+2 / Ctrl+3 / Ctrl+4 |
@@ -726,8 +733,8 @@ UserDataFolder=rustmd.data\WebView2
 - 要求/応答は `id` で対応付け。通知は `id` なし。
 
 ```json
-{ "type": "request", "id": 42, "method": "file.save", "params": { "tabId": 3, "text": "..." } }
-{ "type": "response", "id": 42, "result": { "ok": true } }
+{ "type": "request", "id": 42, "method": "doc.getText", "params": { "tabId": 3 } }
+{ "type": "response", "id": 42, "result": { "tabId": 3, "text": "..." } }
 { "type": "event", "method": "outline.changed", "params": { "tabId": 3, "items": [ ... ] } }
 ```
 
@@ -735,7 +742,7 @@ UserDataFolder=rustmd.data\WebView2
 
 | 方向 | メソッド | 内容 |
 |---|---|---|
-| Rust→JS | `config.apply` | テーマ・フォント・エディタ設定・キーマップ |
+| Rust→JS | `config.apply` | テーマ・フォント・エディタとプレビューの設定・表示（モード、分割比、ズーム）・言語。キーマップは送らない（ショートカットは Rust 側の `KeyMap` が `AcceleratorKeyPressed` で解決し、エディタのコマンドは `editor.command` で名前を送る） |
 | Rust→JS | `doc.open` | タブ ID、テキスト、ベース URL、カーソル位置、`scroll`（先頭に表示する行）、`dirty`（復元した無題タブ）。`activate: false` で裏で開く |
 | Rust→JS | `doc.reload` | 外部で変更されたファイルの内容（`tabId`, `text`）。変更範囲だけを置き換え、未変更の基準も更新する |
 | Rust→JS | `session.get`（要求） | 終了時のタブ位置。`withText` に挙げたタブは本文も返す。応答 `{ tabs: [{ tabId, cursor, scroll, text? }] }` |
@@ -744,13 +751,14 @@ UserDataFolder=rustmd.data\WebView2
 | Rust→JS | `editor.insert` | アクティブタブのカーソル位置へテキスト挿入（ドロップされたファイルのリンク） |
 | Rust→JS | `view.setMode` | 表示モード変更 |
 | Rust→JS | `outline.jump` | 見出しへスクロール（`tabId`, `line`） |
-| Rust→JS | `export.getHtml`（要求） | エクスポート用 HTML。`title`, `theme`, `images`, `fonts`, `page`（`@page`）, `fragment`。応答 `{ html }`（`fragment` 時は `{ html, text }`） |
+| Rust→JS | `export.getHtml`（要求） | エクスポート用 HTML。`title`, `theme`, `images`, `fonts`, `page`（`@page`）, `fragment`。`fragment` のときは、ページが選択範囲のソース行（`lines`）に限って HTML にする。応答 `{ html }`（`fragment` 時は `{ html, text }`） |
 | Rust→JS | `doc.baseUrl` | 相対パスの解決基準（無題文書を保存したとき） |
 | JS→Rust | `app.ready` | 初期化完了 |
 | JS→Rust | `doc.changed` | 更新フラグ変化（テキスト本体は送らない） |
 | Rust→JS | `doc.getText`（要求） | 保存時にテキスト取得。JS は `{ tabId, text, rev }` を応答する（`rev` はそのテキストの変更回数） |
 | Rust→JS | `doc.saved` | 保存完了（`tabId`、`rev`）。JS は `rev` のテキストを「未変更」の基準にする。保存の間に打った文字があれば、未保存のまま `doc.changed`（`dirty: true`）を返す |
 | JS→Rust | `status.update` | 行・列・選択・文字数・`rev`（タブの変更回数。スナップショット要否の判定用）（カーソル移動・選択変更時） |
+| JS→Rust | `perf.load` | 文書を開いてからの時間（`tabId`, `editableMs`, `previewMs`, `maxStallMs`。6.4）。Rust 側はログに `perf: load.<名前> N ms` と書く |
 | JS→Rust | `render.done` | プレビュー反映完了（`tabId`, `seq`, `renderMs`）。ステータスバーの描画時間表示と自動テストの計測に使用 |
 | JS→Rust | `outline.changed` | 見出し一覧（`items: [{ level, text, line }]`。変化したときだけ全体） |
 | JS→Rust | `outline.current` | カーソル位置の見出しの番号（`index`、無ければ -1） |
@@ -777,12 +785,12 @@ UserDataFolder=rustmd.data\WebView2
 | ローカルファイルアクセス | 文書フォルダ配下のみ配信。`..` を含むパスや外部フォルダは拒否。パスの補完の一覧（`fs.list`）も文書フォルダの中だけ。切れたリンクの確認（`fs.exists`）は `../` で上のフォルダも調べるが、返すのはあるかないかだけで、ドライブ・共有フォルダより上や `:`・`\`・ワイルドカードを含むパスは調べない（`crates/core/src/doc_files.rs`）。サイドバーのファイル一覧（6.5.1）はネイティブだけが読み、今の文書のフォルダより下だけを出す |
 | CSP | `web/src/index.html` の meta で `default-src 'self'; script-src 'self' blob:; img-src * data: blob:; connect-src 'self' https://doc.rustmd` 等。`connect-src` の `doc.rustmd` は、書き出しと「HTML としてコピー」で文書フォルダの画像を data URL に埋め込むための `fetch` に要る（リモート画像は取得せず、URL のまま残す） |
 | 開発者ツール等 | リリースビルドで DevTools・既定コンテキストメニュー・ステータスバー・ズーム（独自実装に置換）を無効化 |
-| 外部通信 | 既定で行わない（リモート画像の表示は設定で許可/拒否） |
+| 外部通信 | 既定では行わない。リモート画像は常に表示し（CSP は `img-src *`、許可・拒否の設定は無い）、書き出しでは取得せず URL のまま残す。通信するのは、文書が参照するリモート画像と、`[Export] EmbedFonts=0` で書き出した HTML が参照する KaTeX のフォント（CDN）だけ |
 
 ---
 
 ## 11. エラー処理・ログ
-- WebView2 Runtime 不在：起動時に検出し、ダウンロード先 URL と Fixed Version の案内を表示。
+- WebView2 Runtime 不在：起動時に検出し、ダウンロード先 URL を案内する（Fixed Version の選択は未実装。文言は `IDS_ERR_WEBVIEW_MISSING`、14 章）。
 - WebView2 プロセスクラッシュ（`ProcessFailed` のブラウザ／描画プロセス終了・応答なし）：WebView を作り直し、全タブを開き直す。
   未保存のタブは、Rust 側が 5 秒ごとに取得するスナップショット（`status.update` の `rev` が変わったタブだけ `doc.getText` で取得。100 万文字を超える文書は 30 秒ごと）から復元する。
   スナップショットのない未保存タブはファイルの内容で開き直し、ステータスバーで知らせる。1 分間に 3 回を超えて落ちた場合は再生成を中止する。
@@ -802,7 +810,7 @@ rustmd/
 ├─ Cargo.toml        workspace（crates/core, src-win）。版はここと web/package.json
 ├─ .cargo/config.toml  Windows MSVC ターゲットに +crt-static
 ├─ crates/core/      rustmd-core：OS 非依存ロジック（Linux でもテスト可。tests/ に単体テスト）
-├─ src-win/          rustmd.exe：Win32 / WebView2 依存（app, ui, webhost, export）
+├─ src-win/          rustmd.exe：Win32 / WebView2 依存（main_window, web_host, tab_bar, sidebar, toolbar, dialogs, print_* ほか）
 │  ├─ build.rs       Web 資産のビルド・圧縮・RCDATA 列挙、.rc のコンパイル
 │  ├─ src/           Rust ソース（C++ 版の src/win/*.cpp と 1 対 1）
 │  └─ resources/     .rc（日英）, resource.h, command_ids.h, アイコン, マニフェスト, WebView2 SDK のライセンス
@@ -820,7 +828,7 @@ rustmd/
 2. `build.rs` が `web/dist/` の全ファイルを `.rc` の RCDATA として列挙し（`OUT_DIR/assets.rc`）、Rust 側の対応表（`OUT_DIR/assets_table.rs`）を作り、`resources/rustmd.rc`・ライセンス・マニフェストとまとめて rc.exe でコンパイルする（`embed-resource`）
    - 通常のコマンドプロンプトからは `build.cmd`（cargo が MSVC のリンカを、`embed-resource` が Windows SDK の rc.exe を探すので、開発者コマンドプロンプトは要らない）。`build.cmd --test` はテストまで実行し、CI もこれを使う。`build.cmd --arch arm64` は x64 の PC で ARM64 版をクロスビルドする（`aarch64-pc-windows-msvc`、「ARM64 用 C++ ビルドツール」が必要。WebView2 の静的ローダーは `webview2-com-sys` がアーキテクチャに合わせて選ぶ）。CI は `windows-arm64` ジョブでビルドし、PE ヘッダが ARM64 であることを確かめる（ARM64 のテストと計測は ARM64 の実機が必要なため行わない）
 3. `--release`（`opt-level = 3`、LTO、`codegen-units = 1`、`panic = "abort"`）、`+crt-static` でビルド → `target/<triple>/release/rustmd.exe` 単体
-4. GitHub Actions の `ci` ワークフローで、Web（型チェック・lint・vitest とカバレッジ）、コア（Linux、fmt・clippy・テスト、Windows ターゲットでの clippy、ライセンス表記の確認）、Windows 本体（`build.cmd --test`）を並列に検証する。npm、`node_modules`、cargo のキャッシュは `actions/cache` で再利用する。Windows の実行時間が 2 倍に数えられる非公開リポジトリのため、PR では Linux のジョブ（`pr-title`・`web`・`core` と lint の `prettier`・`actionlint`）だけを走らせ、Windows のジョブ（`windows`・`windows-arm64`・`perf-large`、lint の `powershell-5`）は main への push、タグ（`release` が `ci` を呼ぶ）、手動実行のときに走らせる。push 前の確認は `just ci`（リポジトリ直下の `justfile`。CI の Linux ジョブと同じ検査）で行い、依存を変えたら `just notices` でライセンス表記を作り直す
+4. GitHub Actions の `ci` ワークフローで、Web（型チェック・lint・vitest とカバレッジ）、コア（Linux、fmt・clippy・テスト、Windows ターゲットでの clippy、ライセンス表記の確認）、Windows 本体（`build.cmd --test`）を並列に検証する。npm、`node_modules`、cargo のキャッシュは `actions/cache` で再利用する。Windows の実行時間が 2 倍に数えられる非公開リポジトリのため、PR では Linux のジョブ（`pr-title`・`web`・`core` と lint の `prettier`・`actionlint`）だけを走らせ、Windows のジョブ（`windows`・`windows-arm64`・`perf-large`、lint の `powershell-5`）は main への push、タグ（`release` が `ci` を呼ぶ）、手動実行のときに走らせる。`perf-large`（約 10MB の計測）は、これに加えて `perf-scope` ジョブが要否を判定し、手動実行と、文書の読み込み・描画に関わるファイルを変えた main への push のときだけ走る（6.4）。push 前の確認は `just ci`（リポジトリ直下の `justfile`。CI の Linux ジョブと同じ検査）で行い、依存を変えたら `just notices` でライセンス表記を作り直す
 5. `v<版>` タグの push で `release` ワークフローが `ci` を呼び、`rustmd.exe` を GitHub Release に公開する（12.3）
 
 ### 12.3 配布物
@@ -859,11 +867,13 @@ exe にはコード署名をしない。初回起動時に SmartScreen の警告
 
 | 種別 | 内容 |
 |---|---|
-| 単体（Rust、`crates/core`） | INI パーサ、エンコード判定/変換、キー文字列解析、パス検証 |
-| 単体（Web） | Markdown 変換（数式・図・拡張記法）、ブロック差分、行マップ |
-| 結合 | Bridge 経由のオープン/保存/タブ切替/エクスポート |
-| 性能 | 6.4 の目標値を計測するベンチマーク（大容量サンプル文書） |
-| 手動 | 日本語 IME 入力、高 DPI（100〜200%）、マルチモニタ、ダークモード、印刷 |
+| 単体（Rust、`crates/core`） | INI パーサ、エンコード判定/変換、キー文字列解析、パス検証、セッション、メニュー構成など。`menu_test` は日英のリソースで同じメニューの中のアクセスキーが重ならないことと、全項目にアクセスキーがあることを確かめる |
+| 照合（Rust） | `resource.h` / `command_ids.h` と Rust の定数（`resource.rs`、`command_ids.rs`）が一致すること |
+| 単体（Web、vitest） | Markdown 変換（数式・図・拡張記法）、ブロック差分、行マップ、部分的な解析の照合（`incremental.test.ts`） |
+| 結合 | `check-preview`：ヘッドレス Chromium でモックのブリッジ越しに実ページを動かし、描画・同期・Bridge のメッセージ（オープン/タブ切替/エクスポートなど）と描画時間を確かめる。引数なしで全シナリオが通る状態を保つ |
+| Windows 本体 | `build.cmd --test`（ビルドとテスト）。CI の `windows` ジョブが同じコマンドを走らせ、起動して文書の描画まで届くことも確かめる（PR では走らない。12.2） |
+| 性能 | 6.4 の目標値を計測する。`check-preview` の `large`（Linux）と、CI の `windows` ジョブ・`perf-large` ジョブ（`tools/perf-probe.ps1`） |
+| 手動 | 日本語 IME 入力、高 DPI（100〜200%）、マルチモニタ、ダークモード、印刷（実機で確かめた範囲は 14 章） |
 
 ---
 
@@ -879,9 +889,13 @@ exe にはコード署名をしない。初回起動時に SmartScreen の警告
 | M6 使い勝手（実装済み） | 最近使ったファイル、エンコード指定で再読込、自動保存とバックアップ、WebView2 異常終了からの復帰、ファイル関連付け |
 | M7 表示（実装済み） | ズーム、空白文字表示・行番号・折り返しの切替、サイドバーの絞り込みと表示レベル、エクスポートダイアログ、ログ出力 |
 
-M7 以降に追加：メニューバーとドロップダウンのダーク表示（7.3 章のテーマの項）、印刷プレビュー（6.8 章）。
+M7 以降に追加：
+- メニューバーとドロップダウンのダーク表示（7.3 章のテーマの項）、印刷プレビュー（6.8 章）。
+- v0.4.0（PR #16）：閉じたタブを開き直す（6.2）、ショートカット一覧（8.1）。
+- v0.5.0（PR #18〜#36）：プレビュー内検索（6.10）、画像の貼り付け（6.6）、表の編集（6.10）、挿入メニューと全画面表示（4.3）、URL の貼り付け（6.10）、コマンドパレット（6.11）、目次と絵文字（6.7、6.10）、パスの補完と切れたリンク（6.10）、集中モード（6.12）、ファイル一覧（6.5.1）。
+- v0.5.1（PR #43）：手すきになった Worker の GC（6.4）。
 
-Rust 版：上の M1〜M7 を C++ 版から移植した（3.5）。Linux では `crates/core` のテスト、`web/` の test-web・check-preview、`src-win` の Windows ターゲットでの型検査が通ることに加え、xwin で取得した MSVC の CRT と Windows SDK、llvm-rc、lld-link で x64・ARM64 の exe をリンクできること（依存 DLL は OS 標準だけで WebView2Loader.dll と VC++ ランタイムを含まない、リソースがそろう）を確かめた（test-core スキルの「Windows 向けのリンク」）。Windows CI（PR #1、windows-latest）では `build.cmd --test` が通り、exe が起動して WebView2 がページを読み込み、文書の描画（`first.render`）まで届いた。計測値（初回の CI。main の基準値はまだない）：
+Rust 版：上の M1〜M7 を C++ 版から移植した（3.5）。Linux では `crates/core` のテスト、`web/` の test-web・check-preview、`src-win` の Windows ターゲットでの型検査が通ることに加え、xwin で取得した MSVC の CRT と Windows SDK、llvm-rc、lld-link で x64・ARM64 の exe をリンクできること（依存 DLL は OS 標準だけで WebView2Loader.dll と VC++ ランタイムを含まない、リソースがそろう）を確かめた（test-core スキルの「Windows 向けのリンク」）。Windows CI（PR #1、windows-latest）では `build.cmd --test` が通り、exe が起動して WebView2 がページを読み込み、文書の描画（`first.render`）まで届いた。計測値（初回の CI の値。今は CI が main の値を保存して比べる）：
 
 | 文書 | 起動 ms | 初回描画 ms | 編集可能 ms | 最長停止 ms | Private MB | 最小化時 Private MB |
 |---|---:|---:|---:|---:|---:|---:|
@@ -889,12 +903,15 @@ Rust 版：上の M1〜M7 を C++ 版から移植した（3.5）。Linux では 
 | 1MB | 1698 | 3021 | 71 | 102 | 290.6 | 290.8 |
 | 10MB（`MaxChars=0`） | 6371 | 11804 | 232 | 284 | 1092.6 | 414.7 |
 
-basic は最初の計測で、WebView2 のプロファイルの作成を含む。画面の見た目・操作・IME・印刷・PDF は実機で確かめる必要がある。
+basic は最初の計測で、WebView2 のプロファイルの作成を含む。10MB の Private 合計は、開いた直後は一時的に約 1,070〜1,100MB まで上がり、何も触らなければ約 32 秒で約 420MB に自然に下がる（再計測、2026-12-18。下の「解決済み」）。表の最小化時の値は、自然に下がる前に最小化して早めた値に当たる。画面の見た目・操作・IME・印刷・PDF のうち、実機で確かめた範囲は次項以降と 15 章の決定の理由にあり、日本語 IME・高 DPI・印刷など確かめきれていない範囲は引き続き実機で確かめる必要がある。
 
 移植後の Windows CI で見つけて直した言語の違いによる不具合：空の文字列を `DrawTextW` に渡したとき、空の Rust スライスの実在しない番地（0x2）を読ませて起動直後に落ちていた（3.5）。原因はログの例外記録（`[General] Log=1` のときアクセス違反などのスタックを書く。`log.rs`）で特定した。
 
-実機の確認（2026-12-12）で見つけて直した不具合：タブを切り替えると、前のタブのスクロール位置が次のタブに持ち込まれ、切り替えるたびに位置がずれた（一度もスクロールしていないタブが途中から表示される、文書の末尾まで飛ぶ、など）。C++ 版から引き継いだもので、閉じたタブの開き直しとは関係ない。エディタは切り替えのとき `setState` の後に保存しておいた `scrollTop` を書き込んでいたが、CodeMirror が同じ計測の中で前のタブの位置を基準にした補正（スクロールアンカー）で上書きし、スクロール同期がプレビューもその位置へ動かしていた。切り替えでは `EditorView.scrollSnapshot()` を保存して戻す（`editor.ts`）。
-
+>>>>
+<<<<
+- 設定ダイアログに `[General] Log` と `[Export] ShowDialog` の項目はない（INI で変える）。
+====
+- 設定ダイアログに `[General] Log` の項目はない（INI で変える）。`[Export] ShowDialog` は設定ダイアログではなく、書き出し・印刷の確認画面自身のチェックボックスで変えられる（`rustmd.rc` の `IDC_EXPORT_SHOW_DIALOG`、`export_dialog.rs`）。
 表示言語：日本語（既定）と英語。`[General] Language=ja|en`（設定ダイアログの「言語 / Language」）で選び、次回の起動から反映する。英語の文字列とダイアログは `src-win/resources/rustmd_en.rc`（`LANGUAGE LANG_ENGLISH`）にあり、起動時に `SetThreadUILanguage` で使うリソースを選ぶ。ページ側（検索パネルなど）は `config.apply` の `language` で同じ言語にする（起動時の言語を送るので、ネイティブとページの言語は常に一致する）。
 
 vi モード：「表示 > vi モード」（`[Editor] ViMode`）で CodeMirror に vi のキー操作（`@replit/codemirror-vim`）を加える。ライブラリは `dist/vim.js` に分け、オンにしたときに初めて読み込む（オフのままなら起動時間とメモリに影響しない）。`dist/vim.js` は本体と同じ CodeMirror のモジュールを使う必要があるため、`build.mjs` の `shared-codemirror` プラグインが `@codemirror/*` の import を `src/editor/cm-shared.ts` が公開する本体側のモジュールに差し替える。
@@ -910,10 +927,30 @@ vi モード：「表示 > vi モード」（`[Editor] ViMode`）で CodeMirror 
 - メニューバーのダーク表示は未公開 API を使う（`src-win/src/dark_menu.rs`、7.3）。
 - WebView2 SDK の版は `webview2-com-sys` の版で決まる（`Cargo.lock` で固定）。上げたら `tools/rust-notices.py` で表記を作り直す。
 
-未実装の候補（性能、6.4）：
-- CI で最長停止が 1.5 秒になった回がある。手元の実機（Ryzen 5 4600H、2026-12-12）では 10MB の文書で 3 回とも 161〜178ms で、再現しない。`perf-large` が main の値と比べるので、再発すれば分かる。
+未実装の候補：
+- WebView2 の Fixed Version Runtime の選択（`[WebView] RuntimePath` など。2 章、11 章）。今は Evergreen の Runtime だけを使い、ユーザーデータは `rustmd.data\WebView2` に固定している。Runtime が無いときの文言（`IDS_ERR_WEBVIEW_MISSING`）は Fixed Version Runtime の配置を案内するが、その手順は README に無い。
+- カーソル行に対応するプレビュー要素のハイライト（設定で ON/OFF）と、プレビューのダブルクリックでのソース行へのジャンプ（要件メモ `docs/handoff.md` 由来。6.3）。
+- 見出しのドラッグでのセクション単位の移動（6.5）。
+- 2 ストロークのキー（`Ctrl+K, Ctrl+O` など。8.1）。
 
-解決済み：10MB の文書の残りのメモリ（Private 合計約 920〜1,030MB）の約半分が、開いたときの解析で Worker のヒープに残ったゴミだった。手元の実機（2026-12-12、CDP で計測、脚注のない 10MB の文書、起動 30 秒後）で Private 合計約 915MB、Worker のヒープの使用量 259MB。Worker で GC すると使用量は 32MB、Private 合計は約 425MB になった。Worker は解析を終えると何も割り当てないため、V8 の大きな GC が走らず、ゴミが残り続けていた。最小化すると約 415MB に下がるのは `SetIsVisible(false)` でレンダラーが背面扱いになるためで、表示したまま `MemoryUsageTargetLevel` を LOW にしても下がらなかった。重い解析の後で Worker を作り直す試作（2026-12-12、解析済みの文書を `MessageChannel` で新しい Worker へ引き継ぎ、古い Worker を終了した）は、CI の `perf-large` で約 4% しか減らず採用しなかった。Worker を終了しても、そのヒープの分がプロセスから返されないとみられる。WebView2 を `--js-flags=--expose-gc` で起動し、手すきになった Worker が自分で GC するようにした（6.4「手すきの GC」）。CI の `perf-large`（2026-12-17、手動実行）で Private 合計が約 1,034MB から約 544MB（約 47% 減）に、約 1MB の文書（windows ジョブ）で約 293MB から約 203MB になった。普通の `gc()` では約 902MB までしか減らず（空いたページを持ったまま）、GC をプレビューの構築と重ねた回は最長停止が約 0.42 秒から約 0.7 秒に伸びた。
+観察中の性能の件：CI で最長停止が 1.5 秒になった回がある。手元の実機（Ryzen 5 4600H、2026-12-12）では 10MB の文書で 3 回とも 161〜178ms で、再現しない。`perf-large` が main の値と比べるので、再発すれば分かる。
+
+解決済み：10MB の文書の開いた直後のメモリが高い（Private 合計約 1,070〜1,100MB）件。約半分は、開いたときの解析で Worker のヒープに残ったゴミ（2026-12-12、CDP で計測、脚注のない 10MB の文書、起動 30 秒後で Private 合計約 915MB、Worker のヒープの使用量 259MB。Worker で GC すると使用量は 32MB、Private 合計は約 425MB）。
+
+再計測（2026-12-18、rs-laptop）：10MB の文書（約 51 万行、`[Preview] MaxChars=0`）を開き、何も触らずに 90 秒置いて、プロセスツリーの Private 合計を約 0.7 秒ごとに記録した。
+
+| exe | 条件 | 30 秒の時点 | 最初に下がる時刻 | 35 秒 | 90 秒 |
+|---|---|---:|---:|---:|---:|
+| PR #43 より前の main（手すき GC なし） | CDP なし ×2、デバッグポートだけ ×1、CDP を接続 ×2 | 約 1,067〜1,099MB | 約 31.9〜32.8 秒 | 約 421〜427MB | 約 413〜416MB |
+| 0.5.1（手すき GC あり） | CDP なし ×1、CDP を接続 ×1 | 約 661〜668MB | 約 11.7 秒（約 660MB へ）、さらに約 31 秒 | 約 421〜425MB | 約 411〜415MB |
+
+- どの条件でも、手すき GC が無くても約 32 秒で自然に下がった。CDP の接続の有無で差は無かった。下がる仕組み（Worker の GC か、ほかの仕組みか）は切り分けていない。
+- 手すき GC の効果は、最初の解放を約 32 秒から約 12 秒に早め、その間のピークを約 4 割減らすこと。最終値（約 415MB）は変わらない。
+- 計測ではテスト用のウィンドウを前面に出せていなかった（メモリの値への影響は小さいと見ているが、確かめていない）。
+- 最小化すると約 415MB に下がるのは `SetIsVisible(false)` でレンダラーが背面扱いになるためだが、最小化しなくても約 32 秒後に同じ値になる。最小化は、約 30 秒より前なら早く下げる。表示したまま `MemoryUsageTargetLevel` を LOW にしても下がらなかったという 2026-12-12 の観察も、自然に下がる前に測った可能性がある（確かめていない）。
+- `tools/perf-probe.ps1` は描画の完了から `SettleSec=5` 秒後に 1 回だけ測るので、下の CI の約 1,034MB → 約 544MB は、自然に下がる前の途中の値どうしの比較になる。
+
+重い解析の後で Worker を作り直す試作（2026-12-12、解析済みの文書を `MessageChannel` で新しい Worker へ引き継ぎ、古い Worker を終了した）は、CI の `perf-large` で約 4% しか減らず採用しなかった。Worker を終了しても、そのヒープの分がプロセスから返されないとみられる。WebView2 を `--js-flags=--expose-gc` で起動し、手すきになった Worker が自分で GC するようにした（6.4「手すきの GC」）。CI の `perf-large`（2026-12-17、手動実行）で Private 合計が約 1,034MB から約 544MB（約 47% 減）に、約 1MB の文書（windows ジョブ）で約 293MB から約 203MB になった（どちらも、`perf-probe` が描画の完了 5 秒後に 1 回測った値どうしの比較）。普通の `gc()` では約 902MB までしか減らず（空いたページを持ったまま。同じく途中の時点の比較）、GC をプレビューの構築と重ねた回は最長停止が約 0.42 秒から約 0.7 秒に伸びた。
 
 解決済み：脚注のない 10MB の文書で、プレビュー完了が分割解析の変更前より約 0.1 秒遅かった。脚注・リンク参照の定義（`]:`）も脚注の参照もない文書まで、定義を集めるための汎用の経路（ブロックの解析とインラインの解析を分け、トークン列を詰め替えて、最後に全文からキーを作る）を通っていたため。そうした文書は片ごとに `parseDoc` を呼ぶ以前の経路に戻した（`parsePlainSlices`）。手元の実機（main と交互に 8 回ずつ）で `doc.open` からプレビュー完了までが平均約 4.33 秒から約 4.20 秒に、Node での Worker の解析（初回、5 回ずつ）が約 5.25 秒から約 5.05 秒になった。メモリは変わらない。
 
@@ -930,10 +967,10 @@ vi モード：「表示 > vi モード」（`[Editor] ViMode`）で CodeMirror 
 | Q3 | 多重起動時の挙動 | 既存ウィンドウのタブで開く（`[General] SingleInstance` で切替） |
 | Q4 | 図の対応範囲 | 初版は Mermaid のみ（PlantUML は対象外） |
 | Q5 | UI 言語 | 日本語（既定）と英語。文字列は日英のリソースに置く |
-| Q6 | 対象アーキテクチャ | 初版は x64 のみ |
-| Q7 | WebView2 Runtime 未導入環境 | 案内表示＋Fixed Version 利用手順をドキュメント化 |
+| Q6 | 対象アーキテクチャ | 初版は x64 のみ。Rust 版で ARM64（`rustmd-arm64.exe`）を加えた（2 章、12 章） |
+| Q7 | WebView2 Runtime 未導入環境 | 案内表示＋Fixed Version 利用手順をドキュメント化（Rust 版では Fixed Version の選択が未実装のため、案内表示だけ。14 章） |
 
-Rust 版での決定：
+Rust 版での決定（日付順。同じ日の中は決めた順）：
 
 | 日付 | 決定 | 理由 |
 |---|---|---|
@@ -941,9 +978,12 @@ Rust 版での決定：
 | 2026-11-29 | Win32 / WebView2 は `windows` と `webview2-com` クレート、ローダーは `WebView2LoaderStatic.lib` を自前の宣言で静的リンクする | DLL を増やさない（3.3）。`webview2-com-sys` のローダー宣言は DLL の import のため |
 | 2026-11-29 | ビルドは cargo の `build.rs` に CMake の役を移す。Linux の開発コンテナでは Windows ターゲットの clippy で型検査し、実行は Windows CI で確かめる | Linux では exe を実行できない |
 | 2026-11-30 | Linux からも xwin（MSVC の CRT と Windows SDK）＋llvm-rc＋lld-link で exe をリンクできるようにする（`RUSTMD_XWIN_SDK`）。静的 WebView2 ローダーは C++ 標準ライブラリを要るので libcpmt を明示的にリンクする | Windows CI の回数を抑えつつ、リンクとリソースの誤りを手元で見つける |
+| 2026-11-30 | アプリ名を mdview から rustmd に変える。exe・設定ファイル・データフォルダ・関連付けの ProgID・内部の仮想ホスト（`app.rustmd` など）・クレート名もそろえる。`mdview.ini` / `mdview.data` は読まない | C++ 版 mdview と区別するため。移行処理は持たず、コードを単純に保つ |
 | 2026-12-12 | C++ 版にも無かった「閉じたタブを開き直す」（Ctrl+Shift+T）と「ヘルプ > ショートカット一覧」を v0.4.0 で加える（6.2、8.1） | 1.2 と 8.2 の仕様にあり、移植の確認（2026-12-12）で両版とも未実装と分かったため |
 | 2026-12-12 | プレビューにも検索を付ける。エディタの CodeMirror の検索とは別の検索バーにし、Ctrl+F は最後に操作したペインで振り分ける。強調は CSS Custom Highlight API で付け、プレビューの DOM は変えない（6.10） | プレビューのみの表示や長い文書を読むときに探せなかった（WebView2 のブラウザーの Ctrl+F は無効にしている）。DOM を変えないので差分適用・休眠・書き出しと干渉しない |
 | 2026-12-12 | クリップボードの画像の貼り付けを加える。保存先は文書のフォルダの下の `images`（`[Editor] PasteImageFolder` で変更、文書フォルダの外は不可）、名前は `image-日時.png`、無題文書では保存を案内して何もしない。テキストも持つクリップボードはテキストとして貼る（6.6） | Typora・Obsidian・VS Code などと同じく文書の近くに保存して相対リンクにするのが一般的で、プレビューが文書フォルダの中しか表示しないことにも合う。無題文書の一時フォルダに置くと保存後にリンクが壊れる |
+| 2026-12-12 | GitHub Actions の Windows のジョブは PR では走らせず、main への push・タグ・手動実行のときだけ走らせる。push 前の確認は `justfile`（`just ci`）にまとめ、push 時に自動で走らせる仕組み（lefthook など）は入れない | 非公開リポジトリでは Windows の実行時間が 2 倍に数えられる。main で性能の基準値は保存し続ける |
+| 2026-12-12 | タブを切り替えるときのスクロール位置は、保存した `scrollTop` を書き込まず、`EditorView.scrollSnapshot()` を保存して戻す（`editor.ts`） | 実機の確認で、切り替えるたびにスクロール位置がずれた（一度もスクロールしていないタブが途中から表示される、文書の末尾まで飛ぶ、など）。C++ 版から引き継いだ不具合で、閉じたタブの開き直しとは関係ない。`setState` の後に `scrollTop` を書き込んでも、CodeMirror が同じ計測の中で前のタブの位置を基準にした補正（スクロールアンカー）で上書きし、スクロール同期がプレビューもその位置へ動かしていた |
 | 2026-12-13 | 表の編集は Tab / Shift+Tab でのセル移動と、そのたびの表全体の整形にする。列の幅はエディタのフォントで文字を測ってそろえる（6.10） | 設計書 6.10 の「表の整形（Tab で列移動）」の実装。VS Code の Markdown All in One などと同じ操作。既定のフォント（BIZ UDゴシック）は ○ や × を全角で描くので、文字の種類だけで幅を決めると日本語の表がそろわない |
 | 2026-12-13 | 表示の切り替えで隠れるペインにキーボードの入力先があれば、表示されているペインへ移す。プレビューのみの表示ではタブを開く・切り替える・見出しへ移るときもプレビューへ入力先を渡す（6.3） | 実機確認（2026-12-13）で、プレビューを使っているときにエディタのみへ切り替えると、入力先がページ全体に移ってクリックするまで入力できないと分かった。非表示（display: none）になった要素からはブラウザーが入力先を外す。プレビューのみでエディタへ渡しても入力先は移らない |
 | 2026-12-13 | 選択した文字の上に URL を貼ると `[文字](URL)` のリンクにする。対象は http(s) の URL だけのテキスト、選択は 1 行でコード・既存のリンクの外にあるときだけ（6.10） | Obsidian・Typora・GitHub のコメント欄などと同じ操作で、Ctrl+K で `(url)` を書き換える手間が省ける。コードの中や URL を選んだときにリンクにすると、URL を差し替えたいときや例を書くときに邪魔になる |
@@ -960,9 +1000,9 @@ Rust 版での決定：
 | 2026-12-13 | 絵文字の補完を `:` の直後では出さない（`std::vector` のコロンで候補が出て Enter で書き換わっていた）。集中モードは IME の確定（`compositionend`）でもカーソルの行を中央へ合わせる（6.10、6.12） | 実機（rs-laptop）の確認で見つかった不具合。MS-IME の確定は文字も選択も変えないことが多く、更新が来ないため次のキーまで中央へ戻らなかった。中央合わせは `compositionend` の後のタスクで行う（エディタが IME の最後の DOM の変化を読む前に dispatch すると、その変化を捨ててしまうため） |
 | 2026-12-13 | サイドバーにフォルダのファイル一覧を加え、見出しと切り替える。ネイティブの TreeView で、根は今の文書のフォルダ、サブフォルダは開いたときに読み、変化は見張らずに戻ったとき・切り替えたとき・保存したときに読み直す。絞り込みは下のフォルダまで名前で探し、深さと件数に上限を置く（6.5.1） | 機能候補の 9 番目（2026-12-12 の調査）。同じフォルダの文書を行き来するのに「開く」のダイアログを使わずに済む。ページに置かずネイティブにしたのは、ディスクを読むのがネイティブだけという決まり（10 章）に合い、見出しのツリーと同じ操作・テーマになるため。全部を先に読むと大きなフォルダ（`node_modules` など）で止まり、見張ると常に動き続けるため。サイドバーを 2 つに分けず切り替えにしたのは、幅の狭い画面でもエディタを狭めないため |
 | 2026-12-13 | ファイル一覧はフォルダを読むときに文書とフォルダだけを残して数える（1 フォルダ 10 万件まで）。入力欄の Enter で最初の結果を開く・見出しへ移り、↓ で一覧へ移る（見出しの絞り込みも同じ）。検索結果のフォルダは最後の 1 つだけを出し、全体はツールチップに出す（6.5、6.5.1） | 実機（rs-laptop）の確認で見つかった 3 点。先頭 5,000 件を読んでから並べ替えていたため、画像の多いフォルダで文書が抜け、「ほか N 件」も少なく出ていた。入力欄は 1 行のエディットで Enter が鳴るだけだった。既定の幅（220px）では「名前 — フォルダ」のフォルダが切れていた。16,002 ファイル・663 フォルダでも最長停止は 0.11 秒だった |
-| 2026-12-12 | GitHub Actions の Windows のジョブは PR では走らせず、main への push・タグ・手動実行のときだけ走らせる。push 前の確認は `justfile`（`just ci`）にまとめ、push 時に自動で走らせる仕組み（lefthook など）は入れない | 非公開リポジトリでは Windows の実行時間が 2 倍に数えられる。main で性能の基準値は保存し続ける |
-| 2026-11-30 | アプリ名を mdview から rustmd に変える。exe・設定ファイル・データフォルダ・関連付けの ProgID・内部の仮想ホスト（`app.rustmd` など）・クレート名もそろえる。`mdview.ini` / `mdview.data` は読まない | C++ 版 mdview と区別するため。移行処理は持たず、コードを単純に保つ |
-| 2026-12-17 | WebView2 を `--js-flags=--expose-gc` で起動し、Worker は重い解析の後（処理時間の合計 500ms 超）に 5 秒手すきになったら、メモリを減らす種類の GC を自分で呼ぶ（6.4） | 10MB の文書で Private 合計の約半分が Worker に残った解析のゴミで、Worker は手すきになると何も割り当てないため GC が走らなかった。Worker の作り直しでは約 4% しか減らなかった（14 章）。普通の `gc()` では空いたページが返されず、2 秒で GC するとプレビューの構築と重なって最長停止が伸びた |
+| 2026-12-17 | WebView2 を `--js-flags=--expose-gc` で起動し、Worker は重い解析の後（処理時間の合計 500ms 超）に 5 秒手すきになったら、メモリを減らす種類の GC を自分で呼ぶ（6.4） | 10MB の文書で Private 合計の約半分が Worker に残った解析のゴミで、Worker は手すきになると何も割り当てないため大きな GC が自然には始まりにくい（2026-12-18 の再計測では約 32 秒で自然に下がる。手すきの GC は最初の解放を約 12 秒に早める。14 章）。Worker の作り直しでは約 4% しか減らなかった。普通の `gc()` では空いたページが返されず、2 秒で GC するとプレビューの構築と重なって最長停止が伸びた |
+| 2026-12-18 | 実装していない記述（Fixed Version Runtime の選択、カーソル行のハイライト、ダブルクリックでのジャンプ、`config.apply` のキーマップ、リモート画像の許可・拒否）を本文から外し、14 章の「未実装の候補」にまとめる。7 章の設定の表と例は `settings.rs`・`rustmd.ini.sample` に合わせる。5.1 は C++ 版の役割と Rust のモジュールの対応表にする | 文書のレビュー（Issue #59〜#78）で、設計書と実装の食い違いが見つかった。仕様の正は設計書なので、実装していないものを仕様のように書いたままにしない |
+| 2026-12-18 | 10MB の文書のメモリの記述を再計測（14 章）に合わせる。「GC が走らず約 915MB が残り続ける」ではなく、「開いた直後は約 1,070〜1,100MB まで上がり、何も触らなければ約 32 秒で約 420MB に自然に下がる。手すきの GC は最初の解放を約 12 秒に早める」とする | 手すき GC の無い exe でも自然に下がることを、CDP の有無・手すき GC の有無を変えた再計測で確かめた。効果の説明を事実に合わせる |
 | 2026-12-18 | 未保存の編集が消える経路を塞ぐ（#45〜#51）：終了をやめたら「いいえ」のタブも未保存のまま、準備前の終了では `session.json` を書かない、応答のない無題タブはスナップショットから、外部で変わったファイルは自動保存しない、`doc.getText` / `doc.saved` で `rev` を往復させる、ページが無いときは `rustmd.data\recovered\` に書き出す、サインアウト・シャットダウンを `WM_QUERYENDSESSION` / `WM_ENDSESSION` で扱う（6.2、6.9、9.2、11） | 並列レビュー（2026-12-18）で見つかり、実機で再現した。保存先を選べない場面では、確認を出すより、決まった場所に残してパスを知らせる方が確実 |
 | 2026-12-18 | パッチの先頭の一致を「キーと開始行が同じ」、末尾の一致を「キーが同じで開始行が `lineDelta` だけずれている」に変える（`blocks.ts` の `matchEnds`。`diffBlocks` もこれを使う）。部分的な解析の経路も同じ | キーはソースのハッシュで行位置を含まないため、ブロックの間の空行を増減すると下のブロックが先頭の一致に入り、プレビューの行が古いまま残ってチェックボックスの切り替え・スクロール同期・選択範囲の書き出し・検索がずれた。約 2 万文字以上では全文の再解析にも落ちていた（#55） |
 

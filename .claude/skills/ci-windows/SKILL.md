@@ -5,14 +5,15 @@ description: Linux の開発コンテナではリンクまでできない rustmd
 
 # ci-windows
 
-ワークフロー：`.github/workflows/ci.yml` の `windows` ジョブ（main への push とタグで自動実行、`workflow_dispatch` で手動実行も可。**PR では走らない**）。PR のブランチで Windows を確かめるときは、そのブランチを ref にして `ci` を手動実行する（`gh api -X POST repos/08th-MS-Team/rustmd/actions/workflows/ci.yml/dispatches -f ref=<ブランチ>`）。同じワークフローに `web`・`core`・`pr-title` ジョブもある。
-`gh` CLI は使えないので GitHub MCP ツール（`mcp__github__*`、未ロードなら ToolSearch で `select:` 指定してロード）を使う。
+ワークフロー：`.github/workflows/ci.yml` の `windows` ジョブ（main への push とタグで自動実行、`workflow_dispatch` で手動実行も可。**PR では走らない**）。PR のブランチで Windows を確かめるときは、そのブランチを ref にして `ci` を手動実行する。同じワークフローに `web`・`core`・`pr-title` ジョブもある。
+- `gh` CLI が使えるなら：`gh workflow run ci.yml --ref <ブランチ>` で実行し、`gh run list --workflow ci.yml --branch <ブランチ>` で探し、失敗は `gh run view <run-id> --log-failed` でログを読む。
+- `gh` が使えない環境だけ GitHub MCP ツール（`mcp__github__*`、未ロードなら ToolSearch で `select:` 指定してロード）を使う。
 
 ## 手順
 1. **push 前に Linux で確認できるものは済ませる**：`just ci`（または `test-core`・`test-web`）。CI の待ち時間を無駄にしない。
-2. push 後、`mcp__github__actions_list`（owner `08th-MS-Team`, repo `rustmd`, 対象ブランチ）で最新の `ci` 実行を探す。
+2. push 後、最新の `ci` 実行を探す（`gh run list`、または `mcp__github__actions_list`（owner `08th-MS-Team`, repo `rustmd`, 対象ブランチ））。
    - 実行中なら、待つ間に他の作業を進める。短い間隔のポーリングや sleep はしない。ビルドは数分かかるので、待つ場合は ScheduleWakeup 等で 5 分程度空けて 1 回確認する。
-3. 失敗したら `mcp__github__get_job_logs` で失敗ジョブのログだけを取得し、全文を読まずに以下で絞り込む：
+3. 失敗したら `gh run view --log-failed`（または `mcp__github__get_job_logs`）で失敗ジョブのログだけを取得し、全文を読まずに以下で絞り込む：
    - rustc / リンカ：`error\[E\d+\]`、`error: linking with`、`LNK\d+`
    - build.rs / rc.exe：`failed to run custom build command`、`RC\d+`、`RC.EXE failed`
    - テスト：`FAILED`、`panicked at`
