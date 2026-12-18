@@ -7,7 +7,16 @@
 // Pure logic (no worker / DOM APIs) so it can be unit-tested.
 import type { MarkdownIt, StateCore, Token } from 'markdown-it';
 import type { Heading, RenderedBlock } from '../protocol';
-import { hasDanglingMath, hashString, headingOf, lineStarts, parseDoc, type ParsedDoc, type Patch } from './blocks';
+import {
+  hasDanglingMath,
+  hashString,
+  headingOf,
+  lineStarts,
+  matchEnds,
+  parseDoc,
+  type ParsedDoc,
+  type Patch,
+} from './blocks';
 
 /** What the worker keeps per tab between requests. */
 export interface DocState {
@@ -129,16 +138,6 @@ function render(md: MarkdownIt, doc: ParsedDoc, k: number, lineOffset: number): 
   return { html, line: b.line + lineOffset, endLine: b.endLine + lineOffset };
 }
 
-/** Prefix / suffix of equal keys, like `diffBlocks`. */
-function matchEnds(prev: ArrayLike<number>, next: ArrayLike<number>): { prefix: number; suffix: number } {
-  const max = Math.min(prev.length, next.length);
-  let prefix = 0;
-  while (prefix < max && prev[prefix] === next[prefix]) prefix++;
-  let suffix = 0;
-  while (suffix < max - prefix && prev[prev.length - 1 - suffix] === next[next.length - 1 - suffix]) suffix++;
-  return { prefix, suffix };
-}
-
 function lineDeltaFrom(prev: DocState | null, lineCount: number): number {
   return lineCount - (prev ? prev.starts.length - 1 : 1);
 }
@@ -158,13 +157,16 @@ function fullUpdate(md: MarkdownIt, prev: DocState | null, text: string, starts:
     fullOnly: doc.openEnds,
     danglingMath: doc.danglingMath,
   };
-  const { prefix, suffix } = matchEnds(prev ? prev.keys : [], state.keys);
+  const lineCount = starts.length - 1;
+  const lineDelta = lineDeltaFrom(prev, lineCount);
+  const { prefix, suffix } = prev
+    ? matchEnds(prev.keys, prev.lines, state.keys, state.lines, lineDelta)
+    : { prefix: 0, suffix: 0 };
   const blocks: RenderedBlock[] = [];
   for (let k = prefix; k < state.keys.length - suffix; k++) blocks.push(render(md, doc, k, 0));
-  const lineCount = starts.length - 1;
   return {
     state,
-    patch: { prefix, suffix, lineDelta: lineDeltaFrom(prev, lineCount), blocks },
+    patch: { prefix, suffix, lineDelta, blocks },
     lineCount,
     mode: 'full',
   };
@@ -522,14 +524,17 @@ function wholeUpdate(
   if (text.length >= sliceChars * 2) {
     const sliced = parseInSlices(md, text, starts, sliceChars);
     if (sliced) {
-      const { prefix, suffix } = matchEnds(prev ? prev.keys : [], sliced.state.keys);
       const lineCount = starts.length - 1;
+      const lineDelta = lineDeltaFrom(prev, lineCount);
+      const { prefix, suffix } = prev
+        ? matchEnds(prev.keys, prev.lines, sliced.state.keys, sliced.state.lines, lineDelta)
+        : { prefix: 0, suffix: 0 };
       return {
         state: sliced.state,
         patch: {
           prefix,
           suffix,
-          lineDelta: lineDeltaFrom(prev, lineCount),
+          lineDelta,
           blocks: sliced.blocks.slice(prefix, sliced.blocks.length - suffix),
         },
         lineCount,
@@ -666,7 +671,7 @@ function partialUpdate(
       ends[count - 1] = end;
     }
 
-    const { prefix, suffix } = matchEnds(prev.keys, keys);
+    const { prefix, suffix } = matchEnds(prev.keys, prev.lines, keys, lines, lineDelta);
     // Everything outside the window is unchanged, so the replaced range lies inside it.
     if (prefix < ws || count - suffix > ws + wn) return null;
     const blocks: RenderedBlock[] = [];

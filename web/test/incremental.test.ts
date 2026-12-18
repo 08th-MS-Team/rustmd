@@ -12,7 +12,7 @@ const opts = { minChars: 0 };
 /** Block HTML of the whole document, by a full parse. */
 function fullHtml(text: string): string[] {
   const doc = parseDoc(md, text);
-  return diffBlocks(md, doc, [], 1, 1).blocks.map((b) => b.html);
+  return diffBlocks(md, doc, null, 1, 1).blocks.map((b) => b.html);
 }
 
 /** Applies a patch to the previous block HTML list, as the preview does. */
@@ -21,6 +21,18 @@ function apply(prev: string[], patch: { prefix: number; suffix: number; blocks: 
     ...prev.slice(0, patch.prefix),
     ...patch.blocks.map((b) => b.html),
     ...prev.slice(prev.length - patch.suffix),
+  ];
+}
+
+/** Applies a patch to the preview's block start lines, as `Preview.apply` does (prefix kept, suffix shifted). */
+function applyLines(
+  prev: number[],
+  patch: { prefix: number; suffix: number; lineDelta: number; blocks: { line: number }[] },
+): number[] {
+  return [
+    ...prev.slice(0, patch.prefix),
+    ...patch.blocks.map((b) => b.line),
+    ...prev.slice(prev.length - patch.suffix).map((l) => l + patch.lineDelta),
   ];
 }
 
@@ -232,6 +244,7 @@ describe('updateDoc', () => {
       let text = fixture;
       let state = updateDoc(md, null, text, opts).state;
       let html = fullHtml(text);
+      let lines = Array.from(state.lines);
       for (let step = 0; step < 200; step++) {
         const pos = Math.floor(random() * (text.length + 1));
         const kind = random();
@@ -255,6 +268,8 @@ describe('updateDoc', () => {
         expect(r.state.headings, ctx).toEqual(doc.headings);
         html = apply(html, r.patch);
         expect(html, ctx).toEqual(fullHtml(next));
+        lines = applyLines(lines, r.patch);
+        expect(lines, ctx).toEqual(Array.from(r.state.lines));
         expect(
           r.patch.blocks.map((b) => [b.line, b.endLine]),
           ctx,
@@ -265,5 +280,80 @@ describe('updateDoc', () => {
     }
     // Most edits must take the incremental path, or the test proves nothing.
     expect(partial).toBeGreaterThan(200);
+  });
+
+  it('keeps the preview lines right when blank lines between blocks are removed (issue example)', () => {
+    const base = 'para\n\n\n- [ ] a\n- [ ] b\n';
+    const first = updateDoc(md, null, base, opts);
+    const text = 'para\n\n- [ ] a\n- [ ] b\n';
+    const r = updateDoc(md, first.state, text, opts);
+    expectSameAsFull(r.state, text);
+    // Nothing is replaced: the list only moves up one line.
+    expect(r.patch).toMatchObject({ prefix: 1, suffix: 1, lineDelta: -1, blocks: [] });
+    expect(applyLines(Array.from(first.state.lines), r.patch)).toEqual(Array.from(r.state.lines));
+  });
+
+  it('adds and removes blank lines in a large document without replacing blocks or re-parsing it all', () => {
+    const base = Array.from({ length: 2000 }, (_, i) => `## H${i}\n\npara ${i}\n`).join('\n');
+    let state = updateDoc(md, null, base, opts).state;
+    let lines = Array.from(state.lines);
+    let text = base;
+    for (const [needle, repl] of [
+      ['para 500\n', 'para 500\n\n\n'],
+      ['para 1500\n\n', 'para 1500\n'],
+      ['## H1\n', '\n## H1\n'],
+      ['para 1999\n', 'para 1999\n\n\n'],
+    ] as const) {
+      const next = text.replace(needle, repl);
+      expect(next).not.toBe(text);
+      const r = updateDoc(md, state, next, opts);
+      expect(r.mode).toBe('partial');
+      expect(r.patch.blocks).toEqual([]);
+      expectSameAsFull(r.state, next);
+      lines = applyLines(lines, r.patch);
+      expect(lines).toEqual(Array.from(r.state.lines));
+      text = next;
+      state = r.state;
+    }
+  });
+
+  it('applies patches to the preview lines after random edits that add and remove blank lines', () => {
+    const random = rng(2026);
+    const unit = (i: number) =>
+      i % 3 === 0 ? `# H${i}\n` : i % 3 === 1 ? `- [ ] t${i}\n- [ ] u${i}\n` : `para ${i}\n`;
+    const base = Array.from({ length: 60 }, (_, i) => unit(i)).join('\n');
+    let text = base;
+    let state = updateDoc(md, null, text, opts).state;
+    let lines = Array.from(state.lines);
+    let html = fullHtml(text);
+    let partial = 0;
+    for (let step = 0; step < 300; step++) {
+      let next: string;
+      const blank = /\n\n/g;
+      const spots: number[] = [];
+      for (let m = blank.exec(text); m; m = blank.exec(text)) spots.push(m.index);
+      const kind = random();
+      if (kind < 0.4 || spots.length === 0) {
+        const pos = spots.length ? spots[Math.floor(random() * spots.length)]! + 1 : Math.floor(random() * text.length);
+        next = text.slice(0, pos) + '\n'.repeat(1 + Math.floor(random() * 3)) + text.slice(pos);
+      } else if (kind < 0.8) {
+        const pos = spots[Math.floor(random() * spots.length)]!;
+        next = text.slice(0, pos) + text.slice(pos + 1);
+      } else {
+        const pos = Math.floor(random() * (text.length + 1));
+        next = text.slice(0, pos) + EDIT_SNIPPETS[Math.floor(random() * EDIT_SNIPPETS.length)] + text.slice(pos);
+      }
+      const r = updateDoc(md, state, next, opts);
+      if (r.mode === 'partial') partial++;
+      const ctx = `step ${step}`;
+      expectSameAsFull(r.state, next);
+      lines = applyLines(lines, r.patch);
+      expect(lines, ctx).toEqual(Array.from(r.state.lines));
+      html = apply(html, r.patch);
+      expect(html, ctx).toEqual(fullHtml(next));
+      text = next;
+      state = r.state;
+    }
+    expect(partial).toBeGreaterThan(150);
   });
 });

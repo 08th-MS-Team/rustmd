@@ -14,7 +14,7 @@ const render = (text: string, prevText?: string) => {
   const patch = diffBlocks(
     md,
     doc,
-    prev ? prev.blocks.map((b) => b.key) : [],
+    prev ? { keys: prev.blocks.map((b) => b.key), lines: prev.blocks.map((b) => b.line) } : null,
     prev ? countLines(prevText!) : 1,
     countLines(text),
   );
@@ -79,6 +79,11 @@ describe('diffBlocks', () => {
     expect(patch.prefix + patch.suffix).toBe(2);
     expect(patch.blocks).toEqual([]);
     expect(patch.lineDelta).toBe(-2);
+  });
+
+  it('keeps only blocks whose line is unchanged as the prefix; the rest shift as the suffix', () => {
+    const { patch } = render('para\n\n- [ ] a\n- [ ] b\n', 'para\n\n\n- [ ] a\n- [ ] b\n');
+    expect(patch).toEqual({ prefix: 1, suffix: 1, lineDelta: -1, blocks: [] });
   });
 
   it('produces an empty patch for unchanged text', () => {
