@@ -113,3 +113,29 @@ pub fn markdown_link_for(base_dir: &str, target: &str, image: bool) -> String {
     let name = file_name(target).replace('[', "\\[").replace(']', "\\]");
     format!("[{name}]({url})")
 }
+
+/// Decodes %XX in a link target and drops "#fragment" / "?query"; `/` becomes `\`. Invalid UTF-8 after decoding
+/// is replaced (U+FFFD).
+pub fn decode_link_path(href: &str) -> String {
+    let href = &href[..href.find(['#', '?']).unwrap_or(href.len())];
+    let b = href.as_bytes();
+    let hex_value = |c: u8| match c {
+        b'0'..=b'9' => Some(c - b'0'),
+        _ if (b'a'..=b'f').contains(&(c | 0x20)) => Some((c | 0x20) - b'a' + 10),
+        _ => None,
+    };
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let (Some(h), Some(l)) = (hex_value(b[i + 1]), hex_value(b[i + 2])) {
+                out.push(h * 16 + l);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(if b[i] == b'/' { b'\\' } else { b[i] });
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}

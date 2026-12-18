@@ -29,7 +29,7 @@ use rustmd_core::paste_image::{
     decode_base64, image_extension, paste_image_directory, paste_image_file_name, Stamp,
     MAX_PASTE_IMAGE_BYTES,
 };
-use rustmd_core::path_util::{file_name, markdown_link_for, parent_directory};
+use rustmd_core::path_util::{decode_link_path, file_name, markdown_link_for, parent_directory};
 use rustmd_core::session::{parse_session, serialize_session, Session, SessionTab};
 use rustmd_core::settings::{
     add_recent_file, has_document_extension, has_image_extension, page_setup, remove_recent_file,
@@ -110,6 +110,14 @@ use crate::util::{
 };
 use crate::web_host::{Callbacks, WebHost};
 
+mod win_fs;
+pub(crate) use self::win_fs::data_directory;
+use self::win_fs::*;
+mod bridge_json;
+use self::bridge_json::*;
+mod shell;
+use self::shell::*;
+
 pub const WINDOW_CLASS: PCWSTR = w!("rustmd.MainWindow");
 /// WM_COPYDATA dwData for "open these files" sent by a second instance (UTF-16 paths separated by '\n').
 pub const COPY_DATA_OPEN_FILES: usize = 0x4D44_5631; // "MDV1"
@@ -167,71 +175,6 @@ fn changed_on_disk(doc: &Document) -> bool {
     now.exists && now != doc.stamp
 }
 
-/// <exe dir>\rustmd.data, or %LOCALAPPDATA%\rustmd when the exe folder is read-only (design doc 3.3).
-/// Holds the WebView2 profile and session.json.
-pub fn data_directory() -> &'static str {
-    static DIR: OnceLock<String> = OnceLock::new();
-    DIR.get_or_init(|| {
-        let portable = format!("{}\\rustmd.data", exe_directory());
-        let created =
-            std::fs::create_dir(&portable).is_ok() || std::path::Path::new(&portable).is_dir();
-        if created {
-            let probe = format!("{portable}\\.write-test");
-            if std::fs::write(&probe, b"").is_ok() {
-                let _ = std::fs::remove_file(&probe);
-                return portable;
-            }
-        }
-        match std::env::var("LOCALAPPDATA") {
-            Ok(local) if !local.is_empty() => {
-                let base = format!("{local}\\rustmd");
-                let _ = std::fs::create_dir(&base);
-                base
-            }
-            _ => portable,
-        }
-    })
-}
-
-fn full_path(path: &str) -> String {
-    let w = wide(path);
-    let mut buffer = vec![0u16; 260 * 4];
-    let n = unsafe { GetFullPathNameW(PCWSTR(w.as_ptr()), Some(&mut buffer), None) } as usize;
-    if n > 0 && n < buffer.len() {
-        String::from_utf16_lossy(&buffer[..n])
-    } else {
-        path.to_owned()
-    }
-}
-
-fn same_path(a: &str, b: &str) -> bool {
-    equal_ignore_case(a, b)
-}
-
-fn attributes(path: &str) -> u32 {
-    let w = wide(path);
-    unsafe { GetFileAttributesW(PCWSTR(w.as_ptr())) }
-}
-
-fn exists(path: &str) -> bool {
-    attributes(path) != INVALID_FILE_ATTRIBUTES
-}
-
-fn is_directory(path: &str) -> bool {
-    let a = attributes(path);
-    a != INVALID_FILE_ATTRIBUTES && a & FILE_ATTRIBUTE_DIRECTORY.0 != 0
-}
-
-/// Entries of a folder for path completion (design doc 6.10): hidden and system files are left out.
-/// None when the folder cannot be read.
-fn list_folder(path: &str) -> Option<Vec<DirEntryInfo>> {
-    // Enough to fill the list after filtering; a folder with more is cut short rather than read whole.
-    const SCAN_LIMIT: usize = 5000;
-    let mut entries = read_folder(path, SCAN_LIMIT, |_, _| true)?;
-    sort_entries(&mut entries);
-    Some(entries)
-}
-
 /// "保存(&S)..." -> "保存" for tooltips.
 pub(crate) fn plain_title(mut title: String) -> String {
     if let Some(paren) = title.find("(&") {
@@ -241,31 +184,6 @@ pub(crate) fn plain_title(mut title: String) -> String {
         title.pop();
     }
     title.replace('&', "")
-}
-
-/// Decodes %XX in a link target and drops "#fragment" / "?query".
-fn decode_link_path(href: &str) -> String {
-    let href = &href[..href.find(['#', '?']).unwrap_or(href.len())];
-    let b = href.as_bytes();
-    let hex_value = |c: u8| match c {
-        b'0'..=b'9' => Some(c - b'0'),
-        _ if (b'a'..=b'f').contains(&(c | 0x20)) => Some((c | 0x20) - b'a' + 10),
-        _ => None,
-    };
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() {
-            if let (Some(h), Some(l)) = (hex_value(b[i + 1]), hex_value(b[i + 2])) {
-                out.push(h * 16 + l);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(if b[i] == b'/' { b'\\' } else { b[i] });
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Windows "app mode" (Settings > Personalization > Colors).
@@ -284,144 +202,6 @@ fn system_uses_dark_theme() -> bool {
         )
     };
     status == ERROR_SUCCESS && value == 0
-}
-
-/// UTF-8 text file, BOM dropped. Empty when missing.
-fn read_text_file(path: &str) -> String {
-    match read_file(path) {
-        Ok(bytes) => {
-            let body = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-            String::from_utf8_lossy(body).into_owned()
-        }
-        Err(_) => String::new(),
-    }
-}
-
-fn is_relative_path(path: &str) -> bool {
-    let b = path.as_bytes();
-    !(b.len() >= 2 && (b[1] == b':' || (b[0] == b'\\' && b[1] == b'\\')))
-}
-
-/// Puts a copy of `data` on the open clipboard. The memory is owned here until SetClipboardData
-/// succeeds; after that the clipboard owns it and it must not be freed.
-fn put_clipboard_data(format: u32, data: &[u8]) {
-    unsafe {
-        let Ok(memory) = GlobalAlloc(GMEM_MOVEABLE, data.len()) else {
-            return;
-        };
-        let p = GlobalLock(memory);
-        if p.is_null() {
-            let _ = GlobalFree(Some(memory));
-            return;
-        }
-        std::ptr::copy_nonoverlapping(data.as_ptr(), p as *mut u8, data.len());
-        let _ = GlobalUnlock(memory);
-        if SetClipboardData(format, Some(windows::Win32::Foundation::HANDLE(memory.0))).is_err() {
-            let _ = GlobalFree(Some(memory));
-        }
-    }
-}
-
-fn utf16_bytes_with_nul(text: &str) -> Vec<u8> {
-    wide(text).iter().flat_map(|c| c.to_le_bytes()).collect()
-}
-
-fn copy_to_clipboard(owner: HWND, text: &str) {
-    unsafe {
-        if OpenClipboard(Some(owner)).is_err() {
-            return;
-        }
-        let _ = EmptyClipboard();
-        put_clipboard_data(CF_UNICODETEXT.0 as u32, &utf16_bytes_with_nul(text));
-        let _ = CloseClipboard();
-    }
-}
-
-fn shell_open(owner: HWND, file: &str, args: Option<&str>) {
-    let file = wide(file);
-    let args = args.map(wide);
-    unsafe {
-        ShellExecuteW(
-            Some(owner),
-            w!("open"),
-            PCWSTR(file.as_ptr()),
-            args.as_ref().map_or(PCWSTR::null(), |a| PCWSTR(a.as_ptr())),
-            PCWSTR::null(),
-            SW_SHOWNORMAL,
-        );
-    }
-}
-
-fn int_of(v: &Value) -> Option<i64> {
-    if v.is_i64() || v.is_u64() {
-        v.as_i64()
-    } else {
-        None
-    }
-}
-
-/// Writes one pasted image into `dir` (created if missing) under a new name and returns its path.
-/// Existing files are never overwritten: a taken name moves on to "-2", "-3", ...
-fn save_pasted_image(dir: &str, data: &str, stamp: Stamp) -> Result<String, String> {
-    let bytes = decode_base64(data).ok_or("not base64")?;
-    if bytes.len() > MAX_PASTE_IMAGE_BYTES {
-        return Err(format!("{} bytes is too large", bytes.len()));
-    }
-    let ext = image_extension(&bytes).ok_or("not a PNG / JPEG / GIF / WebP / BMP image")?;
-    std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
-    for n in 1..10_000 {
-        let path = format!("{dir}\\{}", paste_image_file_name(stamp, ext, n));
-        let file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path);
-        match file {
-            Ok(mut file) => {
-                use std::io::Write;
-                if let Err(e) = file.write_all(&bytes) {
-                    drop(file);
-                    let _ = std::fs::remove_file(&path);
-                    return Err(format!("{path}: {e}"));
-                }
-                return Ok(path);
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(format!("{path}: {e}")),
-        }
-    }
-    Err(format!("{dir}: no free file name"))
-}
-
-/// `params[key]` as an int when it is one (nlohmann's `value(key, default)` for ints).
-fn int_or(p: &Value, key: &str, default: i32) -> i32 {
-    p.get(key).and_then(int_of).map_or(default, |v| {
-        v.clamp(i32::MIN as i64, i32::MAX as i64) as i32
-    })
-}
-
-fn f64_or(p: &Value, key: &str, default: f64) -> f64 {
-    p.get(key).and_then(Value::as_f64).unwrap_or(default)
-}
-
-fn bool_or(p: &Value, key: &str, default: bool) -> bool {
-    p.get(key).and_then(Value::as_bool).unwrap_or(default)
-}
-
-fn str_of<'a>(p: &'a Value, key: &str) -> Option<&'a str> {
-    p.get(key).and_then(Value::as_str)
-}
-
-fn message_box(owner: HWND, text: &str, flags: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
-    let text = wide(text);
-    let title = wide(&s(IDS_APP_NAME));
-    unsafe {
-        MessageBoxW(
-            Some(owner),
-            PCWSTR(text.as_ptr()),
-            PCWSTR(title.as_ptr()),
-            flags,
-        )
-    }
 }
 
 struct Document {
