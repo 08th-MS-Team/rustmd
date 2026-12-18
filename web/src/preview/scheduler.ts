@@ -41,6 +41,15 @@ export class RenderScheduler {
     this.lastCost = 0;
   }
 
+  /** The tab was closed: nothing will be rendered any more, so whoever waits in `whenIdle()` is let go. */
+  dispose(): void {
+    this.busy = false;
+    this.dirty = false;
+    const waiters = this.waiters;
+    this.waiters = [];
+    for (const w of waiters) w();
+  }
+
   /**
    * The render started by `host.start()` is on screen. `costMs` is what a typical re-render costs (the worker
    * time; the one-off cost of filling an empty preview is deliberately not counted) and drives the debounce.
