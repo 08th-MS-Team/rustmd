@@ -4,7 +4,7 @@
 |---|---|
 | 文書 | 概要設計書（基本設計） |
 | 文書の版 | 1.0（Rust 版。C++ 版 mdview 0.4.0（M7）の移植） |
-| 対象のアプリの版 | 0.5.1（`Cargo.toml` の `[workspace.package] version`） |
+| 対象のアプリの版 | 0.5.2（`Cargo.toml` の `[workspace.package] version`） |
 | 作成日 | 2026-11-16 |
 | 最終更新 | 2026-12-18 |
 | 対象 | rustmd — Windows 向けポータブル Markdown エディタ |
@@ -901,6 +901,7 @@ M7 以降に追加：
 - v0.4.0（PR #16）：閉じたタブを開き直す（6.2）、ショートカット一覧（8.1）。
 - v0.5.0（PR #18〜#36）：プレビュー内検索（6.10）、画像の貼り付け（6.6）、表の編集（6.10）、挿入メニューと全画面表示（4.3）、URL の貼り付け（6.10）、コマンドパレット（6.11）、目次と絵文字（6.7、6.10）、パスの補完と切れたリンク（6.10）、集中モード（6.12）、ファイル一覧（6.5.1）。
 - v0.5.1（PR #43）：手すきになった Worker の GC（6.4）。
+- v0.5.2（PR #79〜#88）：新しい機能はなく、不具合の修正（未保存の編集が消える経路、プレビューの行番号のずれと描画失敗からの回復、印刷・PDF の失敗の通知など）と、`main_window` の子モジュールへの分割（5.1）。
 
 Rust 版：上の M1〜M7 を C++ 版から移植した（3.5）。Linux では `crates/core` のテスト、`web/` の test-web・check-preview、`src-win` の Windows ターゲットでの型検査が通ることに加え、xwin で取得した MSVC の CRT と Windows SDK、llvm-rc、lld-link で x64・ARM64 の exe をリンクできること（依存 DLL は OS 標準だけで WebView2Loader.dll と VC++ ランタイムを含まない、リソースがそろう）を確かめた（test-core スキルの「Windows 向けのリンク」）。Windows CI（PR #1、windows-latest）では `build.cmd --test` が通り、exe が起動して WebView2 がページを読み込み、文書の描画（`first.render`）まで届いた。計測値（初回の CI の値。今は CI が main の値を保存して比べる）：
 
