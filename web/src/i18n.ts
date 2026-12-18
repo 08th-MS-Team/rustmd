@@ -50,6 +50,13 @@ export function previewStoppedText(language: Language, chars: number, max: numbe
         'Change the limit with [Preview] MaxChars in rustmd.ini (0 = no limit).';
 }
 
+/** Shown in the preview when rendering failed twice in a row (design doc 6.4); the next edit tries again. */
+export function previewFailedText(language: Language): string {
+  return language === 'ja'
+    ? 'プレビューを作れませんでした。文書を編集すると、もう一度作ります。'
+    : 'The preview could not be rendered. Edit the document to try again.';
+}
+
 /** Export and copy as HTML need the preview, which is off for a document longer than `[Preview] MaxChars`. */
 export function exportStoppedText(language: Language): string {
   return language === 'ja'
