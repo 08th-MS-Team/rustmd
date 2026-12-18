@@ -24,7 +24,7 @@ tools/run-logged.sh win-clippy cargo clippy -p rustmd --target x86_64-pc-windows
 ```
 
 - `win-clippy` は Linux 上の型検査だけで、リソースのコンパイルとリンクはしない（`src-win/build.rs` は Windows のホストでだけ npm・pack-assets.ps1・rc.exe を動かす）。ターゲットが無ければ `rustup target add x86_64-pc-windows-msvc`。
-- 依存クレートを変えたら `python3 tools/rust-notices.py` で `THIRD-PARTY-NOTICES.txt` の Rust 節を作り直す（`--check` で差分検出。`aarch64-pc-windows-msvc` のターゲットも要る）。
+- 依存クレートを変えたら `just notices`（または `python3 tools/rust-notices.py`。Windows 実機では `python`）で `THIRD-PARTY-NOTICES.txt` の Rust 節を作り直す（`--check` で差分検出）。`rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc` で両方のターゲットを入れておく（CLAUDE.md と同じ）。
 - 失敗したら、出力された末尾で足りなければ `build/logs/core-*.log` を読む。
 
 ## Windows 向けのリンク（任意。exe をこのコンテナで作って確かめる）
