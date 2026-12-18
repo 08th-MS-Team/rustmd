@@ -16,7 +16,7 @@ BEGIN
     IDS_ERR_SAVE "ファイルを保存できませんでした。編集内容は保持されています。\n%1\n\n%2"
     IDS_ERR_DECODE "ファイルの文字コードを変換できませんでした。\n%1"
     IDS_ERR_TOO_LARGE "ファイルが大きすぎるため開けません。\n%1"
-    IDS_ERR_WEBVIEW_MISSING "Microsoft Edge WebView2 Runtime が見つかりません。\n\nhttps://developer.microsoft.com/microsoft-edge/webview2/ から Evergreen Runtime をインストールするか、Fixed Version Runtime を配置してください（README を参照）。"
+    IDS_ERR_WEBVIEW_MISSING "Microsoft Edge WebView2 Runtime が見つかりません。\n\nhttps://developer.microsoft.com/microsoft-edge/webview2/ から Evergreen Runtime をインストールしてください（Windows 11 には標準で入っています）。"
     IDS_ERR_WEBVIEW_INIT "WebView2 の初期化に失敗しました。(0x%1)"
     IDS_WARN_LOSSY "この文字コードでは表現できない文字が含まれています。該当する文字は「?」に置き換えて保存されます。続行しますか？"
     IDS_FILTER_MARKDOWN "Markdown (*.md;*.markdown;*.mdown;*.mkd)"
@@ -97,6 +97,8 @@ BEGIN
     IDS_FILES_REFRESH "最新の状態にする(&R)"
     IDS_WARN_RESCUED "保存していない編集内容（数秒前に控えたもの）を次のファイルに書き出しました:\n%1"
     IDS_SHUTDOWN_UNSAVED "保存していない文書があります"
+    IDS_ERR_OPEN_IN_OTHER_TAB "このファイルは別のタブで開いています。そのタブを閉じてから保存してください。\n%1"
+    IDS_STATUS_RELOAD_FAILED "外部で変更されたファイルを読み込めませんでした。次の確認で読み直します: %1"
     IDS_CONFIRM_RELOAD_COMMAND "「%1」をファイルから読み直しますか？\n\n保存していない編集内容は失われます（元に戻すで戻せます）。"
 END
 

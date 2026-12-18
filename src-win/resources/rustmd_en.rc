@@ -11,7 +11,7 @@ BEGIN
     IDS_ERR_SAVE "Could not save the file. Your edits are kept.\n%1\n\n%2"
     IDS_ERR_DECODE "Could not convert the character encoding of the file.\n%1"
     IDS_ERR_TOO_LARGE "The file is too large to open.\n%1"
-    IDS_ERR_WEBVIEW_MISSING "Microsoft Edge WebView2 Runtime was not found.\n\nInstall the Evergreen Runtime from https://developer.microsoft.com/microsoft-edge/webview2/ or place a Fixed Version Runtime (see README)."
+    IDS_ERR_WEBVIEW_MISSING "Microsoft Edge WebView2 Runtime was not found.\n\nInstall the Evergreen Runtime from https://developer.microsoft.com/microsoft-edge/webview2/ (Windows 11 includes it)."
     IDS_ERR_WEBVIEW_INIT "WebView2 failed to initialize. (0x%1)"
     IDS_WARN_LOSSY "Some characters cannot be represented in this encoding. They will be saved as ""?"". Continue?"
     IDS_FILTER_MARKDOWN "Markdown (*.md;*.markdown;*.mdown;*.mkd)"
@@ -92,6 +92,8 @@ BEGIN
     IDS_FILES_REFRESH "&Refresh"
     IDS_WARN_RESCUED "Unsaved edits (as copied a few seconds earlier) were written to these files:\n%1"
     IDS_SHUTDOWN_UNSAVED "There are unsaved documents"
+    IDS_ERR_OPEN_IN_OTHER_TAB "This file is open in another tab. Close that tab before saving.\n%1"
+    IDS_STATUS_RELOAD_FAILED "Could not read the file changed by another program; trying again at the next check: %1"
     IDS_CONFIRM_RELOAD_COMMAND "Reload ""%1"" from the file?\n\nUnsaved edits will be lost (Undo brings them back)."
 END
 

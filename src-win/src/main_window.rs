@@ -121,6 +121,7 @@ const MSG_CHECK_FILES: u32 = WM_APP + 3; // look for documents changed on disk
 const MSG_RECOVER: u32 = WM_APP + 4; // the WebView2 browser / renderer process died
 const MSG_FOCUS_DOCUMENT: u32 = WM_APP + 5; // give the keyboard to the page (after an outline click)
 const MSG_OPEN_SIDEBAR_FILE: u32 = WM_APP + 6; // open `sidebar_open` (clicked in the file list)
+const MSG_SHOW_ERRORS: u32 = WM_APP + 7; // show `deferred_errors` (raised inside a WebView2 event)
 const TIMER_FILE_CHECK: usize = 1;
 const TIMER_EXIT: usize = 2; // the page did not answer session.get in time
 const TIMER_SNAPSHOT: usize = 3;
@@ -129,6 +130,11 @@ const SNAPSHOT_MS: u32 = 5000;
 const MAX_CRASHES_PER_MINUTE: usize = 3;
 
 const FILE_CHECK_MS: u32 = 2000;
+/// While the window is in the background the timer checks the files only this often (activation checks at once).
+const BACKGROUND_FILE_CHECK_MS: u64 = 10_000;
+/// A file whose check took this long is not checked again for SLOW_FILE_RETRY_MS (the check runs on the UI thread).
+const SLOW_FILE_CHECK_MS: u64 = 500;
+const SLOW_FILE_RETRY_MS: u64 = 60_000;
 const EXIT_TIMEOUT_MS: u32 = 3000;
 
 fn menu_title(menu: Menu) -> u32 {
@@ -444,6 +450,8 @@ struct Document {
     /// `rev` the snapshot was taken at.
     snapshot_rev: i32,
     snapshot_tick: u64,
+    /// GetTickCount64 before which the external change check skips this file (its last check was slow).
+    check_after: u64,
 }
 
 impl Document {
@@ -467,6 +475,7 @@ impl Document {
             rev: 0,
             snapshot_rev: -1,
             snapshot_tick: 0,
+            check_after: 0,
         }
     }
 }
@@ -570,7 +579,12 @@ pub struct MainWindow {
     /// The page was ready at least once, so the documents of the last session have been opened again.
     /// Until then session.json is left alone: writing it would replace the last session with nothing.
     session_loaded: bool,
+    /// Errors raised inside a WebView2 event handler, shown from the message loop (MSG_SHOW_ERRORS): a message box
+    /// there would run a nested loop inside the event.
+    deferred_errors: Vec<String>,
     crash_times: VecDeque<u64>,
+    /// GetTickCount64 of the last external change check.
+    last_file_check: u64,
     recent_menu: HMENU,
     next_request_id: i64,
     pending_saves: BTreeMap<i64, PendingSave>,
@@ -618,7 +632,9 @@ impl MainWindow {
             checking_files: false,
             recovering: false,
             session_loaded: false,
+            deferred_errors: Vec::new(),
             crash_times: VecDeque::new(),
+            last_file_check: 0,
             recent_menu: HMENU::default(),
             next_request_id: 1,
             pending_saves: BTreeMap::new(),
@@ -760,6 +776,7 @@ impl MainWindow {
             } else {
                 show_command
             };
+            reentrant(self); // WM_SIZE -> layout()
             let _ = ShowWindow(self.hwnd, command);
             let _ = UpdateWindow(self.hwnd);
             log::write("startup: window shown");
@@ -1088,6 +1105,12 @@ impl MainWindow {
                     self.on_process_failed();
                     return zero;
                 }
+                MSG_SHOW_ERRORS => {
+                    for text in std::mem::take(&mut self.deferred_errors) {
+                        self.show_error(&text);
+                    }
+                    return zero;
+                }
                 MSG_FOCUS_DOCUMENT => {
                     self.web.focus();
                     return zero;
@@ -1104,7 +1127,7 @@ impl MainWindow {
                 }
                 WM_TIMER => {
                     match wparam.0 {
-                        TIMER_FILE_CHECK => self.check_external_changes(),
+                        TIMER_FILE_CHECK => self.on_file_check_timer(),
                         TIMER_EXIT => self.complete_exit(None),
                         TIMER_SNAPSHOT => self.take_snapshots(),
                         TIMER_AUTO_SAVE => self.auto_save(),
@@ -1694,6 +1717,12 @@ impl MainWindow {
                     p.get("dirty").and_then(Value::as_bool),
                 ) {
                     doc.dirty = dirty;
+                    if !dirty {
+                        // Back to the saved text (undo): an older snapshot must not reopen after a crash.
+                        doc.snapshot.clear();
+                        doc.has_snapshot = false;
+                        doc.snapshot_rev = -1;
+                    }
                     self.refresh_tabs();
                     self.update_title();
                 }
@@ -2395,6 +2424,15 @@ impl MainWindow {
                 return false;
             };
             target = chosen;
+            // Two tabs on one file: the one saved last would silently win.
+            if self
+                .docs
+                .iter()
+                .any(|d| d.id != id && same_path(&d.path, &target))
+            {
+                self.show_error(&load_string(IDS_ERR_OPEN_IN_OTHER_TAB, &[&target]));
+                return false;
+            }
         }
         // The text lives in the editor; it is transferred only when saving (design doc 9.2).
         let request_id = self.next_request_id;
@@ -2762,6 +2800,15 @@ impl MainWindow {
 
     // --- External changes (design doc 6.9) ---------------------------------------------------------
 
+    fn on_file_check_timer(&mut self) {
+        let now = unsafe { GetTickCount64() };
+        let foreground = unsafe { GetForegroundWindow() } == self.hwnd;
+        if !foreground && now.saturating_sub(self.last_file_check) < BACKGROUND_FILE_CHECK_MS {
+            return;
+        }
+        self.check_external_changes();
+    }
+
     fn check_external_changes(&mut self) {
         // Not while something else is in progress: a close / save sequence or an earlier question.
         if !self.web_ready
@@ -2773,7 +2820,9 @@ impl MainWindow {
             return;
         }
         self.checking_files = true;
+        self.last_file_check = unsafe { GetTickCount64() };
         let foreground = unsafe { GetForegroundWindow() } == self.hwnd;
+        let tick = unsafe { GetTickCount64() };
         let ids: Vec<i32> = self
             .docs
             .iter()
@@ -2783,7 +2832,23 @@ impl MainWindow {
         let auto_reload = self.config.settings.auto_reload;
         for id in ids {
             let Some(doc) = self.find(id) else { continue };
+            if tick < doc.check_after {
+                continue; // its last check was slow (an unreachable network path, say)
+            }
+            let started = unsafe { GetTickCount64() };
             let now = file_stamp(&doc.path);
+            let took = unsafe { GetTickCount64() } - started;
+            if took >= SLOW_FILE_CHECK_MS {
+                log::write(&format!(
+                    "file check: {} took {took} ms; skipped for {} s",
+                    doc.path,
+                    SLOW_FILE_RETRY_MS / 1000
+                ));
+                if let Some(doc) = self.find_mut(id) {
+                    doc.check_after = tick + SLOW_FILE_RETRY_MS;
+                }
+            }
+            let Some(doc) = self.find(id) else { continue };
             let mut change = classify_change(&doc.stamp, &now, doc.dirty, auto_reload);
             if change == ExternalChange::Restored {
                 change = if auto_reload && !doc.dirty {
@@ -2801,7 +2866,7 @@ impl MainWindow {
                     self.set_status_message(&load_string(IDS_STATUS_FILE_MISSING, &[&path]));
                 }
                 ExternalChange::Reload => {
-                    self.reload_document(id, None);
+                    self.reload_document_quietly(id);
                 }
                 ExternalChange::Ask => {
                     if !foreground {
@@ -2836,6 +2901,16 @@ impl MainWindow {
 
     /// Reads the file again; with `encoding`, decodes it that way instead of detecting the encoding.
     fn reload_document(&mut self, id: i32, encoding: Option<Encoding>) -> bool {
+        self.reload_document_with(id, encoding, false)
+    }
+
+    /// Automatic reload (`[General] AutoReload`): a file that cannot be read now (another program is still
+    /// writing it, say) is reported in the status bar, and its stamp is kept so the next check tries again.
+    fn reload_document_quietly(&mut self, id: i32) -> bool {
+        self.reload_document_with(id, None, true)
+    }
+
+    fn reload_document_with(&mut self, id: i32, encoding: Option<Encoding>, quiet: bool) -> bool {
         if !self.web_ready {
             return false;
         }
@@ -2846,15 +2921,29 @@ impl MainWindow {
             return false;
         }
         let path = doc.path.clone();
-        doc.stamp = file_stamp(&path); // a failure below is reported once, not on every check
+        let stamp = file_stamp(&path);
+        if !quiet {
+            doc.stamp = stamp; // a failure below is reported once, not on every check
+        }
+        let report = |this: &mut MainWindow, text: String| {
+            if quiet {
+                log::write(&format!("auto reload failed: {text}"));
+                this.set_status_message(&load_string(IDS_STATUS_RELOAD_FAILED, &[&path]));
+            } else {
+                this.show_error(&text);
+            }
+        };
         let bytes = match read_file(&path) {
             Ok(b) => b,
             Err(error) => {
-                self.show_error(&if error == ERROR_FILE_TOO_LARGE.0 {
-                    load_string(IDS_ERR_TOO_LARGE, &[&path])
-                } else {
-                    load_string(IDS_ERR_OPEN, &[&path, &error_message(error)])
-                });
+                report(
+                    self,
+                    if error == ERROR_FILE_TOO_LARGE.0 {
+                        load_string(IDS_ERR_TOO_LARGE, &[&path])
+                    } else {
+                        load_string(IDS_ERR_OPEN, &[&path, &error_message(error)])
+                    },
+                );
                 return false;
             }
         };
@@ -2864,12 +2953,13 @@ impl MainWindow {
             None => decode_text(&bytes, Some(&self.legacy_codec), &defaults),
         };
         let Some((text, format)) = decoded else {
-            self.show_error(&load_string(IDS_ERR_DECODE, &[&path]));
+            report(self, load_string(IDS_ERR_DECODE, &[&path]));
             return false;
         };
         let Some(doc) = self.find_mut(id) else {
             return false;
         };
+        doc.stamp = stamp;
         doc.format = format;
         doc.dirty = false;
         // The editor replaces only the changed part, so cursor and scroll position stay (and it can be undone).
@@ -3017,6 +3107,8 @@ impl MainWindow {
                 Box::new(move |this, response| {
                     let Some(d) = this.find_mut(id) else { return };
                     match str_of(&response.data, "text").filter(|_| !response.failed) {
+                        // Saved or undone back to the saved text meanwhile: nothing to keep.
+                        Some(_) if !d.dirty => d.snapshot_rev = -1,
                         Some(text) => {
                             d.snapshot = text.to_owned();
                             d.has_snapshot = true;
@@ -3342,6 +3434,12 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
         self.show_error(&load_string(IDS_ERR_EXPORT, &[path, reason]));
     }
 
+    /// `report_export_error` from inside a WebView2 event handler.
+    fn report_export_error_later(&mut self, path: &str, reason: &str) {
+        self.set_status_message("");
+        self.show_error_later(load_string(IDS_ERR_EXPORT, &[path, reason]));
+    }
+
     /// Shows the export options when [Export] ShowDialog is on. False when cancelled.
     fn ask_export_options(&mut self, kind: ExportKind) -> bool {
         if !self.config.settings.export_settings.show_dialog {
@@ -3489,7 +3587,7 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
                         Box::new(move |hr| {
                             // SAFETY: the window outlives its print preview.
                             unsafe {
-                                (*ptr).show_error(&load_string(IDS_ERR_PRINT, &[&hex(hr.0)]))
+                                (*ptr).show_error_later(load_string(IDS_ERR_PRINT, &[&hex(hr.0)]))
                             };
                         }),
                     );
@@ -3509,7 +3607,7 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
                             Some(webview) => this.print_to_pdf(&webview, &target, &title),
                             None => {
                                 this.set_status_message("");
-                                this.show_error(&load_string(IDS_ERR_PRINT, &[&hex(hr.0)]));
+                                this.show_error_later(load_string(IDS_ERR_PRINT, &[&hex(hr.0)]));
                             }
                         }
                     }),
@@ -3521,10 +3619,11 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
         );
     }
 
+    /// Called from the print view's ready callback, inside a WebView2 event: errors are shown later.
     fn print_to_pdf(&mut self, webview: &ICoreWebView2, path: &str, title: &str) {
         let fail = |this: &mut MainWindow, hr: HRESULT| {
             this.print_view.finish();
-            this.report_export_error(path, &error_message(hr.0 as u32));
+            this.report_export_error_later(path, &error_message(hr.0 as u32));
         };
         let prepared = (|| unsafe {
             let webview7 = webview.cast::<ICoreWebView2_7>()?;
@@ -3564,8 +3663,10 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
             let this = unsafe { &mut *ptr };
             this.print_view.finish();
             match result {
-                Err(e) => this.report_export_error(&target, &error_message(e.code().0 as u32)),
-                Ok(()) if !ok => this.report_export_error(&target, ""),
+                Err(e) => {
+                    this.report_export_error_later(&target, &error_message(e.code().0 as u32))
+                }
+                Ok(()) if !ok => this.report_export_error_later(&target, ""),
                 Ok(()) => this.set_status_message(&load_string(IDS_STATUS_EXPORTED, &[&target])),
             }
             Ok(())
@@ -3805,6 +3906,7 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
                 let _ = AppendMenuW(bar, MF_POPUP, popup.0 as usize, PCWSTR(text.as_ptr()));
             }
             let old = GetMenu(self.hwnd);
+            reentrant(self); // WM_SIZE -> layout()
             let _ = SetMenu(self.hwnd, Some(bar));
             if !old.is_invalid() {
                 let _ = DestroyMenu(old);
@@ -3969,6 +4071,7 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
             );
         }
         let title = wide(&title);
+        reentrant(self); // WM_SETTEXT
         unsafe {
             let _ = SetWindowTextW(self.hwnd, PCWSTR(title.as_ptr()));
         }
@@ -4054,6 +4157,17 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
         log::write(&format!("error: {text}"));
         reentrant(self);
         message_box(self.hwnd, text, MB_OK | MB_ICONERROR);
+    }
+
+    /// `show_error` for code running inside a WebView2 event handler (print view, PrintToPdf completion).
+    fn show_error_later(&mut self, text: String) {
+        log::write(&format!("error (deferred): {text}"));
+        self.deferred_errors.push(text);
+        if self.deferred_errors.len() == 1 {
+            unsafe {
+                let _ = PostMessageW(Some(self.hwnd), MSG_SHOW_ERRORS, WPARAM(0), LPARAM(0));
+            }
+        }
     }
 
     fn show_warning(&mut self, text: &str) {
