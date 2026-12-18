@@ -93,6 +93,8 @@ pub const IDS_FILES_PARTIAL: u32 = 84;
 pub const IDS_SIDEBAR_SHOW_FILES: u32 = 85;
 pub const IDS_SIDEBAR_SHOW_OUTLINE: u32 = 86;
 pub const IDS_FILES_REFRESH: u32 = 87;
+pub const IDS_WARN_RESCUED: u32 = 88;
+pub const IDS_SHUTDOWN_UNSAVED: u32 = 89;
 
 // Menu bar popups.
 pub const IDS_MENU_FILE: u32 = 100;

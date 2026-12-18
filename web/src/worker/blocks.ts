@@ -189,21 +189,54 @@ export function hasDanglingMath(text: string, starts: number[], tokens: Token[])
   return false;
 }
 
-/** Computes the patch that turns the block list `prevKeys` into `doc.blocks`, rendering only replaced blocks. */
+/**
+ * Blocks kept by a patch: the longest prefix whose blocks have the same key and start line (the preview keeps their
+ * lines as they are), and the longest suffix whose blocks have the same key and moved by exactly `lineDelta` lines
+ * (the preview shifts them). A key does not include the position, so comparing keys alone would keep a block whose
+ * line changed (a blank line added or removed above it) with its old line in the preview.
+ */
+export function matchEnds(
+  prevKeys: ArrayLike<number>,
+  prevLines: ArrayLike<number>,
+  nextKeys: ArrayLike<number>,
+  nextLines: ArrayLike<number>,
+  lineDelta: number,
+): { prefix: number; suffix: number } {
+  const max = Math.min(prevKeys.length, nextKeys.length);
+  let prefix = 0;
+  while (prefix < max && prevKeys[prefix] === nextKeys[prefix] && prevLines[prefix] === nextLines[prefix]) prefix++;
+  let suffix = 0;
+  while (suffix < max - prefix) {
+    const p = prevKeys.length - 1 - suffix;
+    const n = nextKeys.length - 1 - suffix;
+    if (prevKeys[p] !== nextKeys[n] || prevLines[p]! + lineDelta !== nextLines[n]) break;
+    suffix++;
+  }
+  return { prefix, suffix };
+}
+
+/**
+ * Computes the patch that turns the block list `prev` (null: empty) into `doc.blocks`, rendering only replaced
+ * blocks. The incremental path (`updateDoc`) uses `matchEnds` the same way.
+ */
 export function diffBlocks(
   md: MarkdownIt,
   doc: ParsedDoc,
-  prevKeys: ArrayLike<number>,
+  prev: { keys: ArrayLike<number>; lines: ArrayLike<number> } | null,
   prevLineCount: number,
   lineCount: number,
 ): Patch {
   const next = doc.blocks;
-  const max = Math.min(prevKeys.length, next.length);
-  let prefix = 0;
-  while (prefix < max && prevKeys[prefix] === next[prefix]!.key) prefix++;
-  let suffix = 0;
-  while (suffix < max - prefix && prevKeys[prevKeys.length - 1 - suffix] === next[next.length - 1 - suffix]!.key)
-    suffix++;
+  const lineDelta = lineCount - prevLineCount;
+  const { prefix, suffix } = prev
+    ? matchEnds(
+        prev.keys,
+        prev.lines,
+        next.map((b) => b.key),
+        next.map((b) => b.line),
+        lineDelta,
+      )
+    : { prefix: 0, suffix: 0 };
 
   const blocks: RenderedBlock[] = [];
   for (let k = prefix; k < next.length - suffix; k++) {
@@ -211,7 +244,7 @@ export function diffBlocks(
     const html = md.renderer.render(doc.tokens.slice(b.from, b.to), md.options, doc.env);
     blocks.push({ html, line: b.line, endLine: b.endLine });
   }
-  return { prefix, suffix, lineDelta: lineCount - prevLineCount, blocks };
+  return { prefix, suffix, lineDelta, blocks };
 }
 
 const ATX = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
