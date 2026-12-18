@@ -11,7 +11,7 @@ BEGIN
     IDS_ERR_SAVE "Could not save the file. Your edits are kept.\n%1\n\n%2"
     IDS_ERR_DECODE "Could not convert the character encoding of the file.\n%1"
     IDS_ERR_TOO_LARGE "The file is too large to open.\n%1"
-    IDS_ERR_WEBVIEW_MISSING "Microsoft Edge WebView2 Runtime was not found.\n\nInstall the Evergreen Runtime from https://developer.microsoft.com/microsoft-edge/webview2/ or place a Fixed Version Runtime (see README)."
+    IDS_ERR_WEBVIEW_MISSING "Microsoft Edge WebView2 Runtime was not found.\n\nInstall the Evergreen Runtime from https://developer.microsoft.com/microsoft-edge/webview2/ (Windows 11 includes it)."
     IDS_ERR_WEBVIEW_INIT "WebView2 failed to initialize. (0x%1)"
     IDS_WARN_LOSSY "Some characters cannot be represented in this encoding. They will be saved as ""?"". Continue?"
     IDS_FILTER_MARKDOWN "Markdown (*.md;*.markdown;*.mdown;*.mkd)"
