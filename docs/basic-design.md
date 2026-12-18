@@ -3,8 +3,10 @@
 | 項目 | 内容 |
 |---|---|
 | 文書 | 概要設計書（基本設計） |
-| 版 | 1.0（Rust 版。C++ 版 mdview 0.4.0（M7）の移植） |
+| 文書の版 | 1.0（Rust 版。C++ 版 mdview 0.4.0（M7）の移植） |
+| 対象のアプリの版 | 0.5.1（`Cargo.toml` の `[workspace.package] version`） |
 | 作成日 | 2026-11-16 |
+| 最終更新 | 2026-12-18 |
 | 対象 | rustmd — Windows 向けポータブル Markdown エディタ |
 
 ---
@@ -51,7 +53,7 @@ C++ 版（mdview 0.4.0、M7 まで実装済み）の構成と機能をそのま�
 | 追加ランタイム | 不要（CRT は静的リンク） |
 | 配置 | 任意フォルダ（USB メモリ可）。レジストリ書き込みなし |
 
-> WebView2 Runtime が無い環境向けに、**Fixed Version Runtime** を exe 同梱フォルダに置いて使う方式も設定で選択可能とする（7.3 `[WebView] RuntimePath`）。
+> WebView2 Runtime が無い環境向けの **Fixed Version Runtime**（exe の隣などに置いて使う方式）を設定で選ぶ機能は**未実装**（14 章の候補）。今は Evergreen の Runtime だけを使い、ユーザーデータは `rustmd.data\WebView2` に固定する。
 
 ---
 
@@ -89,7 +91,7 @@ flowchart LR
     CFG[Config / INI]
     KEY[KeyMap]
     IO[FileIO / Encoding]
-    FW[FileWatcher]
+    FW[外部変更の確認<br/>2 秒ごと・アクティブ時]
     EXP[Exporter / Printer]
     PWV[印刷用 WebView2<br/>（非表示・遅延生成）]
     BR[Bridge<br/>JSON メッセージ]
@@ -200,39 +202,42 @@ flowchart LR
 
 | メニュー | 項目 |
 |---|---|
-| ファイル | 新規, 開く, 最近使ったファイル▶, 保存, 名前を付けて保存, すべて保存, 再読込, エンコード指定で再読込▶, エクスポート▶(HTML, PDF), 印刷プレビュー, 印刷, タブを閉じる, 閉じたタブを開き直す, 終了 |
-| 編集 | 元に戻す, やり直し, 切り取り, コピー, 貼り付け, HTML としてコピー, 検索, 置換, 次を検索, 行へ移動, すべて選択 |
-| 表示 | 表示モード▶, サイドバー, ファイル一覧, ツールバー, ステータスバー, スクロール同期, 行番号, 折り返し, 空白文字, vi モード, 集中モード, 全画面表示, ズーム▶, テーマ▶ |
+| ファイル | 新規, 開く, 最近使ったファイル▶, 再読込, エンコード指定で再読込▶, 保存, 名前を付けて保存, すべて保存, HTML エクスポート, PDF エクスポート, 印刷プレビュー, 印刷, タブを閉じる, 閉じたタブを開き直す, 終了 |
+| 編集 | 元に戻す, やり直し, HTML としてコピー, 検索, 置換, すべて選択 |
+| 表示 | 2 画面左右, 2 画面上下, エディタのみ, プレビューのみ, サイドバー, ファイル一覧, ツールバー, ステータスバー, スクロール同期, 行番号, 折り返し, 空白文字, vi モード, 集中モード, 全画面表示, 拡大, 縮小, ズームを元に戻す, テーマ（システムに合わせる・ライト・ダーク）, 次のタブ, 前のタブ |
 | 挿入 | 見出し▶, 太字, 斜体, 取消線, インラインコード, リンク, 画像, 箇条書き, 番号付きリスト, タスクリスト, 引用, コードブロック, 表, 数式ブロック, Mermaid 図, 水平線, 日付 |
 | ツール | コマンドパレット, 設定, 設定ファイルを開く, 設定の再読込, 関連付け▶ |
 | ヘルプ | ショートカット一覧, バージョン情報 |
+
+「▶」はサブメニュー。表示メニューのモード・ズーム・テーマはサブメニューにせず、区切り線で並べる。切り取り・コピー・貼り付け・次を検索（F3）・行へ移動（Ctrl+G）はメニューに無く、CodeMirror の標準のキーで実行する。実際の構成は `crates/core/src/menu.rs`（`menu_layout`）。
 
 ---
 
 ## 5. モジュール構成
 
-### 5.1 ネイティブ（Rust、`src-win/src`）
+### 5.1 ネイティブ（Rust、`src-win/src` と `crates/core`）
 
-| モジュール | 責務 |
+役割の名前は C++ 版のクラス名で、3.2 の図と 6 章の説明もこの名前で書く。Rust 版では役割ごとに 1 つのモジュールにはなっておらず、多くは `main_window.rs`（`MainWindow`）が持つか、OS 非依存の部分が `crates/core` にある。
+
+| 役割（C++ 版のクラス名） | Rust での置き場所 |
 |---|---|
-| `App` | エントリポイント、多重起動制御、コマンドライン解析、メッセージループ |
-| `MainWindow` | トップレベルウィンドウ、子コントロールのレイアウト、メニュー |
-| `Toolbar` | ToolbarWindow32、アイコン（埋め込み SVG→ビットマップ化 or Segoe Fluent Icons） |
-| `TabBar` | タブの描画（オーナードロー）、並べ替え（ドラッグ）、未保存マーク、中クリックで閉じる |
-| `StatusBar` | 行:列、選択数、文字数、エンコード、改行コード、レンダリング時間 |
-| `Sidebar` | アウトライン TreeView、見出しジャンプ、折り畳み、フィルタ。ファイル一覧（`FileTree`、6.5.1）との切り替え |
-| `WebHost` | WebView2 環境/コントローラ生成、資産配信、ナビゲーション制御、アクセラレータキー転送 |
-| `Bridge` | Rust⇔JS の JSON メッセージ送受信・ディスパッチ |
-| `DocumentManager` | タブ＝`Document` の生成・破棄・保存状態管理、セッション保存/復元 |
-| `Document` | パス、エンコード、BOM、改行コード、更新フラグ、最終更新時刻 |
-| `FileIO` | 読み書き、エンコード判定・変換、アトミック保存（一時ファイル→`ReplaceFileW`） |
-| `FileWatcher` | `ReadDirectoryChangesW` による外部変更検知 |
-| `Config` | UTF-8 INI の読込・書込（コメント・未知キー保持） |
-| `KeyMap` | ショートカット定義の解析、コマンド ID への解決 |
-| `CommandRegistry` | 全コマンドの一元管理（メニュー・ツールバー・ショートカットが共通利用） |
-| `Exporter` | HTML 生成、PDF 出力（`PrintToPdf`） |
-| `Printer` | 印刷（`ShowPrintUI` / `Print`） |
-| `ResourceServer` | RCDATA からの資産取得、文書フォルダの画像配信 |
+| `App`：エントリポイント、多重起動制御、コマンドライン解析、メッセージループ | `src-win/src/main.rs`（多重起動は `WM_COPYDATA` で転送） |
+| `MainWindow`：トップレベルウィンドウ、子コントロールのレイアウト、メニュー | `main_window.rs`。メニューの構成は `crates/core/src/menu.rs`、色は `ui_colors.rs`、ダーク表示は `dark_menu.rs` |
+| `Toolbar`：ToolbarWindow32 とアイコン | `toolbar.rs` |
+| `TabBar`：オーナードローのタブ、並べ替え、未保存マーク、中クリックで閉じる | `tab_bar.rs`。閉じたタブの履歴は `crates/core/src/closed_tabs.rs` |
+| `StatusBar`：行:列、選択数、文字数、エンコード、改行コード、レンダリング時間 | `main_window.rs`（`update_status`）。文言は `strings.rs` と STRINGTABLE |
+| `Sidebar`：アウトライン TreeView、見出しジャンプ、折り畳み、フィルタ。ファイル一覧（6.5.1）との切り替え | `sidebar.rs`、`file_tree.rs`。決まりは `crates/core/src/outline.rs`、`file_tree.rs` |
+| `WebHost`：WebView2 環境/コントローラ生成、資産配信、ナビゲーション制御、アクセラレータキー転送 | `web_host.rs`。埋め込み資産の取り出しは `assets.rs`、文書フォルダの配信の検証は `crates/core/src/asset_path.rs` |
+| `Bridge`：Rust⇔JS の JSON メッセージ送受信・ディスパッチ | `main_window.rs`（`on_bridge_message`、`on_bridge_request`）。メッセージの解析は `crates/core/src/bridge_message.rs` |
+| `DocumentManager` / `Document`：タブ＝文書の生成・破棄・保存状態、セッション保存/復元 | `main_window.rs`（`Document`）。セッションは `crates/core/src/session.rs` |
+| `FileIO`：読み書き、エンコード判定・変換、アトミック保存（一時ファイル→`ReplaceFileW`） | `file_io.rs`。判定と変換は `crates/core/src/text_codec.rs`、`utf.rs` |
+| `FileWatcher`：外部変更の検知 | 専用のモジュールは無い。`main_window.rs` の `TIMER_FILE_CHECK`（2 秒ごと）と `WM_ACTIVATEAPP` から `check_external_changes()` を呼び、`crates/core/src/file_change.rs` の `classify_change` が更新時刻とサイズを比べる（6.9） |
+| `Config`：UTF-8 INI の読込・書込（コメント・未知キー保持） | `app_config.rs`。INI と設定の型は `crates/core/src/ini.rs`、`settings.rs`。テーマは `theme.rs`。設定ダイアログは `settings_dialog.rs` |
+| `KeyMap` / `CommandRegistry`：ショートカットの解析、コマンドの一元管理 | `crates/core/src/keymap.rs`（名前・既定キー・実行先）、`command_ids.rs`。一覧の表示は `shortcuts_dialog.rs`、パレットは `palette.rs` |
+| `Exporter`：HTML 生成、PDF 出力（`PrintToPdf`） | `main_window.rs`、`export_dialog.rs`。HTML は Web 側（`web/src/export/`）が作る |
+| `Printer`：印刷（`ShowPrintUI` / `Print`） | `print_view.rs`、`print_preview.rs` |
+| `ResourceServer`：RCDATA からの資産取得、文書フォルダの画像配信 | `web_host.rs`（`WebResourceRequested`）と `assets.rs` |
+| （共通） | `dialogs.rs`（開く・保存）、`dlg.rs`（ダイアログの部品）、`strings.rs`、`util.rs`、`log.rs` |
 
 ### 5.2 Web（TypeScript）
 
@@ -266,9 +271,9 @@ sequenceDiagram
   A->>W: ウィンドウ生成・表示（ネイティブ部のみ先に描画）
   W->>H: CreateCoreWebView2Environment（非同期）
   H->>J: https://app.rustmd/index.html 読込
-  J-->>H: ready
-  H->>J: config（テーマ・フォント・キーマップ）
-  A->>J: openDocument（引数ファイル or セッション復元）
+  J-->>H: app.ready
+  H->>J: config.apply（テーマ・フォント・エディタとプレビューの設定・表示・言語）
+  A->>J: doc.open（引数ファイル or セッション復元）
 ```
 
 - ネイティブ枠を先に表示し、WebView2 初期化を待つ間は背景色をテーマ色で塗る（白フラッシュ防止：`DefaultBackgroundColor` を設定）。
@@ -299,8 +304,7 @@ sequenceDiagram
   - プレビュー→エディタ：逆写像。ループ防止のため、同期でスクロールさせた側のイベントを短時間（約 120ms）無視する。
   - どちらかが末尾までスクロールしたら、もう一方も末尾に合わせる。
   - 非常に大きな文書（数千ブロック超）は画面外のレイアウトを省略しているため、同期位置は近似になる。
-- カーソル行に対応するプレビュー要素を薄くハイライト（設定で ON/OFF）。
-- プレビュー内ダブルクリック→該当ソース行へジャンプ。
+- ソースとプレビューを結びつける操作は、見出しのクリックでの `outline.jump`（6.5）とスクロール同期だけ。カーソル行に対応するプレビュー要素のハイライトと、プレビューのダブルクリックでのソース行へのジャンプは未実装（14 章の候補）。
 
 ### 6.4 レンダリングパイプライン（追従性の要）
 
@@ -335,7 +339,7 @@ flowchart LR
   プレビューを止めている間は書き出し・印刷・HTML としてコピーはできない（エラーとして知らせる）。
   理由：メモリの大半はプレビューの DOM（文書全体を要素にする）と、Worker が全文を解析するたびに作るトークン列（一時的だが数百 MB）で、どちらも文書の大きさに比例する（下の計測）。
 - **部分的な解析**（`worker/incremental.ts`）：2 万文字以上の文書では、Worker は全文を markdown-it に通さない。
-  - 編集後は、前回の本文との共通の先頭と末尾から変わった行を求め、その前後のブロックだけを解析し直す。範囲は変更箇所の 2 ブロック前から 2 ブロック後まで。範囲の先頭のブロックと末尾の 2 ブロックが前回と同じ結果（鍵と行）になったら、そこで解析が合流したとみなす。合わなければ範囲を 8、32 ブロックに広げ、それでも合わなければ全文を解析する。閉じていないコードフェンスなどがこれで拾える。
+  - 編集後は、前回の本文との共通の先頭と末尾から変わった行を求め、その前後のブロックだけを解析し直す。範囲は変更箇所の 2 ブロック前から 2 ブロック後まで。範囲の先頭のブロックと末尾の数ブロック（広げた幅と同じ数。最初は 2）が前回と同じ結果（鍵と行）になったら、そこで解析が合流したとみなす。合わなければ範囲を 8、32 ブロックに広げ（`MARGINS = [2, 8, 32]`）、それでも合わなければ全文を解析する。閉じていないコードフェンスなどがこれで拾える。
   - 全文の解析に戻す場合：範囲内（新旧どちらか）に `]:`（リンク参照・脚注の定義）がある。変更した行か描き直すブロックに脚注の参照（`[^`、`^[`）がある（番号が文書全体で通しのため）。先頭行の `---` が閉じていない（後の `---` で front matter になる）。閉じる行のない `$$` がある文書で、変更した行に `$$` がある（`$$` は文書の末尾まで閉じる行を探すため）。範囲の外のリンク参照は前回の表を渡して解決し、末尾の脚注一覧ブロックはそのまま残す。全文を解析し直すときも、約 512KB 以上の文書は開くときと同じく片に分けて解析し（下）、前回と同じブロックを差分から外す。10MB の脚注入り文書で脚注の参照を 1 つ消すと、全文の一括解析（約 2.4 秒、Node で 600MB のヒープ上限で足りない）が分割解析（約 3.6 秒、600MB で収まる）になる（2026-11-30）。
   - 開いた直後は、文書を約 256KB ずつ行の境目で切って解析し、切れ目の手前の 3 ブロックは次の片で解析し直す。片ごとに HTML にしてトークン列を捨てるので、全文のトークン列を同時に持たない。閉じない構造で片が終わるときは片を倍にする。
   - リンク参照・脚注の定義（`]:`）がある文書は 2 回に分けて片を回す。1 回目はブロックの解析だけを行い、各片の採用した範囲から定義（参照はラベルごとに最初のもの、脚注はラベル）を集める。2 回目は集めた定義を全片で共有してインラインを解析し、脚注の番号は片をまたいで文書の順に振る。脚注の定義は片ごとにブロック列から外して取っておき、最後に `footnote_tail` に渡して脚注一覧を作る。片の切れ目はブロックの解析だけで決まるので、2 回とも同じになる。脚注の定義が入れ子になっているときは全文を解析する。定義（`]:`）も脚注の参照（`[^`、`^[`）もない文書は、片ごとに `parseDoc` を 1 回呼ぶだけの経路（`parsePlainSlices`）を通す（汎用の経路より約 0.1〜0.2 秒速い。14 章）。
@@ -385,7 +389,7 @@ M5 時点の計測（`check-preview`、Linux のヘッドレス Chromium。実�
 - 幅はサイドバー右端のスプリッタをドラッグして変更し、`[Window] SidebarWidth` に保存する。
 - サイドバー上部の入力欄で見出しを絞り込む（大文字小文字を区別しない部分一致。一致した見出しの親も表示し、木の形を保つ）。入力欄で Enter を押すと最初に一致した見出しへ移り、↓ を押すとその見出しを選んでツリーへ入力先を移す（`core::first_outline_match`）。
 - 右クリックメニューで表示する見出しレベル（1〜6、`[Window] OutlineLevel`）と、すべて展開／すべて折りたたむを選べる。
-  絞り込み・レベル制限で隠れた見出しにカーソルがあるときは、表示されている最も近い親を選択表示する。判定は `core::visibleOutline`。
+  絞り込み・レベル制限で隠れた見出しにカーソルがあるときは、表示されている最も近い親を選択表示する。判定は `core::visible_outline`。
 - 見出しのドラッグで**セクション単位の移動**（将来拡張候補）。
 
 #### 6.5.1 フォルダのファイル一覧
@@ -498,7 +502,7 @@ M5 時点の計測（`check-preview`、Linux のヘッドレス Chromium。実�
   失敗や、文字コードで表せない文字があって欠落する場合は保存せず、ダイアログを出さずにステータスバーに表示する。
 - **バックアップ**：`[General] Backup=1` で保存のたびに直前の内容を `<ファイル名>.bak` に残す（`ReplaceFileW` のバックアップ機能）。
 - **最近使ったファイル**：開いた／名前を付けて保存したファイルを `[Recent] File1..File10` に新しい順で保持。見つからなくなったものは選んだときに一覧から外す。
-- **エンコード指定で再読込**：UTF-8 / UTF-16 LE / UTF-16 BE / Shift_JIS を指定して読み直す（`core::decodeTextAs`。不正なバイト列は U+FFFD）。以後の保存もその文字コード。
+- **エンコード指定で再読込**：UTF-8 / UTF-16 LE / UTF-16 BE / Shift_JIS を指定して読み直す（`core::decode_text_as`。不正なバイト列は U+FFFD）。以後の保存もその文字コード。
 - 対応拡張子（既定）：`.md; .markdown; .mdown; .mkd; .txt`（INI で変更可）。
 
 ### 6.10 その他編集支援
@@ -575,22 +579,24 @@ M5 時点の計測（`check-preview`、Linux のヘッドレス Chromium。実�
 
 | セクション | 内容 |
 |---|---|
-| `[General]` | 多重起動、セッション復元（`RestoreSession` / `RestoreUntitled`）、外部変更時の自動再読込（`AutoReload`）、自動保存（`AutoSave`）、バックアップ（`Backup`）、ログ（`Log`）、既定エンコード/改行、表示言語（`Language`） |
-| `[Window]` | 位置・サイズ・最大化、表示モード、スプリッタ比率、各バー表示 |
-| `[Editor]` | フォント、サイズ、行間、タブ幅、折り返し、行番号、空白表示、貼り付けた画像の保存先（`PasteImageFolder`） |
+| `[General]` | 多重起動、GPU での描画（`HardwareAcceleration`、既定 0）、セッション復元（`RestoreSession` / `RestoreUntitled`）、外部変更時の自動再読込（`AutoReload`）、自動保存（`AutoSave`）、バックアップ（`Backup`）、ログ（`Log`）、既定エンコード/改行、表示言語（`Language`） |
+| `[Window]` | 位置・サイズ・最大化（`X` / `Y` / `Width` / `Height` / `Maximized`）、表示モード、スプリッタ比率、各バー表示、サイドバーの幅・内容・見出しの深さ（`OutlineLevel`、1〜6、既定 6）、ズーム（`EditorZoom` / `PreviewZoom`、既定 100） |
+| `[Editor]` | フォント、サイズ、行間、タブ幅、折り返し、行番号、空白表示、vi モード（`ViMode`）、集中モード、貼り付けた画像の保存先（`PasteImageFolder`） |
 | `[Preview]` | フォント、サイズ、幅、スクロール同期、カスタム CSS |
 | `[Theme]` | テーマ名、各色の上書き |
-| `[Export]` | 用紙、余白、ヘッダ/フッタ、画像埋め込み、印刷用テーマ |
+| `[Export]` | 用紙、余白、ヘッダ/フッタ、画像埋め込み、印刷用テーマ、書き出し・印刷のたびの確認画面（`ShowDialog`、既定 1） |
 | `[Keys]` | ショートカット割当 |
-| `[WebView]` | Runtime パス、ユーザーデータフォルダ、追加引数 |
 | `[Recent]` | 最近使ったファイル |
 
 ### 7.3 設定例
+
+`rustmd.ini.sample` が全項目を載せた見本で、ここには主な項目だけを挙げる。`[Window]` の位置・サイズ（`X` / `Y` / `Width` / `Height` / `Maximized`）は終了時にアプリが書き込む。ズームの倍率は、INI から読むときは 50〜300（`settings.rs` の `ZOOM_STEPS` の両端）に丸める。ページからの `view.zoomChanged`（9.2）は 25〜500 に丸めて保存する。
 
 ```ini
 ; rustmd 設定ファイル (UTF-8)
 [General]
 SingleInstance=1
+HardwareAcceleration=0  ; 1: GPU を使う（メモリが増える。次回の起動から）
 RestoreSession=1
 RestoreUntitled=1
 AutoReload=1
@@ -605,8 +611,11 @@ SplitRatio=0.5
 SidebarWidth=220
 ShowSidebar=1
 SidebarView=Outline     ; Outline（見出し）/ Files（文書のフォルダのファイル、6.5.1）
+OutlineLevel=6          ; サイドバーに出す見出しの深さ（1〜6）
 ShowToolbar=1
 ShowStatusbar=1
+EditorZoom=100          ; %（50〜300）
+PreviewZoom=100
 
 [Editor]
 FontFamily=BIZ UDGothic, Consolas, monospace
@@ -617,6 +626,7 @@ UseSpaces=1
 WordWrap=1
 LineNumbers=1
 ShowWhitespace=0
+ViMode=0                ; 1: vi のキー操作
 FocusMode=0             ; 1: 集中モード（6.12）
 PasteImageFolder=images ; 貼り付けた画像の保存先（文書のフォルダからの相対パス）
 
@@ -627,11 +637,10 @@ FontSize=16
 MaxWidth=900            ; px。0 で無制限
 SyncScroll=1
 MaxChars=2000000        ; これより長い文書はプレビューしない（文字数）。0 で無制限（6.4）
-HighlightCursorLine=1
 CustomCss=themes\my.css ; exe からの相対パス可
 
 [Theme]
-Name=Dark               ; Light / Dark / System / themes\*.ini のファイル名
+Name=System             ; Light / Dark / System（既定）/ themes\*.ini のファイル名
 ; 個別上書き（#RRGGBB）
 EditorBackground=#1E1E1E
 EditorForeground=#D4D4D4
@@ -656,16 +665,13 @@ HeaderFooter=1
 EmbedImages=1
 EmbedFonts=1
 PrintTheme=Light        ; Light / Current
+ShowDialog=1            ; 1: 書き出し・印刷のたびに確認画面を出す
 
 [Keys]
 ; コマンド名=キー（複数は | 区切り、空で無効化）
 FileSave=Ctrl+S
 Bold=Ctrl+B
 ToggleSidebar=Ctrl+Shift+B
-
-[WebView]
-RuntimePath=            ; 空: Evergreen。Fixed Version 使用時はフォルダを指定
-UserDataFolder=rustmd.data\WebView2
 ```
 
 - テーマは `themes\*.ini`（色定義）と `themes\*.css`（プレビュー用 CSS）を追加することで拡張可能。
@@ -702,7 +708,8 @@ UserDataFolder=rustmd.data\WebView2
 | | すべて保存 / 印刷 / PDF エクスポート | Ctrl+Alt+S / Ctrl+P / Ctrl+Shift+E |
 | タブ | 閉じる / 閉じたタブを再度開く | Ctrl+W / Ctrl+Shift+T |
 | | 次 / 前のタブ / n 番目 | Ctrl+Tab / Ctrl+Shift+Tab / Alt+1〜9 |
-| 編集 | 検索 / 置換 / 次を検索 / 行へ移動 | Ctrl+F / Ctrl+H / F3 / Ctrl+G（プレビューでは Ctrl+F / F3 がプレビュー内検索、6.10） |
+| 編集 | 検索 / 置換 | Ctrl+F / Ctrl+H（プレビューでは Ctrl+F がプレビュー内検索、6.10） |
+| | 次を検索 / 行へ移動 | F3 / Ctrl+G（CodeMirror の標準のキー。`keymap.rs` にコマンドが無く、`[Keys]` では変えられない。プレビューでは F3 がプレビュー内検索の次へ） |
 | 書式 | 太字 / 斜体 / 取消線 / インラインコード | Ctrl+B / Ctrl+I / Ctrl+Shift+X / Ctrl+` |
 | | 見出し H1〜H6 / リンク / 画像 | Ctrl+Alt+1〜6 / Ctrl+K / Ctrl+Shift+I |
 | 表示 | 2 画面左右 / 上下 / エディタのみ / プレビューのみ | Ctrl+1 / Ctrl+2 / Ctrl+3 / Ctrl+4 |
@@ -720,8 +727,8 @@ UserDataFolder=rustmd.data\WebView2
 - 要求/応答は `id` で対応付け。通知は `id` なし。
 
 ```json
-{ "type": "request", "id": 42, "method": "file.save", "params": { "tabId": 3, "text": "..." } }
-{ "type": "response", "id": 42, "result": { "ok": true } }
+{ "type": "request", "id": 42, "method": "doc.getText", "params": { "tabId": 3 } }
+{ "type": "response", "id": 42, "result": { "tabId": 3, "text": "..." } }
 { "type": "event", "method": "outline.changed", "params": { "tabId": 3, "items": [ ... ] } }
 ```
 
@@ -729,7 +736,7 @@ UserDataFolder=rustmd.data\WebView2
 
 | 方向 | メソッド | 内容 |
 |---|---|---|
-| Rust→JS | `config.apply` | テーマ・フォント・エディタ設定・キーマップ |
+| Rust→JS | `config.apply` | テーマ・フォント・エディタとプレビューの設定・表示（モード、分割比、ズーム）・言語。キーマップは送らない（ショートカットは Rust 側の `KeyMap` が `AcceleratorKeyPressed` で解決し、エディタのコマンドは `editor.command` で名前を送る） |
 | Rust→JS | `doc.open` | タブ ID、テキスト、ベース URL、カーソル位置、`scroll`（先頭に表示する行）、`dirty`（復元した無題タブ）。`activate: false` で裏で開く |
 | Rust→JS | `doc.reload` | 外部で変更されたファイルの内容（`tabId`, `text`）。変更範囲だけを置き換え、未変更の基準も更新する |
 | Rust→JS | `session.get`（要求） | 終了時のタブ位置。`withText` に挙げたタブは本文も返す。応答 `{ tabs: [{ tabId, cursor, scroll, text? }] }` |
@@ -738,13 +745,14 @@ UserDataFolder=rustmd.data\WebView2
 | Rust→JS | `editor.insert` | アクティブタブのカーソル位置へテキスト挿入（ドロップされたファイルのリンク） |
 | Rust→JS | `view.setMode` | 表示モード変更 |
 | Rust→JS | `outline.jump` | 見出しへスクロール（`tabId`, `line`） |
-| Rust→JS | `export.getHtml`（要求） | エクスポート用 HTML。`title`, `theme`, `images`, `fonts`, `page`（`@page`）, `fragment`。応答 `{ html }`（`fragment` 時は `{ html, text }`） |
+| Rust→JS | `export.getHtml`（要求） | エクスポート用 HTML。`title`, `theme`, `images`, `fonts`, `page`（`@page`）, `fragment`。`fragment` のときは、ページが選択範囲のソース行（`lines`）に限って HTML にする。応答 `{ html }`（`fragment` 時は `{ html, text }`） |
 | Rust→JS | `doc.baseUrl` | 相対パスの解決基準（無題文書を保存したとき） |
 | JS→Rust | `app.ready` | 初期化完了 |
 | JS→Rust | `doc.changed` | 更新フラグ変化（テキスト本体は送らない） |
 | Rust→JS | `doc.getText`（要求） | 保存時にテキスト取得。JS は `{ tabId, text }` を応答する |
 | Rust→JS | `doc.saved` | 保存完了。JS は現在の内容を「未変更」の基準にする |
 | JS→Rust | `status.update` | 行・列・選択・文字数・`rev`（タブの変更回数。スナップショット要否の判定用）（カーソル移動・選択変更時） |
+| JS→Rust | `perf.load` | 文書を開いてからの時間（`tabId`, `editableMs`, `previewMs`, `maxStallMs`。6.4）。Rust 側はログに `perf: load.<名前> N ms` と書く |
 | JS→Rust | `render.done` | プレビュー反映完了（`tabId`, `seq`, `renderMs`）。ステータスバーの描画時間表示と自動テストの計測に使用 |
 | JS→Rust | `outline.changed` | 見出し一覧（`items: [{ level, text, line }]`。変化したときだけ全体） |
 | JS→Rust | `outline.current` | カーソル位置の見出しの番号（`index`、無ければ -1） |
@@ -771,12 +779,12 @@ UserDataFolder=rustmd.data\WebView2
 | ローカルファイルアクセス | 文書フォルダ配下のみ配信。`..` を含むパスや外部フォルダは拒否。パスの補完の一覧（`fs.list`）も文書フォルダの中だけ。切れたリンクの確認（`fs.exists`）は `../` で上のフォルダも調べるが、返すのはあるかないかだけで、ドライブ・共有フォルダより上や `:`・`\`・ワイルドカードを含むパスは調べない（`crates/core/src/doc_files.rs`）。サイドバーのファイル一覧（6.5.1）はネイティブだけが読み、今の文書のフォルダより下だけを出す |
 | CSP | `web/src/index.html` の meta で `default-src 'self'; script-src 'self' blob:; img-src * data: blob:; connect-src 'self' https://doc.rustmd` 等。`connect-src` の `doc.rustmd` は、書き出しと「HTML としてコピー」で文書フォルダの画像を data URL に埋め込むための `fetch` に要る（リモート画像は取得せず、URL のまま残す） |
 | 開発者ツール等 | リリースビルドで DevTools・既定コンテキストメニュー・ステータスバー・ズーム（独自実装に置換）を無効化 |
-| 外部通信 | 既定で行わない（リモート画像の表示は設定で許可/拒否） |
+| 外部通信 | 既定では行わない。リモート画像は常に表示し（CSP は `img-src *`、許可・拒否の設定は無い）、書き出しでは取得せず URL のまま残す。通信するのは、文書が参照するリモート画像と、`[Export] EmbedFonts=0` で書き出した HTML が参照する KaTeX のフォント（CDN）だけ |
 
 ---
 
 ## 11. エラー処理・ログ
-- WebView2 Runtime 不在：起動時に検出し、ダウンロード先 URL と Fixed Version の案内を表示。
+- WebView2 Runtime 不在：起動時に検出し、ダウンロード先 URL を案内する（Fixed Version の選択は未実装。文言は `IDS_ERR_WEBVIEW_MISSING`、14 章）。
 - WebView2 プロセスクラッシュ（`ProcessFailed` のブラウザ／描画プロセス終了・応答なし）：WebView を作り直し、全タブを開き直す。
   未保存のタブは、Rust 側が 5 秒ごとに取得するスナップショット（`status.update` の `rev` が変わったタブだけ `doc.getText` で取得。100 万文字を超える文書は 30 秒ごと）から復元する。
   スナップショットのない未保存タブはファイルの内容で開き直し、ステータスバーで知らせる。1 分間に 3 回を超えて落ちた場合は再生成を中止する。
@@ -795,7 +803,7 @@ rustmd/
 ├─ Cargo.toml        workspace（crates/core, src-win）。版はここと web/package.json
 ├─ .cargo/config.toml  Windows MSVC ターゲットに +crt-static
 ├─ crates/core/      rustmd-core：OS 非依存ロジック（Linux でもテスト可。tests/ に単体テスト）
-├─ src-win/          rustmd.exe：Win32 / WebView2 依存（app, ui, webhost, export）
+├─ src-win/          rustmd.exe：Win32 / WebView2 依存（main_window, web_host, tab_bar, sidebar, toolbar, dialogs, print_* ほか）
 │  ├─ build.rs       Web 資産のビルド・圧縮・RCDATA 列挙、.rc のコンパイル
 │  ├─ src/           Rust ソース（C++ 版の src/win/*.cpp と 1 対 1）
 │  └─ resources/     .rc（日英）, resource.h, command_ids.h, アイコン, マニフェスト, WebView2 SDK のライセンス
@@ -813,7 +821,7 @@ rustmd/
 2. `build.rs` が `web/dist/` の全ファイルを `.rc` の RCDATA として列挙し（`OUT_DIR/assets.rc`）、Rust 側の対応表（`OUT_DIR/assets_table.rs`）を作り、`resources/rustmd.rc`・ライセンス・マニフェストとまとめて rc.exe でコンパイルする（`embed-resource`）
    - 通常のコマンドプロンプトからは `build.cmd`（cargo が MSVC のリンカを、`embed-resource` が Windows SDK の rc.exe を探すので、開発者コマンドプロンプトは要らない）。`build.cmd --test` はテストまで実行し、CI もこれを使う。`build.cmd --arch arm64` は x64 の PC で ARM64 版をクロスビルドする（`aarch64-pc-windows-msvc`、「ARM64 用 C++ ビルドツール」が必要。WebView2 の静的ローダーは `webview2-com-sys` がアーキテクチャに合わせて選ぶ）。CI は `windows-arm64` ジョブでビルドし、PE ヘッダが ARM64 であることを確かめる（ARM64 のテストと計測は ARM64 の実機が必要なため行わない）
 3. `--release`（`opt-level = 3`、LTO、`codegen-units = 1`、`panic = "abort"`）、`+crt-static` でビルド → `target/<triple>/release/rustmd.exe` 単体
-4. GitHub Actions の `ci` ワークフローで、Web（型チェック・lint・vitest とカバレッジ）、コア（Linux、fmt・clippy・テスト、Windows ターゲットでの clippy、ライセンス表記の確認）、Windows 本体（`build.cmd --test`）を並列に検証する。npm、`node_modules`、cargo のキャッシュは `actions/cache` で再利用する。Windows の実行時間が 2 倍に数えられる非公開リポジトリのため、PR では Linux のジョブ（`pr-title`・`web`・`core` と lint の `prettier`・`actionlint`）だけを走らせ、Windows のジョブ（`windows`・`windows-arm64`・`perf-large`、lint の `powershell-5`）は main への push、タグ（`release` が `ci` を呼ぶ）、手動実行のときに走らせる。push 前の確認は `just ci`（リポジトリ直下の `justfile`。CI の Linux ジョブと同じ検査）で行い、依存を変えたら `just notices` でライセンス表記を作り直す
+4. GitHub Actions の `ci` ワークフローで、Web（型チェック・lint・vitest とカバレッジ）、コア（Linux、fmt・clippy・テスト、Windows ターゲットでの clippy、ライセンス表記の確認）、Windows 本体（`build.cmd --test`）を並列に検証する。npm、`node_modules`、cargo のキャッシュは `actions/cache` で再利用する。Windows の実行時間が 2 倍に数えられる非公開リポジトリのため、PR では Linux のジョブ（`pr-title`・`web`・`core` と lint の `prettier`・`actionlint`）だけを走らせ、Windows のジョブ（`windows`・`windows-arm64`・`perf-large`、lint の `powershell-5`）は main への push、タグ（`release` が `ci` を呼ぶ）、手動実行のときに走らせる。`perf-large`（約 10MB の計測）は、これに加えて `perf-scope` ジョブが要否を判定し、手動実行と、文書の読み込み・描画に関わるファイルを変えた main への push のときだけ走る（6.4）。push 前の確認は `just ci`（リポジトリ直下の `justfile`。CI の Linux ジョブと同じ検査）で行い、依存を変えたら `just notices` でライセンス表記を作り直す
 5. `v<版>` タグの push で `release` ワークフローが `ci` を呼び、`rustmd.exe` を GitHub Release に公開する（12.3）
 
 ### 12.3 配布物
@@ -852,11 +860,13 @@ exe にはコード署名をしない。初回起動時に SmartScreen の警告
 
 | 種別 | 内容 |
 |---|---|
-| 単体（Rust、`crates/core`） | INI パーサ、エンコード判定/変換、キー文字列解析、パス検証 |
-| 単体（Web） | Markdown 変換（数式・図・拡張記法）、ブロック差分、行マップ |
-| 結合 | Bridge 経由のオープン/保存/タブ切替/エクスポート |
-| 性能 | 6.4 の目標値を計測するベンチマーク（大容量サンプル文書） |
-| 手動 | 日本語 IME 入力、高 DPI（100〜200%）、マルチモニタ、ダークモード、印刷 |
+| 単体（Rust、`crates/core`） | INI パーサ、エンコード判定/変換、キー文字列解析、パス検証、セッション、メニュー構成など。`menu_test` は日英のリソースで同じメニューの中のアクセスキーが重ならないことと、全項目にアクセスキーがあることを確かめる |
+| 照合（Rust） | `resource.h` / `command_ids.h` と Rust の定数（`resource.rs`、`command_ids.rs`）が一致すること |
+| 単体（Web、vitest） | Markdown 変換（数式・図・拡張記法）、ブロック差分、行マップ、部分的な解析の照合（`incremental.test.ts`） |
+| 結合 | `check-preview`：ヘッドレス Chromium でモックのブリッジ越しに実ページを動かし、描画・同期・Bridge のメッセージ（オープン/タブ切替/エクスポートなど）と描画時間を確かめる。引数なしで全シナリオが通る状態を保つ |
+| Windows 本体 | `build.cmd --test`（ビルドとテスト）。CI の `windows` ジョブが同じコマンドを走らせ、起動して文書の描画まで届くことも確かめる（PR では走らない。12.2） |
+| 性能 | 6.4 の目標値を計測する。`check-preview` の `large`（Linux）と、CI の `windows` ジョブ・`perf-large` ジョブ（`tools/perf-probe.ps1`） |
+| 手動 | 日本語 IME 入力、高 DPI（100〜200%）、マルチモニタ、ダークモード、印刷（実機で確かめた範囲は 14 章） |
 
 ---
 
@@ -924,7 +934,7 @@ vi モード：「表示 > vi モード」（`[Editor] ViMode`）で CodeMirror 
 | Q4 | 図の対応範囲 | 初版は Mermaid のみ（PlantUML は対象外） |
 | Q5 | UI 言語 | 日本語（既定）と英語。文字列は日英のリソースに置く |
 | Q6 | 対象アーキテクチャ | 初版は x64 のみ |
-| Q7 | WebView2 Runtime 未導入環境 | 案内表示＋Fixed Version 利用手順をドキュメント化 |
+| Q7 | WebView2 Runtime 未導入環境 | 案内表示＋Fixed Version 利用手順をドキュメント化（Rust 版では Fixed Version の選択が未実装のため、案内表示だけ。14 章） |
 
 Rust 版での決定：
 
