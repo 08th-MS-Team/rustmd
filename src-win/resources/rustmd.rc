@@ -95,6 +95,8 @@ BEGIN
     IDS_SIDEBAR_SHOW_FILES "ファイル一覧を表示(&F)"
     IDS_SIDEBAR_SHOW_OUTLINE "見出しを表示(&H)"
     IDS_FILES_REFRESH "最新の状態にする(&R)"
+    IDS_WARN_RESCUED "保存していない編集内容（数秒前に控えたもの）を次のファイルに書き出しました:\n%1"
+    IDS_SHUTDOWN_UNSAVED "保存していない文書があります"
     IDS_CONFIRM_RELOAD_COMMAND "「%1」をファイルから読み直しますか？\n\n保存していない編集内容は失われます（元に戻すで戻せます）。"
 END
 
