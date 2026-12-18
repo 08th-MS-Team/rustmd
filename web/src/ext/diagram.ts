@@ -21,6 +21,8 @@ let initializedTheme = '';
 let queue: Promise<unknown> = Promise.resolve();
 let nextId = 0;
 const cache = new Map<string, string>();
+/** Cached diagrams before the cache is emptied (as for KaTeX, ext/math.ts). */
+const CACHE_LIMIT = 500;
 const sources = new WeakMap<Element, string>();
 
 function load(): Promise<MermaidApi> {
@@ -31,8 +33,14 @@ function load(): Promise<MermaidApi> {
     script.src = 'mermaid.js';
     script.onload = () =>
       window.__rustmdMermaid ? resolve(window.__rustmdMermaid) : reject(new Error('mermaid missing'));
-    script.onerror = () => reject(new Error('failed to load mermaid.js'));
+    script.onerror = () => {
+      script.remove();
+      reject(new Error('failed to load mermaid.js'));
+    };
     document.head.append(script);
+  }).catch((e: unknown) => {
+    loading = null; // the next diagram tries again
+    throw e;
   });
   return loading;
 }
@@ -73,6 +81,7 @@ async function renderSvg(source: string, as = theme): Promise<string> {
     document.getElementById('d' + id)?.remove();
   }
   window.__mermaidRenders = (window.__mermaidRenders ?? 0) + 1;
+  if (cache.size >= CACHE_LIMIT) cache.clear();
   cache.set(key, html);
   return html;
 }

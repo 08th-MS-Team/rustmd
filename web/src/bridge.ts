@@ -12,6 +12,9 @@ export interface BridgePort {
   addEventListener(type: 'message', listener: (e: { data: unknown }) => void): void;
 }
 
+/** A JS -> Rust request not answered by then is rejected (the host may have dropped it). */
+export const REQUEST_TIMEOUT_MS = 30_000;
+
 type EventHandler = (params: never) => void;
 type RequestHandler = (params: never) => unknown | Promise<unknown>;
 
@@ -38,10 +41,22 @@ export class Bridge {
   }
 
   /** JS -> Rust request; resolves with the response result. */
-  request<T>(method: string, params?: unknown): Promise<T> {
+  request<T>(method: string, params?: unknown, timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> {
     const id = this.nextId++;
     return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+      const timer = setTimeout(() => {
+        if (this.pending.delete(id)) reject(new Error(`no answer to ${method}`));
+      }, timeoutMs);
+      this.pending.set(id, {
+        resolve: (v) => {
+          clearTimeout(timer);
+          resolve(v as T);
+        },
+        reject: (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      });
       this.port.postMessage({ type: 'request', id, method, params });
     });
   }
@@ -57,8 +72,11 @@ export class Bridge {
   }
 
   private dispatch(data: unknown): void {
-    const msg = (typeof data === 'string' ? JSON.parse(data) : data) as BridgeMessage;
-    if (!msg || typeof msg !== 'object') return;
+    const msg = parseMessage(data);
+    if (!msg) {
+      console.error('bridge: ignored a malformed message');
+      return;
+    }
     if (msg.type === 'event') {
       this.events.get(msg.method)?.(msg.params as never);
     } else if (msg.type === 'response') {
@@ -81,6 +99,32 @@ export class Bridge {
           (err: unknown) => this.port.postMessage({ type: 'response', id, error: String(err) }),
         );
     }
+  }
+}
+
+/** The message as a `BridgeMessage` when it has the fields its type needs, else null. */
+export function parseMessage(data: unknown): BridgeMessage | null {
+  let value = data;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  if (!value || typeof value !== 'object') return null;
+  const m = value as Record<string, unknown>;
+  const id = typeof m.id === 'number' && Number.isFinite(m.id);
+  const method = typeof m.method === 'string';
+  switch (m.type) {
+    case 'event':
+      return method ? (m as BridgeMessage) : null;
+    case 'request':
+      return method && id ? (m as BridgeMessage) : null;
+    case 'response':
+      return id && (m.error === undefined || typeof m.error === 'string') ? (m as BridgeMessage) : null;
+    default:
+      return null;
   }
 }
 

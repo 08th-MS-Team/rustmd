@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { exportBody } from '../src/export/export';
+import { exportBody, exportDocument } from '../src/export/export';
 import { Preview } from '../src/preview/preview';
 import { packBlocks, type RenderResult } from '../src/protocol';
 
@@ -76,5 +76,11 @@ describe('タスクリストの書き出し', () => {
       },
     );
     expect(html).toMatch(/<input[^>]*disabled/);
+  });
+
+  it('sets the document language of the exported page', async () => {
+    const p = preview('<p>x</p>');
+    expect(await exportDocument(p, { lang: 'en' })).toContain('<html lang="en"');
+    expect(await exportDocument(p)).toContain('<html lang="ja"');
   });
 });
