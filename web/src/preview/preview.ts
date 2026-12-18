@@ -79,6 +79,14 @@ export class Preview {
     this.channel.port1.onmessage = () => this.resume?.();
   }
 
+  /** The tab was closed: drop the content and release the message port and the observer. */
+  dispose(): void {
+    this.clear();
+    this.channel.port1.onmessage = null;
+    this.channel.port1.close();
+    this.channel.port2.close();
+  }
+
   clear(): void {
     this.generation++;
     this.collected = [];

@@ -199,9 +199,14 @@ async function main(): Promise<void> {
     });
   };
 
+  let editorRef: Editor | null = null;
   // Files next to the document, for path completion and the mark on missing link targets (design doc 6.10).
   const docFiles: DocFiles = new DocFiles({
-    folderTab: (): number | null => (tabs.get(editor.activeTab)?.hasFolder ? editor.activeTab : null),
+    // The editor asks while it is being constructed, before `editor` is assigned.
+    folderTab: (): number | null => {
+      const id = editorRef?.activeTab;
+      return id !== undefined && tabs.get(id)?.hasFolder ? id : null;
+    },
     list: (tabId, dir) =>
       bridge.request<{ entries?: DirEntry[] | null }>('fs.list', { tabId, dir }).then((r) => r?.entries ?? null),
     exists: (tabId, paths) =>
@@ -222,6 +227,7 @@ async function main(): Promise<void> {
     },
     docFiles,
   );
+  editorRef = editor;
   // Back from another app (or from the tab bar, the sidebar): files may have been added or removed meanwhile.
   window.addEventListener('focus', () => forgetFiles());
 
@@ -334,12 +340,11 @@ async function main(): Promise<void> {
       const load = loadProbe.finish(r.tabId);
       if (load) bridge.send('perf.load', { tabId: r.tabId, ...load });
     };
+    // Also for an outline-only result: the worker compares the next headings with these, so the preview must
+    // hold them for [TOC] lists once the document is short enough again.
+    if (r.headings) tab.preview.setHeadings(r.headings);
     if (r.outlineOnly) finish();
-    else {
-      // Before the patch, so [TOC] blocks it inserts are built with the new headings.
-      if (r.headings) tab.preview.setHeadings(r.headings);
-      tab.preview.apply(r, finish);
-    }
+    else tab.preview.apply(r, finish);
   };
 
   bridge.onEvent<DocOpenParams>('doc.open', (p) => {
@@ -369,8 +374,9 @@ async function main(): Promise<void> {
     const tab = tabs.get(p.tabId);
     if (!tab) return;
     post({ type: 'forget', tabId: p.tabId });
+    loadProbe.cancel(p.tabId);
     tab.seq++;
-    tab.preview.clear();
+    tab.preview.dispose();
     tab.preview.root.remove();
     tabs.delete(p.tabId);
     docFiles.invalidate(p.tabId);
@@ -414,7 +420,7 @@ async function main(): Promise<void> {
       const options = { ...p, lines: selection ? { from: selection.from, to: selection.to } : undefined };
       return { html: await exportBody(tab.preview, options), text: selection?.text ?? editor.getText(p.tabId) ?? '' };
     }
-    return { html: await exportDocument(tab.preview, p) };
+    return { html: await exportDocument(tab.preview, { lang: language, ...p }) };
   });
   bridge.onRequest<{ tabId: number }>('doc.getText', (p) => {
     const sent = editor.textForHost(p.tabId);
@@ -703,4 +709,11 @@ async function main(): Promise<void> {
   bridge.send('app.ready');
 }
 
-void main();
+// A failure before `app.ready` would leave an empty window: say so in the page.
+main().catch((e: unknown) => {
+  console.error('start-up failed', e);
+  const message = document.createElement('pre');
+  message.className = 'startup-error';
+  message.textContent = `rustmd: the page failed to start.\n${e instanceof Error ? (e.stack ?? e.message) : String(e)}`;
+  document.body.replaceChildren(message);
+});
