@@ -83,4 +83,31 @@ describe('タスクリストの書き出し', () => {
     expect(await exportDocument(p, { lang: 'en' })).toContain('<html lang="en"');
     expect(await exportDocument(p)).toContain('<html lang="ja"');
   });
+
+  it('exports only the blocks on the given lines', async () => {
+    const p = new Preview(document.createElement('div'));
+    p.apply(
+      {
+        type: 'result',
+        seq: 1,
+        tabId: 1,
+        prefix: 0,
+        suffix: 0,
+        lineDelta: 0,
+        blocks: packBlocks([
+          { html: '<p>one</p>', line: 0, endLine: 1 },
+          { html: '<p>two</p>', line: 2, endLine: 3 },
+          { html: '<p>three</p>', line: 4, endLine: 5 },
+        ]),
+        lineCount: 6,
+        headings: null,
+        workerMs: 0,
+      },
+      () => {},
+    );
+    const html = await exportBody(p, { lines: { from: 2, to: 3 } });
+    expect(html).toContain('two');
+    expect(html).not.toContain('one');
+    expect(html).not.toContain('three');
+  });
 });

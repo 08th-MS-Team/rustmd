@@ -568,6 +568,41 @@ export function updateDoc(
   return partialUpdate(md, prev, text, starts, p, s) ?? wholeUpdate(md, prev, text, starts, sliceChars);
 }
 
+/**
+ * Headings after a partial update. Those of kept blocks come from the previous state (the window parse lacks the
+ * footnotes, which appear in heading text), those of replaced blocks from the window parse (`windowHeadings`, lines
+ * counted from `a`). A kept heading takes the new line of its block (a heading is the start of a top-level block).
+ */
+function mergeHeadings(
+  prev: DocState,
+  windowHeadings: readonly Heading[],
+  a: number,
+  next: { lines: Int32Array; ends: Int32Array },
+  prefix: number,
+  suffix: number,
+): Heading[] {
+  const n = prev.lines.length;
+  const count = next.lines.length;
+  const keptBefore = prefix < n ? prev.lines[prefix]! : Infinity;
+  const keptAfter = suffix > 0 ? prev.lines[n - suffix]! : Infinity;
+  const newFrom = prefix < count - suffix ? next.lines[prefix]! : Infinity;
+  const newTo = prefix < count - suffix ? next.ends[count - suffix - 1]! : -Infinity;
+  const headings: Heading[] = [];
+  for (const h of prev.headings) {
+    if (h.line < keptBefore)
+      headings.push({ ...h, line: next.lines[floorIndex(prev.lines.subarray(0, prefix), h.line)]! });
+  }
+  for (const h of windowHeadings) {
+    if (h.line + a >= newFrom && h.line + a < newTo) headings.push({ ...h, line: h.line + a });
+  }
+  for (const h of prev.headings) {
+    if (h.line < keptAfter) continue;
+    const i = n - suffix + floorIndex(prev.lines.subarray(n - suffix), h.line);
+    headings.push({ ...h, line: next.lines[i - n + count]! });
+  }
+  return headings;
+}
+
 function partialUpdate(
   md: MarkdownIt,
   prev: DocState,
@@ -682,27 +717,7 @@ function partialUpdate(
       blocks.push(render(md, doc, k - ws, a));
     }
 
-    // Headings of kept blocks come from the previous state (the window parse lacks the footnotes, which appear in
-    // heading text), those of replaced blocks from the window.
-    // A kept heading takes the new line of its block (a heading is the start of a top-level block).
-    const keptBefore = prefix < n ? prev.lines[prefix]! : Infinity;
-    const keptAfter = suffix > 0 ? prev.lines[n - suffix]! : Infinity;
-    const newFrom = prefix < count - suffix ? lines[prefix]! : Infinity;
-    const newTo = prefix < count - suffix ? ends[count - suffix - 1]! : -Infinity;
-    const headings: Heading[] = [];
-    for (const h of prev.headings) {
-      if (h.line < keptBefore)
-        headings.push({ ...h, line: lines[floorIndex(prev.lines.subarray(0, prefix), h.line)]! });
-    }
-    for (const h of doc.headings) {
-      if (h.line + a >= newFrom && h.line + a < newTo) headings.push({ ...h, line: h.line + a });
-    }
-    for (const h of prev.headings) {
-      if (h.line < keptAfter) continue;
-      const i = n - suffix + floorIndex(prev.lines.subarray(n - suffix), h.line);
-      headings.push({ ...h, line: lines[i - n + count]! });
-    }
-
+    const headings = mergeHeadings(prev, doc.headings, a, { lines, ends }, prefix, suffix);
     return {
       state: { ...prev, text, starts, keys, lines, ends, headings },
       patch: { prefix, suffix, lineDelta, blocks },
