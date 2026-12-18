@@ -11,9 +11,14 @@ description: rustmd の Web UI（web/dist）をヘッドレス Chromium で起�
 SHOT=1 .claude/skills/check-preview/run.sh          # スクリーンショットも保存
 ```
 
+## 前提
+`run.cjs` は `require('playwright')` する。Playwright は `web/package.json` にも `justfile` にも入っていない。
+- Linux の開発コンテナにはプリインストール済み（`playwright install` はしない）。
+- それ以外の環境（Windows 実機や素のクローン）では入っていないので、`npm install playwright`（別のフォルダでよい）と `npx playwright install chromium` で入れ、`NODE_PATH` にその `node_modules` を指して実行する（例：`NODE_PATH=<そのフォルダ>/node_modules .claude/skills/check-preview/run.sh`）。`run.sh` は bash なので、Windows では Git Bash で動かす。
+
 ## 何をするか
 1. `web/dist` が `web/src` より古ければ `npm run build` を実行（新しければ省略）。
-2. `web/dist` を内蔵の簡易 HTTP サーバで配信し、Playwright（コンテナにプリインストール済み。`playwright install` はしない）で開く。
+2. `web/dist` を内蔵の簡易 HTTP サーバで配信し、Playwright で開く。
 3. `window.chrome.webview` をモックに置き換え（`mock-bridge.js`）、Rust 側の代わりに `doc.open` を送る。
 4. シナリオごとに JS→Rust メッセージ（`render.done`, `outline.changed` 等）とコンソールエラーを収集して判定。
 
@@ -25,6 +30,7 @@ SHOT=1 .claude/skills/check-preview/run.sh          # スクリーンショッ�
 | `math` | `$..$` / `$$..$$` が `.katex` になる、誤記はエラー表示になる |
 | `mermaid` | ` ```mermaid ` が `svg` になる、2回目の入力で再描画されない（キャッシュ） |
 | `outline` | `outline.changed` の見出し数・レベル・行番号が正しい |
+| `maxChars` | `config.apply` の `preview.maxChars` を超えた文書は、プレビューに `.preview-notice` だけを出して描画せず、見出しは `outline.changed` で届く。`export.getHtml` は拒否される。`maxChars: 0` に戻すと描画され、案内は消える |
 | `tabs` | 2 タブの本文・プレビュー・未保存状態が独立している、`config.apply` / `editor.command` / `view.setMode` / `status.update` が効く |
 | `focus` | 表示の切り替え（`view.setMode`）で隠れるペインに入力先を残さない。プレビュー（検索バーを含む）を使っているときにエディタのみへ切り替えるとそのまま入力でき、エディタ（検索パネルを含む）からプレビューのみへ切り替えるとプレビューに移る。プレビューのみの表示では `doc.open` / `doc.activate` / `outline.jump` のあともプレビューが入力先になる |
 | `focusmode` | `config.apply` の `editor.focusMode` で集中モードにすると、カーソルの段落以外の行が薄くなり（`.cm-focus-dim`）、クリックでは画面が動かず、矢印キー・入力・Ctrl+End（文書の終わり）でカーソルの行が縦の中央に来る。オフに戻すと薄い行が無くなる |
@@ -49,4 +55,4 @@ SHOT=1 .claude/skills/check-preview/run.sh          # スクリーンショッ�
 - テスト用文書は `tests/fixtures/*.md`。大容量文書はスクリプトが生成する（リポジトリに置かない）。
 
 ## 実装状況との対応
-M3 までの機能はすべて実装済みで、引数なしで全シナリオが通る状態を保つ。
+M7 までの機能と、その後に加えた機能（設計書 14 章）はすべて実装済みで、引数なしで全シナリオが通る状態を保つ。

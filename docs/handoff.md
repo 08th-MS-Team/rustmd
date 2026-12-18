@@ -1,5 +1,7 @@
 # mdview（Rust 版）ハンドオフ
 
+> **【出典。更新しない】** 実装は Tauri ではなく Win32 + WebView2、名前は rustmd。Tauri 前提の章・`mdview` の名前・`src-tauri`・`e2e-linux` は今と違う。仕様の正は `docs/basic-design.md`。
+
 空のリポジトリから、Windows 向けのポータブルな Markdown エディタ **mdview** を Rust で作る。
 現行版（C++20 + Win32 + WebView2）は M7 まで実装済みで、要件・性能目標・実装で分かった落とし穴はこの文書にまとめた。
 **現行版の設計を忠実に再現する必要はない。下の要件を満たせばよい。**
