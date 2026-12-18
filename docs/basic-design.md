@@ -217,7 +217,7 @@ flowchart LR
 
 ### 5.1 ネイティブ（Rust、`src-win/src` と `crates/core`）
 
-役割の名前は C++ 版のクラス名で、3.2 の図と 6 章の説明もこの名前で書く。Rust 版では役割ごとに 1 つのモジュールにはなっておらず、多くは `main_window.rs`（`MainWindow`）が持つか、OS 非依存の部分が `crates/core` にある。
+役割の名前は C++ 版のクラス名で、3.2 の図と 6 章の説明もこの名前で書く。Rust 版では役割ごとに 1 つのモジュールにはなっておらず、多くは `main_window.rs`（`MainWindow`）が持つか、OS 非依存の部分が `crates/core` にある。`MainWindow` のメソッドは役割ごとに子モジュール `main_window/` に分けてある：`export.rs`（書き出し・印刷・PDF）、`chrome.rs`（メニュー・パレット・テーマと設定・最近使ったファイル・関連付け・タイトルとステータスバー）、`bridge.rs`（ページとのメッセージ）、`documents.rs`（文書の開閉・外部変更・回復）、`persist.rs`（保存・セッション・終了）。ヘルパーは `win_fs.rs`（パス・属性・フォルダ）、`bridge_json.rs`（ページの JSON を読む）、`shell.rs`（クリップボード・ShellExecute・メッセージボックス）。`main_window.rs` に残るのは構造体、生成、窓手続き、`on_command`、レイアウト、全画面。
 
 | 役割（C++ 版のクラス名） | Rust での置き場所 |
 |---|---|
@@ -225,16 +225,16 @@ flowchart LR
 | `MainWindow`：トップレベルウィンドウ、子コントロールのレイアウト、メニュー | `main_window.rs`。メニューの構成は `crates/core/src/menu.rs`、色は `ui_colors.rs`、ダーク表示は `dark_menu.rs` |
 | `Toolbar`：ToolbarWindow32 とアイコン | `toolbar.rs` |
 | `TabBar`：オーナードローのタブ、並べ替え、未保存マーク、中クリックで閉じる | `tab_bar.rs`。閉じたタブの履歴は `crates/core/src/closed_tabs.rs` |
-| `StatusBar`：行:列、選択数、文字数、エンコード、改行コード、レンダリング時間 | `main_window.rs`（`update_status`）。文言は `strings.rs` と STRINGTABLE |
+| `StatusBar`：行:列、選択数、文字数、エンコード、改行コード、レンダリング時間 | `main_window/chrome.rs`（`update_status`）。文言は `strings.rs` と STRINGTABLE |
 | `Sidebar`：アウトライン TreeView、見出しジャンプ、折り畳み、フィルタ。ファイル一覧（6.5.1）との切り替え | `sidebar.rs`、`file_tree.rs`。決まりは `crates/core/src/outline.rs`、`file_tree.rs` |
 | `WebHost`：WebView2 環境/コントローラ生成、資産配信、ナビゲーション制御、アクセラレータキー転送 | `web_host.rs`。埋め込み資産の取り出しは `assets.rs`、文書フォルダの配信の検証は `crates/core/src/asset_path.rs` |
-| `Bridge`：Rust⇔JS の JSON メッセージ送受信・ディスパッチ | `main_window.rs`（`on_bridge_message`、`on_bridge_request`）。メッセージの解析は `crates/core/src/bridge_message.rs` |
-| `DocumentManager` / `Document`：タブ＝文書の生成・破棄・保存状態、セッション保存/復元 | `main_window.rs`（`Document`）。セッションは `crates/core/src/session.rs` |
+| `Bridge`：Rust⇔JS の JSON メッセージ送受信・ディスパッチ | `main_window/bridge.rs`（`on_bridge_message`、`on_bridge_request`）。メッセージの解析は `crates/core/src/bridge_message.rs` |
+| `DocumentManager` / `Document`：タブ＝文書の生成・破棄・保存状態、セッション保存/復元 | `main_window.rs`（`Document`）、`main_window/documents.rs`（開く・閉じる）、`main_window/persist.rs`（保存・セッション）。セッションは `crates/core/src/session.rs` |
 | `FileIO`：読み書き、エンコード判定・変換、アトミック保存（一時ファイル→`ReplaceFileW`） | `file_io.rs`。判定と変換は `crates/core/src/text_codec.rs`、`utf.rs` |
-| `FileWatcher`：外部変更の検知 | 専用のモジュールは無い。`main_window.rs` の `TIMER_FILE_CHECK`（2 秒ごと）と `WM_ACTIVATEAPP` から `check_external_changes()` を呼び、`crates/core/src/file_change.rs` の `classify_change` が更新時刻とサイズを比べる（6.9） |
+| `FileWatcher`：外部変更の検知 | 専用のモジュールは無い。`main_window.rs` の `TIMER_FILE_CHECK`（2 秒ごと）と `WM_ACTIVATEAPP` から `main_window/documents.rs` の `check_external_changes()` を呼び、`crates/core/src/file_change.rs` の `classify_change` が更新時刻とサイズを比べる（6.9） |
 | `Config`：UTF-8 INI の読込・書込（コメント・未知キー保持） | `app_config.rs`。INI と設定の型は `crates/core/src/ini.rs`、`settings.rs`。テーマは `theme.rs`。設定ダイアログは `settings_dialog.rs` |
 | `KeyMap` / `CommandRegistry`：ショートカットの解析、コマンドの一元管理 | `crates/core/src/keymap.rs`（名前・既定キー・実行先）、`command_ids.rs`。一覧の表示は `shortcuts_dialog.rs`、パレットは `palette.rs` |
-| `Exporter`：HTML 生成、PDF 出力（`PrintToPdf`） | `main_window.rs`、`export_dialog.rs`。HTML は Web 側（`web/src/export/`）が作る |
+| `Exporter`：HTML 生成、PDF 出力（`PrintToPdf`） | `main_window/export.rs`、`export_dialog.rs`。HTML は Web 側（`web/src/export/`）が作る |
 | `Printer`：印刷（`ShowPrintUI` / `Print`） | `print_view.rs`、`print_preview.rs` |
 | `ResourceServer`：RCDATA からの資産取得、文書フォルダの画像配信 | `web_host.rs`（`WebResourceRequested`）と `assets.rs` |
 | （共通） | `dialogs.rs`（開く・保存）、`dlg.rs`（ダイアログの部品）、`strings.rs`、`util.rs`、`log.rs` |
@@ -556,7 +556,7 @@ M5 時点の計測（`check-preview`、Linux のヘッドレス Chromium。実�
 
 ### 6.11 コマンドパレット
 - Ctrl+Shift+P（`CommandPalette`、「ツール > コマンドパレット」）で開き、コマンドを名前の一部で探して Enter で実行する。メニュー・ツールバー・ショートカットと同じ `CommandRegistry` の全コマンドを出す（パレット自身は除く。メニューに無い「n 番目のタブ」も出す）。
-- 一覧は開くたびに Rust が作って `palette.open` で送る（`crates/core/src/palette.rs` の `palette_entries` と `main_window.rs` の `open_command_palette`）。1 件は `id`、`name`（`[Keys]` の名前）、`title`（メニューの文言からアクセスキーと「...」を除いたもの）、`category`（そのコマンドがあるメニュー。サブメニューの中ならその親のメニュー。メニューに無ければ無し）、`keys`（「ショートカット一覧」と同じく `[Keys]` を反映した全部。表示は先頭の 1 つ）、`checked`（メニューにチェックがあるもの）、`disabled`（今は実行できないもの）。チェックと実行できるかの判定はメニューと同じ関数（`command_checks` / `command_enabled`）で、エディタのコマンドは開いている文書が無ければ実行できないとする。
+- 一覧は開くたびに Rust が作って `palette.open` で送る（`crates/core/src/palette.rs` の `palette_entries` と `main_window/chrome.rs` の `open_command_palette`）。1 件は `id`、`name`（`[Keys]` の名前）、`title`（メニューの文言からアクセスキーと「...」を除いたもの）、`category`（そのコマンドがあるメニュー。サブメニューの中ならその親のメニュー。メニューに無ければ無し）、`keys`（「ショートカット一覧」と同じく `[Keys]` を反映した全部。表示は先頭の 1 つ）、`checked`（メニューにチェックがあるもの）、`disabled`（今は実行できないもの）。チェックと実行できるかの判定はメニューと同じ関数（`command_checks` / `command_enabled`）で、エディタのコマンドは開いている文書が無ければ実行できないとする。
 - 画面はページ側（`web/src/palette/palette.ts`）。ページ上端の中央に入力欄と一覧を重ねて出し、2 つのペインのどちらにも属さない（`document.body` の子。書き出し・印刷には入らない）。メニューから開いたときは Rust が先に WebView へ入力先を移す。
 - 探し方（`web/src/palette/match.ts`）：入力の文字（空白は無視）が順に現れれば一致とする（あいまい検索）。対象は「分類: タイトル」と `[Keys]` の名前で、点数の高いほうを使う（英語の名前でも日本語のタイトルでも探せる）。語の頭（先頭・区切り記号の後・大文字・数字の境目）と連続した文字の点を高くする。連続した文字の点は語の頭の点より高くし、「view」で「View: Word Wrap」の「Vie」と「Word」の「W」を拾うより、「View」と続けて合うほうを選ぶ。大文字小文字・全角半角（NFKC）・ひらがなとカタカナは区別しない。一致した文字は下線付きの太字で示す。並びは点数の高い順で、同点なら最近使ったもの、次に登録順。
 - 入力が空のときは、最近実行したもの（新しい順、最大 8 件）を「最近使った」を付けて先頭に、その後に登録順で全部を出す。最近使ったものはページが覚えるだけで、INI には保存しない（再起動で消える）。
@@ -817,7 +817,7 @@ rustmd/
 ├─ Cargo.toml        workspace（crates/core, src-win）。版はここと web/package.json
 ├─ .cargo/config.toml  Windows MSVC ターゲットに +crt-static
 ├─ crates/core/      rustmd-core：OS 非依存ロジック（Linux でもテスト可。tests/ に単体テスト）
-├─ src-win/          rustmd.exe：Win32 / WebView2 依存（main_window, web_host, tab_bar, sidebar, toolbar, dialogs, print_* ほか）
+├─ src-win/          rustmd.exe：Win32 / WebView2 依存（main_window と子モジュール main_window/、web_host, tab_bar, sidebar, toolbar, dialogs, print_* ほか）
 │  ├─ build.rs       Web 資産のビルド・圧縮・RCDATA 列挙、.rc のコンパイル
 │  ├─ src/           Rust ソース（C++ 版の src/win/*.cpp と 1 対 1）
 │  └─ resources/     .rc（日英）, resource.h, command_ids.h, アイコン, マニフェスト, WebView2 SDK のライセンス
@@ -1017,6 +1017,7 @@ Rust 版での決定（日付順。同じ日の中は決めた順）：
 | 2026-12-18 | main_window の小さな不具合を直す（#53）：名前を付けて保存で別のタブのファイルを選んだら保存しない、自動再読込に失敗したら更新日時を進めず次の確認で読み直す、外部変更の確認は前面でないとき 10 秒ごとにし 500ms 以上かかったファイルは 60 秒飛ばす、未変更に戻ったタブのスナップショットを捨てる、自分のウィンドウへ同期で送る呼び出しの前に `reentrant` を置く | 6.9、11 |
 | 2026-12-18 | 描画まわりの小さな不具合を直す（#57）：上限を超えた後でも `[TOC]` に見出しを出す、タブを閉じたら読み込みの計測と `MessageChannel` を止める、検索中に文書が短くなっても例外にしない、Mermaid のキャッシュに上限を置き読み込みの失敗後に再試行する、初期化の失敗をページに出す、Bridge の受信の形を確かめ要求に 30 秒の期限を置く、書き出す HTML の `lang` を UI の言語にする。あわせて、起動時にエディタの拡張が `editor` の代入前に読んで止まっていたのを直す | 6.7、9.1 |
 | 2026-12-18 | 描画まわりのテストを足し、ふるまいを変えずに整理する（#58）：Worker のタブの状態を `render-tabs.ts` に出してテストし、結果の組み立てを 1 つにし、効果の無い `lineDelta` の代入を消す。サニタイズの後の手順を `finishContent` に、部分的な解析の見出しの組み立てを `mergeHeadings` にまとめる。アンカーの移動先は、id を本文に含むだけの休眠中のブロックを起こさないよう `id="…"` で探す | 5.1、6.4 |
+| 2026-12-18 | `main_window.rs`（約 4,300 行）を役割ごとの子モジュール `main_window/`（export、chrome、bridge、documents、persist と、ヘルパーの win_fs、bridge_json、shell）に分ける（#54）。メソッドを移しただけでふるまいは変えない。リンク先のパーセント復号（`decode_link_path`）は純粋関数なので `crates/core` の `path_util` に移し、Linux でテストする | 5.1 |
 
 ## 16. 実装上の構成ルール（テスト容易性）
 
