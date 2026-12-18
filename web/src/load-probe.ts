@@ -32,6 +32,13 @@ export class LoadProbe {
     this.handle = this.requestFrame(this.frame);
   }
 
+  /** `tabId` was closed before its preview was complete: stop measuring (and the frame loop). */
+  cancel(tabId: number): void {
+    if (this.tabId !== tabId) return;
+    this.cancelFrame(this.handle);
+    this.tabId = null;
+  }
+
   /** The preview of `tabId` is complete: the result, or null when that tab is not being measured. */
   finish(tabId: number): LoadTimes | null {
     if (this.tabId !== tabId) return null;

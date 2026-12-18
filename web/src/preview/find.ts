@@ -311,8 +311,9 @@ export class PreviewFind {
   private reveal(): void {
     const preview = this.options.preview();
     const m = this.current;
-    if (preview && m) {
-      const el = preview.blockAt(m.block)!;
+    const el = preview && m ? preview.blockAt(m.block) : undefined;
+    // The block can be gone (the document got shorter since the count): only repaint and update the count.
+    if (preview && m && el) {
       preview.wake(el);
       const t = blockText(el);
       const found = findAll(t.text, this.query, this.matchCase);

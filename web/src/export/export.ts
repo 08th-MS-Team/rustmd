@@ -9,6 +9,8 @@ import previewCss from '../theme/preview.css?raw';
 
 export interface ExportOptions {
   title?: string;
+  /** `lang` of the exported document (the UI language); "ja" when absent. */
+  lang?: string;
   /** Colors to use instead of the current ones (print theme). */
   theme?: ThemeParams;
   /** embed: data URLs; relative: the paths written in the document. */
@@ -135,7 +137,7 @@ export async function exportDocument(preview: Preview, options: ExportOptions = 
   }
   const title = escapeHtml(options.title ?? '');
   return (
-    `<!doctype html>\n<html lang="ja" data-theme="${dark ? 'dark' : 'light'}">\n<head>\n<meta charset="utf-8">\n` +
+    `<!doctype html>\n<html lang="${escapeHtml(options.lang ?? 'ja')}" data-theme="${dark ? 'dark' : 'light'}">\n<head>\n<meta charset="utf-8">\n` +
     `<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="generator" content="rustmd">\n` +
     `<title>${title}</title>\n<style>\n${css.replace(/<\/style/gi, '<\\/style')}\n</style>\n</head>\n<body>\n` +
     `<main class="preview markdown-body">\n${body}\n</main>\n</body>\n</html>\n`

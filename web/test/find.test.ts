@@ -235,3 +235,17 @@ describe('FindBar', () => {
     expect(host.querySelector('.preview-find')!.classList.contains('preview-find-none')).toBe(true);
   });
 });
+
+describe('PreviewFind after the document got shorter', () => {
+  it('does not fail when the found block is gone by the time the search ends', async () => {
+    const p = newPreview();
+    await applyAll(p, result(['<p>pear</p>', '<p>pear</p>', '<p>apple</p>']));
+    const slices: (() => void)[] = [];
+    const find = new PreviewFind({ preview: () => p, onChange: () => {}, defer: (fn) => void slices.push(fn) });
+    const searching = find.search('apple');
+    // The document shrinks to one block while the search still runs in slices.
+    await applyAll(p, result(['<p>pear</p>'], 2));
+    for (let i = 0; i < 100 && slices.length > 0; i++) slices.shift()!();
+    await expect(searching).resolves.toBeUndefined();
+  });
+});
