@@ -10,10 +10,11 @@
 <!-- わかる範囲で。 -->
 
 ## スクリーンショット
-<!-- 必須。実機（または CI の成果物の exe）で動かした画面。UI に変化がない変更でも、動作確認した画面を貼る。 -->
+<!-- 必須。実機で動かした画面。PR では Windows のジョブが走らないので、ブランチを ref に `ci` を手動実行した成果物の exe でもよい。UI に変化がない変更でも、動作確認した画面を貼る。 -->
 
 ## テスト内容
 <!-- 必須。どのように確認したか。 -->
 - [ ] `build.cmd --test`
-- [ ] web：`npm run typecheck && npm run lint && npm run coverage`
+- [ ] `just ci`（web：型チェック・lint・整形・カバレッジ・ビルド、core：fmt・clippy・テスト、ライセンス表記の確認。CI の Linux ジョブと同じ）
+- [ ] web だけなら：`cd web && npm run typecheck && npm run lint && npm run format:check && npm run coverage && npm run build`
 - [ ] 実機で確認

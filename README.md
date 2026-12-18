@@ -4,7 +4,7 @@ Windows 向けの軽量な 2 画面 Markdown エディタです。Rust と WebVi
 
 C++ 版 [mdview](https://github.com/08th-MS-Team/mdview) 0.4.0 を Rust に移植したものです（設計書 3.5 章に変更点）。
 
-> **状態**：移植を終えた段階です。Linux ではコアの単体テスト、Web 側のテストとブラウザでの表示確認、Windows 向けの型検査とクロスリンクが通り、Windows CI でビルド・テスト・起動（WebView2 での文書の描画まで）を確かめました。画面の見た目や操作、印刷は実機ではまだ確かめていません。
+> **状態**：移植を終え、v0.5.1 まで公開しています。Linux ではコアの単体テスト、Web 側のテストとブラウザでの表示確認、Windows 向けの型検査とクロスリンクが通り、Windows CI でビルド・テスト・起動（WebView2 での文書の描画まで）を確かめています。主な機能は実機でも確かめています。確かめきれていない範囲（日本語 IME・高 DPI・印刷など）は[設計書](docs/basic-design.md) 14 章を参照してください。
 
 ![rustmd の画面。左にエディタ、右に数式・図・表を描画したプレビュー、左端に見出しの一覧](docs/images/screenshot-light.png)
 
@@ -47,14 +47,14 @@ C++ 版 [mdview](https://github.com/08th-MS-Team/mdview) 0.4.0 を Rust に移�
 
 1. **[rustmd.exe をダウンロード](https://github.com/08th-MS-Team/rustmd/releases/latest/download/rustmd.exe)**（最新リリースの exe を直接取得します。過去の版やチェックサムは [Releases](https://github.com/08th-MS-Team/rustmd/releases)）し、任意のフォルダに置きます。
 2. `rustmd.exe` を起動します。Markdown ファイルを exe やウィンドウにドロップして開くこともできます。
-   - 初回は Windows Defender SmartScreen が「Windows によって PC が保護されました」と表示することがあります。exe にコード署名をしていないためで、「詳細情報」を押すと出る「実行」で起動できます。気になる場合は、[Releases](https://github.com/08th-MS-Team/rustmd/releases) の `rustmd.exe.sha256` とファイルのハッシュ（PowerShell の `Get-FileHash rustmd.exe`）が一致することを確かめてください。
+   - 初回は Windows Defender SmartScreen が「Windows によって PC が保護されました」と表示することがあります。exe にコード署名をしていないためで、「詳細情報」を押すと出る「実行」で起動できます。気になる場合は、[Releases](https://github.com/08th-MS-Team/rustmd/releases) の `rustmd.exe.sha256`（ARM64 版は `rustmd-arm64.exe.sha256`）とファイルのハッシュ（PowerShell の `Get-FileHash rustmd.exe`、ARM64 版は `Get-FileHash rustmd-arm64.exe`）が一致することを確かめてください。
    - ブラウザがダウンロードを「一般的にダウンロードされていない」と止めた場合も、同じ理由です。ダウンロード一覧から「保存」を選んでください。
 3. 主な設定は「ツール > 設定」（Ctrl+,）で変えられます。キー割り当てや配色の個別指定など、それ以外の項目は同じフォルダの `rustmd.ini` を編集します（`rustmd.ini.sample` を参考にしてください）。
 4. 終了時に開いていたタブは次回の起動時に復元されます。作業データ（WebView2 のデータ、`session.json`）は exe と同じフォルダの `rustmd.data` に置かれます（書き込めない場合は `%LOCALAPPDATA%\rustmd`）。
 
 「ツール > ファイルの関連付け」で、エクスプローラーの「プログラムから開く」に rustmd を登録できます（レジストリは HKCU のみ、明示的に実行したときだけ書き込みます）。
 
-`rustmd.exe` は 1 ファイルで動作します（インストール不要）。リリースのほか、GitHub Actions の ci ワークフローの成果物（`rustmd-<版>-win-x64` / `rustmd-<版>-win-arm64`）からも入手できます。
+`rustmd.exe` は 1 ファイルで動作します（インストール不要）。リリースには、`rustmd.exe`・`rustmd-arm64.exe`・それぞれの `.sha256` に加えて、ライセンス文（`THIRD-PARTY-NOTICES.txt`、`WebView2-LICENSE.txt`）を別のファイルとして添付しています。リリースのほか、GitHub Actions の ci ワークフローの成果物（`rustmd-<版>-win-x64` / `rustmd-<版>-win-arm64`）からも入手できます。x64 の成果物には `THIRD-PARTY-NOTICES.txt` と `WebView2-LICENSE.txt` が入り、ARM64 の成果物は exe だけです。
 
 ## ビルド
 
@@ -88,12 +88,15 @@ OS に依存しない部分（`crates/core`）と Web 側（`web/`）は Linux �
 | パス | 内容 |
 |---|---|
 | `docs/basic-design.md` | 概要設計書（仕様の正） |
+| `build.cmd` | Windows のビルド（`--test`、`--arch arm64`） |
+| `justfile` | `just ci`（push 前の一括確認）、`just notices`（ライセンス表記の作り直し）、`just build-win` |
+| `rustmd.ini.sample` | 設定ファイルの見本（全項目とコメント） |
 | `crates/core/` | OS 非依存の Rust ロジックと単体テスト |
 | `src-win/` | Win32 / WebView2 依存の Rust コード、リソース（.rc）、`build.rs` |
 | `web/` | エディタ・プレビューの TypeScript コード |
 | `tests/fixtures/` | 表示確認用のサンプル文書 |
 | `themes/` | テーマの例（`Sepia.ini` / `Sepia.css`）。`rustmd.ini` の `[Theme] Name=Sepia` で使えます |
-| `tools/` | 開発用スクリプト |
+| `tools/` | 開発用スクリプト（ライセンス表記の生成、性能の計測、アイコンの生成など） |
 | `.claude/skills/` | テスト手順をまとめたスキル |
 | `.github/workflows/` | CI（Web、コア、Windows ビルド）とリリース |
 
@@ -106,4 +109,4 @@ OS に依存しない部分（`crates/core`）と Web 側（`web/`）は Linux �
 
 [MIT License](LICENSE)
 
-本ソフトウェアは CodeMirror、markdown-it、KaTeX、Mermaid、DOMPurify、highlight.js、windows / webview2-com クレートなどの第三者ライブラリを利用しています。各ライブラリのライセンス表示は、配布物に同梱する `THIRD-PARTY-NOTICES.txt` に記載しています（「ヘルプ > バージョン情報」からも開けます）。
+本ソフトウェアは CodeMirror、markdown-it、KaTeX、Mermaid、DOMPurify、highlight.js、windows / webview2-com クレートなどの第三者ライブラリを利用しています。各ライブラリのライセンス表示は `THIRD-PARTY-NOTICES.txt` に記載しています。リリースに別のファイルとして添付し、exe にも埋め込んでいるので、「ヘルプ > バージョン情報」から開けます（起動後に `rustmd.data` フォルダへ書き出します）。
