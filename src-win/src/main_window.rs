@@ -70,6 +70,7 @@ use windows::Win32::System::Registry::{
     RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE,
     REG_SZ, RRF_RT_REG_DWORD,
 };
+use windows::Win32::System::Shutdown::{ShutdownBlockReasonCreate, ShutdownBlockReasonDestroy};
 use windows::Win32::System::SystemInformation::{GetLocalTime, GetTickCount64};
 use windows::Win32::UI::Controls::{
     InitCommonControlsEx, SetWindowTheme, TaskDialogIndirect, DRAWITEMSTRUCT, ICC_BAR_CLASSES,
@@ -152,6 +153,12 @@ fn submenu_title(submenu: Submenu) -> u32 {
 
 fn s(id: u32) -> String {
     load_string(id, &[])
+}
+
+/// The file exists and its time or size differs from what the document was read from or saved as.
+fn changed_on_disk(doc: &Document) -> bool {
+    let now = file_stamp(&doc.path);
+    now.exists && now != doc.stamp
 }
 
 /// <exe dir>\rustmd.data, or %LOCALAPPDATA%\rustmd when the exe folder is read-only (design doc 3.3).
@@ -560,6 +567,9 @@ pub struct MainWindow {
     checking_files: bool,
     /// The page is being recreated; reopen the documents when it is ready.
     recovering: bool,
+    /// The page was ready at least once, so the documents of the last session have been opened again.
+    /// Until then session.json is left alone: writing it would replace the last session with nothing.
+    session_loaded: bool,
     crash_times: VecDeque<u64>,
     recent_menu: HMENU,
     next_request_id: i64,
@@ -607,6 +617,7 @@ impl MainWindow {
             exit_done: false,
             checking_files: false,
             recovering: false,
+            session_loaded: false,
             crash_times: VecDeque::new(),
             recent_menu: HMENU::default(),
             next_request_id: 1,
@@ -1139,16 +1150,46 @@ impl MainWindow {
                     if self.exiting {
                         return zero;
                     }
-                    // Untitled tabs go into the session instead of asking (design doc 6.2).
-                    let st = &self.config.settings;
-                    let keep_untitled = st.restore_session && st.restore_untitled;
-                    let dirty: Vec<i32> = self
-                        .docs
-                        .iter()
-                        .filter(|d| d.dirty && !(keep_untitled && d.path.is_empty()))
-                        .map(|d| d.id)
-                        .collect();
+                    if !self.web_ready && self.session_loaded {
+                        // The page is gone (stopped after repeated crashes, or being recreated): nothing can
+                        // be saved through it, so the last snapshots are written to files instead of asking.
+                        let rescued = self.rescue_unsaved();
+                        if !rescued.is_empty() {
+                            self.show_warning(&load_string(
+                                IDS_WARN_RESCUED,
+                                &[&rescued.join("\n")],
+                            ));
+                        }
+                        self.finish_exit();
+                        return zero;
+                    }
+                    let dirty = self.unsaved_to_ask();
                     self.request_close(dirty, true);
+                    return zero;
+                }
+                WM_QUERYENDSESSION => {
+                    // Sign-out or shutdown. Unsaved tabs that would be asked about hold it up: the reason shows in
+                    // the system's list, and the usual questions come up. A critical shutdown is not held up.
+                    let critical = (lparam.0 as u32) & ENDSESSION_CRITICAL != 0;
+                    if !critical
+                        && self.web_ready
+                        && !self.exiting
+                        && !self.unsaved_to_ask().is_empty()
+                    {
+                        let reason = wide(&s(IDS_SHUTDOWN_UNSAVED));
+                        let _ = ShutdownBlockReasonCreate(self.hwnd, PCWSTR(reason.as_ptr()));
+                        let _ = PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+                        return zero;
+                    }
+                    return LRESULT(1);
+                }
+                WM_ENDSESSION => {
+                    if wparam.0 == 0 {
+                        // The sign-out or shutdown was cancelled.
+                        let _ = ShutdownBlockReasonDestroy(self.hwnd);
+                    } else {
+                        self.end_session();
+                    }
                     return zero;
                 }
                 WM_DESTROY => {
@@ -1562,6 +1603,22 @@ impl MainWindow {
         } else {
             load_string(IDS_ERR_WEBVIEW_INIT, &[&hex(hr.0)])
         };
+        if self.session_loaded && !self.exiting {
+            // The page could not be recreated after a crash: keep what can be kept before the window goes.
+            let rescued = self.rescue_unsaved();
+            let text = if rescued.is_empty() {
+                text
+            } else {
+                format!(
+                    "{text}\n\n{}",
+                    load_string(IDS_WARN_RESCUED, &[&rescued.join("\n")])
+                )
+            };
+            self.show_error(&text);
+            self.exiting = true;
+            self.complete_exit(None);
+            return;
+        }
         self.show_error(&text);
         reentrant(self);
         unsafe {
@@ -1623,6 +1680,7 @@ impl MainWindow {
                 } else {
                     self.restore_session();
                 }
+                self.session_loaded = true;
                 for path in std::mem::take(&mut self.pending_files) {
                     self.open_path(&path, OpenOptions::default());
                 }
@@ -2135,6 +2193,75 @@ impl MainWindow {
         self.exit_after_close = false;
     }
 
+    /// Unsaved tabs to ask about when the app exits. Untitled tabs go into the session instead (design doc 6.2).
+    fn unsaved_to_ask(&self) -> Vec<i32> {
+        let st = &self.config.settings;
+        let keep_untitled = st.restore_session && st.restore_untitled;
+        self.docs
+            .iter()
+            .filter(|d| d.dirty && !(keep_untitled && d.path.is_empty()))
+            .map(|d| d.id)
+            .collect()
+    }
+
+    /// Writes the last snapshot of each unsaved tab that would otherwise be lost to
+    /// `<data>\recovered\<date>-<time>-<n>-<name>` (UTF-8), for when the page cannot hand over the text.
+    /// Untitled tabs that go into the session are left to it. The tabs written count as saved afterwards.
+    /// Returns the paths written.
+    fn rescue_unsaved(&mut self) -> Vec<String> {
+        let st = &self.config.settings;
+        let keep_untitled = st.restore_session && st.restore_untitled;
+        let t = unsafe { GetLocalTime() };
+        let stamp = format!(
+            "{:04}{:02}{:02}-{:02}{:02}{:02}",
+            t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond
+        );
+        let dir = format!("{}\\recovered", data_directory());
+        let mut written = Vec::new();
+        for (n, doc) in self.docs.iter_mut().enumerate() {
+            if !doc.dirty || (keep_untitled && doc.path.is_empty()) {
+                continue;
+            }
+            if !doc.has_snapshot {
+                log::write("rescue: an unsaved tab has no snapshot; its edits are lost");
+                continue;
+            }
+            let name = if doc.path.is_empty() {
+                "untitled.md".to_owned()
+            } else {
+                file_name(&doc.path).to_owned()
+            };
+            let path = format!("{dir}\\{stamp}-{}-{name}", n + 1);
+            let _ = std::fs::create_dir_all(&dir);
+            match write_file_atomic(&path, doc.snapshot.as_bytes(), false) {
+                Ok(()) => {
+                    log::write(&format!("rescue: wrote {path}"));
+                    doc.dirty = false;
+                    written.push(path);
+                }
+                Err(error) => log::write(&format!(
+                    "rescue: {path} not written: {}",
+                    error_message(error)
+                )),
+            }
+        }
+        written
+    }
+
+    /// WM_ENDSESSION: the process ends right after this returns, without WM_CLOSE or WM_DESTROY. Nothing can be
+    /// asked and the page cannot be waited for: unsaved edits go to files, untitled tabs to the session from
+    /// their snapshots.
+    fn end_session(&mut self) {
+        if self.exit_done {
+            return;
+        }
+        self.exiting = true;
+        self.exit_done = true;
+        log::write("session ending (sign-out or shutdown)");
+        self.rescue_unsaved();
+        self.write_session(None);
+    }
+
     fn continue_close(&mut self) {
         while let Some(&id) = self.close_queue.front() {
             if self.find(id).is_some_and(|d| d.dirty) {
@@ -2153,8 +2280,12 @@ impl MainWindow {
                     self.abort_close();
                     return;
                 }
-                if let Some(doc) = self.find_mut(id) {
-                    doc.dirty = false; // discarded
+                // "No" while exiting keeps the edits marked as unsaved: a later "Cancel" for another tab
+                // leaves the app running, and the next exit must ask about this tab again.
+                if !self.exit_after_close {
+                    if let Some(doc) = self.find_mut(id) {
+                        doc.dirty = false; // discarded
+                    }
                 }
             }
             self.close_queue.pop_front();
@@ -2313,6 +2444,8 @@ impl MainWindow {
         };
         let data = &response.data;
         let text = str_of(data, "text");
+        // The page's revision of the text it sent; echoed in doc.saved so that typing done meanwhile stays unsaved.
+        let rev = data.get("rev").and_then(int_of);
         if response.failed || text.is_none() || int_or(data, "tabId", 0) != save.doc_id {
             failed(self, &load_string(IDS_ERR_GET_TEXT, &[&response.error]));
             return;
@@ -2322,6 +2455,11 @@ impl MainWindow {
             failed(self, &load_string(IDS_ERR_DECODE, &[&save.path]));
             return;
         };
+        // The file may have changed since the auto save started.
+        if save.automatic && self.find(save.doc_id).is_some_and(changed_on_disk) {
+            log::write("auto save skipped: the file was changed by another program");
+            return;
+        }
         if lossy && save.automatic {
             // Characters would be lost: only an explicit save may do that (after the question below).
             self.set_status_message(&load_string(IDS_STATUS_AUTOSAVE_FAILED, &[&save.path]));
@@ -2361,7 +2499,11 @@ impl MainWindow {
         } else {
             self.note_recent(&save.path);
         }
-        self.send_event("doc.saved", &json!({"tabId": save.doc_id}));
+        let mut saved = json!({"tabId": save.doc_id});
+        if let Some(rev) = rev {
+            saved["rev"] = json!(rev);
+        }
+        self.send_event("doc.saved", &saved);
         // Relative images can be resolved now that the document has a folder.
         if was_untitled {
             self.send_event(
@@ -2540,8 +2682,19 @@ impl MainWindow {
         unsafe {
             let _ = KillTimer(Some(self.hwnd), TIMER_EXIT);
         }
+        self.write_session(positions);
+        reentrant(self);
+        unsafe {
+            let _ = DestroyWindow(self.hwnd);
+        }
+    }
+
+    /// Writes session.json from the open tabs. `positions` is the page's answer to `session.get`; without it
+    /// (no answer in time, or no page) tabs start at the top and untitled tabs use their last snapshot.
+    fn write_session(&self, positions: Option<&Value>) {
         let st = &self.config.settings;
-        if st.restore_session {
+        // Before the page was ready the last session has not been opened yet: keep it as it is.
+        if st.restore_session && self.session_loaded {
             let mut by_tab: BTreeMap<i32, &Value> = BTreeMap::new();
             if let Some(tabs) = positions
                 .and_then(|p| p.get("tabs"))
@@ -2566,12 +2719,22 @@ impl MainWindow {
                     }
                 }
                 if doc.path.is_empty() {
-                    let Some(text) = t
-                        .filter(|_| st.restore_untitled)
-                        .and_then(|t| str_of(t, "text"))
-                    else {
+                    if !st.restore_untitled {
+                        continue;
+                    }
+                    let from_page = t.and_then(|t| str_of(t, "text"));
+                    // The snapshot is at most a few seconds old; better than losing the whole tab.
+                    let from_snapshot =
+                        (doc.dirty && doc.has_snapshot).then_some(doc.snapshot.as_str());
+                    let Some(text) = from_page.or(from_snapshot) else {
+                        if doc.dirty {
+                            log::write("session: an untitled tab was dropped (no text from the page, no snapshot)");
+                        }
                         continue;
                     };
+                    if from_page.is_none() {
+                        log::write("session: untitled tab saved from its last snapshot");
+                    }
                     if text.is_empty() {
                         continue; // empty untitled tabs are not worth restoring
                     }
@@ -2594,10 +2757,6 @@ impl MainWindow {
                     error_message(error)
                 ));
             }
-        }
-        reentrant(self);
-        unsafe {
-            let _ = DestroyWindow(self.hwnd);
         }
     }
 
@@ -2752,7 +2911,17 @@ impl MainWindow {
         self.print_preview.close();
         self.web.close();
         if self.crash_times.len() > MAX_CRASHES_PER_MINUTE {
-            self.show_error(&s(IDS_ERR_WEBVIEW_CRASHED));
+            // No page from here on: put the unsaved edits where the user can get them.
+            let rescued = self.rescue_unsaved();
+            let mut text = s(IDS_ERR_WEBVIEW_CRASHED);
+            if !rescued.is_empty() {
+                text = format!(
+                    "{text}\n\n{}",
+                    load_string(IDS_WARN_RESCUED, &[&rescued.join("\n")])
+                );
+            }
+            self.refresh_tabs();
+            self.show_error(&text);
             return;
         }
         self.recovering = true;
@@ -2871,6 +3040,8 @@ impl MainWindow {
             .iter()
             // Untitled documents need a name first.
             .filter(|d| d.dirty && !d.path.is_empty())
+            // Never over a change made by another program: the question about it comes first.
+            .filter(|d| !changed_on_disk(d))
             .filter(|d| !self.pending_saves.values().any(|s| s.doc_id == d.id))
             .map(|d| d.id)
             .collect();
@@ -3883,6 +4054,12 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
         log::write(&format!("error: {text}"));
         reentrant(self);
         message_box(self.hwnd, text, MB_OK | MB_ICONERROR);
+    }
+
+    fn show_warning(&mut self, text: &str) {
+        log::write(&format!("warning: {text}"));
+        reentrant(self);
+        message_box(self.hwnd, text, MB_OK | MB_ICONWARNING);
     }
 
     /// F11: covers the monitor without the title bar and the frame, or puts the window back. The menu,

@@ -376,8 +376,8 @@ async function main(): Promise<void> {
     docFiles.invalidate(p.tabId);
     editor.close(p.tabId);
   });
-  bridge.onEvent<{ tabId: number }>('doc.saved', (p) => {
-    editor.markSaved(p.tabId);
+  bridge.onEvent<{ tabId: number; rev?: number }>('doc.saved', (p) => {
+    editor.markSaved(p.tabId, typeof p.rev === 'number' ? p.rev : undefined);
     // Saved under another name maybe, so the folder may be another one.
     forgetFiles(p.tabId);
   });
@@ -417,9 +417,9 @@ async function main(): Promise<void> {
     return { html: await exportDocument(tab.preview, p) };
   });
   bridge.onRequest<{ tabId: number }>('doc.getText', (p) => {
-    const text = editor.getText(p.tabId);
-    if (text === undefined) throw new Error(`unknown tab ${p.tabId}`);
-    return { tabId: p.tabId, text };
+    const sent = editor.textForHost(p.tabId);
+    if (sent === undefined) throw new Error(`unknown tab ${p.tabId}`);
+    return { tabId: p.tabId, text: sent.text, rev: sent.rev };
   });
 
   /** Heading line the hidden preview was sent to (outline jump): applied once it is shown, if sync is off. */
