@@ -92,6 +92,8 @@ BEGIN
     IDS_FILES_REFRESH "&Refresh"
     IDS_WARN_RESCUED "Unsaved edits (as copied a few seconds earlier) were written to these files:\n%1"
     IDS_SHUTDOWN_UNSAVED "There are unsaved documents"
+    IDS_ERR_OPEN_IN_OTHER_TAB "This file is open in another tab. Close that tab before saving.\n%1"
+    IDS_STATUS_RELOAD_FAILED "Could not read the file changed by another program; trying again at the next check: %1"
     IDS_CONFIRM_RELOAD_COMMAND "Reload ""%1"" from the file?\n\nUnsaved edits will be lost (Undo brings them back)."
 END
 
