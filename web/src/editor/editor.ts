@@ -73,7 +73,12 @@ interface TabState {
   rev: number;
   /** Set when the scroll position is known only as a line (restored): applied when the tab is shown. */
   pendingLine?: number;
+  /** Texts handed to the host by revision, until doc.saved says which of them reached the disk. */
+  sent?: Map<number, Text>;
 }
+
+/** Texts kept per tab for doc.saved; older ones are dropped (a save never waits behind that many requests). */
+const MAX_SENT_TEXTS = 8;
 
 export interface OpenOptions {
   cursor?: number;
@@ -322,13 +327,40 @@ export class Editor {
     return this.stateOf(tabId)?.doc.toString();
   }
 
-  /** Marks the current content of a tab as saved. */
-  markSaved(tabId: number): void {
+  /**
+   * The text of a tab for the host (doc.getText) with its revision. The text is remembered, so that doc.saved
+   * with that revision marks exactly this text as saved, not what was typed while the file was written.
+   */
+  textForHost(tabId: number): { text: string; rev: number } | undefined {
+    const tab = this.tabs.get(tabId);
+    const state = this.stateOf(tabId);
+    if (!tab || !state) return undefined;
+    const sent = (tab.sent ??= new Map());
+    sent.delete(tab.rev);
+    sent.set(tab.rev, state.doc);
+    if (sent.size > MAX_SENT_TEXTS) sent.delete(sent.keys().next().value!);
+    return { text: state.doc.toString(), rev: tab.rev };
+  }
+
+  /**
+   * Marks a tab as saved. With `rev` (from textForHost) the text of that revision is what was written: edits made
+   * since stay unsaved, and the host hears about it. Without it the current content counts as saved.
+   */
+  markSaved(tabId: number, rev?: number): void {
     const tab = this.tabs.get(tabId);
     const state = this.stateOf(tabId);
     if (!tab || !state) return;
-    tab.saved = state.doc;
-    tab.dirty = false;
+    if (rev === undefined) {
+      tab.saved = state.doc;
+    } else {
+      const written = tab.sent?.get(rev) ?? (rev === tab.rev ? state.doc : undefined);
+      // An unknown revision leaves the last saved text alone: the tab stays unsaved, which is the safe side.
+      if (written) tab.saved = written;
+      for (const r of [...(tab.sent?.keys() ?? [])]) if (r <= rev) tab.sent!.delete(r);
+    }
+    // The host marked the tab clean when it sent doc.saved; tell it when that is not true here.
+    tab.dirty = !state.doc.eq(tab.saved);
+    if (tab.dirty) this.callbacks.onDirtyChanged(tabId, true);
   }
 
   /** Applies editor settings to every tab. */
