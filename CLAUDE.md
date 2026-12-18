@@ -69,7 +69,7 @@ build.cmd --arch arm64    :: ARM64 版
 `check-preview`（`.claude/skills/check-preview/run.cjs`）は以下に依存する。
 - DOM：プレビュー領域 `.preview`（タブごとに 1 つ、非アクティブは `hidden`）、CodeMirror の `.cm-content` / `.cm-scroller`、数式エラー `.math-error`、Mermaid は `.mermaid svg`。
 - JS→Rust：起動完了で `app.ready`、プレビュー反映毎に `render.done`（`params.renderMs`）、見出し変化で `outline.changed`（`params.items`）。
-- Rust→JS：`doc.open`（`tabId, text, baseUrl, cursor, scroll`）、`doc.activate` / `doc.close` / `doc.saved`（`tabId`）、`config.apply`、`view.setMode`、`editor.command`（`name`）、`editor.insert`、要求 `doc.getText`（応答 `{ tabId, text }`）。
+- Rust→JS：`doc.open`（`tabId, text, baseUrl, cursor, scroll`）、`doc.activate` / `doc.close`（`tabId`）、`doc.saved`（`tabId, rev`）、`config.apply`、`view.setMode`、`editor.command`（`name`）、`editor.insert`、要求 `doc.getText`（応答 `{ tabId, text, rev }`）。
 - JS→Rust（M2 追加）：`doc.changed`、`status.update`（`line, column, selected, chars`）、`drop.files`。
 - 画像の貼り付け：JS→Rust `paste.image`（`tabId, images`：base64 の配列）。Rust が保存して `editor.insert` でリンクを返す。
 - M4 追加：Rust→JS 要求 `export.getHtml`（応答 `{ html }` / `fragment` 時 `{ html, text }`）、`doc.baseUrl`。プレビュー内容の CSS は `web/src/theme/preview.css`（書き出し HTML にもそのまま埋め込まれる。アプリ固有のスタイルは `base.css` へ）。
