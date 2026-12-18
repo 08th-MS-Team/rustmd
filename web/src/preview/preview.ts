@@ -129,8 +129,7 @@ export class Preview {
       return frag;
     }
     const frag = sanitizeToFragment(raw);
-    this.fixImages(frag);
-    if (raw.includes(TOC_MARK)) this.fillTocs(frag, false);
+    this.finishContent(frag, raw, false);
     return frag;
   }
 
@@ -150,6 +149,18 @@ export class Preview {
     }
   }
 
+  /**
+   * The steps after sanitizing Worker HTML (`html`): image paths, [TOC] lists and, for content going into the
+   * preview (`live`), tracking those lists and collecting the math / diagram placeholders. A copy for export is
+   * not live.
+   */
+  private finishContent(frag: DocumentFragment, html: string, live: boolean): void {
+    this.fixImages(frag);
+    if (html.includes(TOC_MARK)) this.fillTocs(frag, live);
+    if (live && this.onPending)
+      for (const el of frag.querySelectorAll<HTMLElement>('.md-pending')) this.collected.push(el);
+  }
+
   private fillTocs(root: ParentNode, track: boolean): void {
     for (const nav of root.querySelectorAll<HTMLElement>(`nav.${TOC_CLASS}`)) {
       renderToc(nav, this.headings);
@@ -164,8 +175,11 @@ export class Preview {
     const selector = `[id="${CSS.escape(id)}"]`;
     const found = this.root.querySelector<HTMLElement>(selector);
     if (found) return found;
+    // The attribute as the Worker writes it, not the bare id: a short id also appears in plain text, and every
+    // block woken for nothing costs a DOM build.
+    const attribute = `id="${id.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`;
     for (const el of Array.from(this.sleeping)) {
-      if (!this.sleeping.has(el) || !this.raw.get(el)?.includes(id)) continue;
+      if (!this.sleeping.has(el) || !this.raw.get(el)?.includes(attribute)) continue;
       this.wake(el);
       const woken = el.querySelector<HTMLElement>(selector);
       if (woken) return woken;
@@ -541,9 +555,7 @@ export class Preview {
       this.els.push(el as HTMLElement);
       if (keepRaw) this.raw.set(el as HTMLElement, blockHtml(blocks, index));
     }
-    this.fixImages(frag);
-    if (html.includes(TOC_MARK)) this.fillTocs(frag, true);
-    if (this.onPending) for (const el of frag.querySelectorAll<HTMLElement>('.md-pending')) this.collected.push(el);
+    this.finishContent(frag, html, true);
     return frag;
   }
 
@@ -608,9 +620,7 @@ export class Preview {
     el.classList.remove(SLEEP_CLASS);
     if (raw === undefined) return;
     const frag = sanitizeToFragment(raw);
-    this.fixImages(frag);
-    if (raw.includes(TOC_MARK)) this.fillTocs(frag, true);
-    if (this.onPending) for (const p of frag.querySelectorAll<HTMLElement>('.md-pending')) this.collected.push(p);
+    this.finishContent(frag, raw, true);
     el.replaceChildren(frag);
   }
 
