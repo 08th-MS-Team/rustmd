@@ -1,5 +1,5 @@
 // Markdown -> HTML conversion off the UI thread. Returns block-level patches (see protocol.ts).
-import { packBlocks, type RenderResult, type WorkerRequest } from '../protocol';
+import { packBlocks, type RenderError, type RenderResult, type WorkerRequest } from '../protocol';
 import { countLines, scanHeadings } from './blocks';
 import { exposedGc, GC_WORK_MS, IdleGc } from './idle-gc';
 import { updateDoc, type DocState } from './incremental';
@@ -33,6 +33,17 @@ ctx.onmessage = (e: MessageEvent<WorkerRequest>) => {
     if (closed && closed.lineCount >= FORGET_GC_LINES) idleGc.note(GC_WORK_MS);
     return;
   }
+  try {
+    render(req);
+  } catch (err) {
+    // The tab's incremental state may be half updated: drop it, so the page's full re-render starts clean.
+    tabs.delete(req.tabId);
+    const error: RenderError = { type: 'error', seq: req.seq, tabId: req.tabId, message: String(err) };
+    ctx.postMessage(error);
+  }
+};
+
+function render(req: Extract<WorkerRequest, { type: 'render' }>): void {
   const t0 = performance.now();
   const prev = tabs.get(req.tabId) ?? EMPTY;
   if (req.outlineOnly) {
@@ -79,4 +90,4 @@ ctx.onmessage = (e: MessageEvent<WorkerRequest>) => {
   };
   ctx.postMessage(result, [result.blocks.offsets.buffer, result.blocks.lines.buffer]);
   idleGc.note(result.workerMs);
-};
+}

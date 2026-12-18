@@ -121,6 +121,7 @@ const MSG_CHECK_FILES: u32 = WM_APP + 3; // look for documents changed on disk
 const MSG_RECOVER: u32 = WM_APP + 4; // the WebView2 browser / renderer process died
 const MSG_FOCUS_DOCUMENT: u32 = WM_APP + 5; // give the keyboard to the page (after an outline click)
 const MSG_OPEN_SIDEBAR_FILE: u32 = WM_APP + 6; // open `sidebar_open` (clicked in the file list)
+const MSG_SHOW_ERRORS: u32 = WM_APP + 7; // show `deferred_errors` (raised inside a WebView2 event)
 const TIMER_FILE_CHECK: usize = 1;
 const TIMER_EXIT: usize = 2; // the page did not answer session.get in time
 const TIMER_SNAPSHOT: usize = 3;
@@ -578,6 +579,9 @@ pub struct MainWindow {
     /// The page was ready at least once, so the documents of the last session have been opened again.
     /// Until then session.json is left alone: writing it would replace the last session with nothing.
     session_loaded: bool,
+    /// Errors raised inside a WebView2 event handler, shown from the message loop (MSG_SHOW_ERRORS): a message box
+    /// there would run a nested loop inside the event.
+    deferred_errors: Vec<String>,
     crash_times: VecDeque<u64>,
     /// GetTickCount64 of the last external change check.
     last_file_check: u64,
@@ -628,6 +632,7 @@ impl MainWindow {
             checking_files: false,
             recovering: false,
             session_loaded: false,
+            deferred_errors: Vec::new(),
             crash_times: VecDeque::new(),
             last_file_check: 0,
             recent_menu: HMENU::default(),
@@ -1098,6 +1103,12 @@ impl MainWindow {
                 }
                 MSG_RECOVER => {
                     self.on_process_failed();
+                    return zero;
+                }
+                MSG_SHOW_ERRORS => {
+                    for text in std::mem::take(&mut self.deferred_errors) {
+                        self.show_error(&text);
+                    }
                     return zero;
                 }
                 MSG_FOCUS_DOCUMENT => {
@@ -3423,6 +3434,12 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
         self.show_error(&load_string(IDS_ERR_EXPORT, &[path, reason]));
     }
 
+    /// `report_export_error` from inside a WebView2 event handler.
+    fn report_export_error_later(&mut self, path: &str, reason: &str) {
+        self.set_status_message("");
+        self.show_error_later(load_string(IDS_ERR_EXPORT, &[path, reason]));
+    }
+
     /// Shows the export options when [Export] ShowDialog is on. False when cancelled.
     fn ask_export_options(&mut self, kind: ExportKind) -> bool {
         if !self.config.settings.export_settings.show_dialog {
@@ -3570,7 +3587,7 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
                         Box::new(move |hr| {
                             // SAFETY: the window outlives its print preview.
                             unsafe {
-                                (*ptr).show_error(&load_string(IDS_ERR_PRINT, &[&hex(hr.0)]))
+                                (*ptr).show_error_later(load_string(IDS_ERR_PRINT, &[&hex(hr.0)]))
                             };
                         }),
                     );
@@ -3590,7 +3607,7 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
                             Some(webview) => this.print_to_pdf(&webview, &target, &title),
                             None => {
                                 this.set_status_message("");
-                                this.show_error(&load_string(IDS_ERR_PRINT, &[&hex(hr.0)]));
+                                this.show_error_later(load_string(IDS_ERR_PRINT, &[&hex(hr.0)]));
                             }
                         }
                     }),
@@ -3602,10 +3619,11 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
         );
     }
 
+    /// Called from the print view's ready callback, inside a WebView2 event: errors are shown later.
     fn print_to_pdf(&mut self, webview: &ICoreWebView2, path: &str, title: &str) {
         let fail = |this: &mut MainWindow, hr: HRESULT| {
             this.print_view.finish();
-            this.report_export_error(path, &error_message(hr.0 as u32));
+            this.report_export_error_later(path, &error_message(hr.0 as u32));
         };
         let prepared = (|| unsafe {
             let webview7 = webview.cast::<ICoreWebView2_7>()?;
@@ -3645,8 +3663,10 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
             let this = unsafe { &mut *ptr };
             this.print_view.finish();
             match result {
-                Err(e) => this.report_export_error(&target, &error_message(e.code().0 as u32)),
-                Ok(()) if !ok => this.report_export_error(&target, ""),
+                Err(e) => {
+                    this.report_export_error_later(&target, &error_message(e.code().0 as u32))
+                }
+                Ok(()) if !ok => this.report_export_error_later(&target, ""),
                 Ok(()) => this.set_status_message(&load_string(IDS_STATUS_EXPORTED, &[&target])),
             }
             Ok(())
@@ -4137,6 +4157,17 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
         log::write(&format!("error: {text}"));
         reentrant(self);
         message_box(self.hwnd, text, MB_OK | MB_ICONERROR);
+    }
+
+    /// `show_error` for code running inside a WebView2 event handler (print view, PrintToPdf completion).
+    fn show_error_later(&mut self, text: String) {
+        log::write(&format!("error (deferred): {text}"));
+        self.deferred_errors.push(text);
+        if self.deferred_errors.len() == 1 {
+            unsafe {
+                let _ = PostMessageW(Some(self.hwnd), MSG_SHOW_ERRORS, WPARAM(0), LPARAM(0));
+            }
+        }
     }
 
     fn show_warning(&mut self, text: &str) {
