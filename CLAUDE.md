@@ -15,7 +15,7 @@ C++ 版 mdview 0.4.0（M7 まで）を移植したもの。仕様の正は `docs
 |---|---|---|
 | ルート | `justfile`（`just ci` / `just notices` / `just build-win`）、`build.cmd`（Windows のビルド）、`rustmd.ini.sample`（設定の見本。`settings.rs` の既定値と合わせる） | — |
 | `crates/core/` | OS 非依存ロジック（INI、エンコード判定、キー解析、パス検証、セッション、設定、テーマ）。テストは `crates/core/tests/` | ○ |
-| `src-win/src/` | Win32 / WebView2 依存（main_window, web_host, tab_bar, sidebar, toolbar, dialogs, print_*）。C++ 版の `src/win/*.cpp` と 1 対 1 | 型検査のみ |
+| `src-win/src/` | Win32 / WebView2 依存（main_window, web_host, tab_bar, sidebar, toolbar, dialogs, print_*）。C++ 版の `src/win/*.cpp` と 1 対 1。`main_window.rs` のメソッドは役割ごとに `main_window/*.rs` に分けてある（設計書 5.1） | 型検査のみ |
 | `src-win/build.rs` | CMake の役：npm のビルド、`tools/pack-assets.ps1` での圧縮、RCDATA の列挙、rc.exe（Windows のホストでだけ動く） | 一部 |
 | `src-win/resources/` | `.rc`（日英）、`resource.h`・`command_ids.h`（Rust の定数とテストで照合）、アイコン、マニフェスト、WebView2 SDK のライセンス | × |
 | `web/` | TypeScript（editor, preview, worker, ext, theme）。`npm run build` → `web/dist/`。C++ 版と同じ。`web/tools/` は `notices.mjs`（`npm run notices` が使う）と `coverage-summary.mjs`（CI のカバレッジ要約） | ○ |
@@ -108,7 +108,7 @@ just notices              :: 依存を変えたあと THIRD-PARTY-NOTICES.txt �
 ## コーディング規約（要点）
 - Rust：`cargo fmt`（既定の設定）、`cargo clippy -- -D warnings`。Win32 の窓手続き・ダイアログ手続きは `unsafe extern "system" fn`。ウィンドウに結び付けるオブジェクトは Box などで番地を固定し、`GWLP_USERDATA` に置く。
 - 窓手続きに再入する呼び出し（MessageBox、ダイアログ、TrackPopupMenu、DestroyWindow、自分への SendMessage）の前には `util::reentrant(self)` を置き、呼び出しの後は文書を id で探し直す（設計書 3.5）。子ウィンドウから親へはコールバックではなくメッセージか戻り値で知らせる。
-- ページから来る JSON は型を確かめて読み、panic しない（`main_window.rs` の `int_or` など）。
+- ページから来る JSON は型を確かめて読み、panic しない（`main_window/bridge_json.rs` の `int_or` など）。
 - `src-win` の `match` でメッセージ定数を使うので、名前が解決できないと全てを受ける束縛になる。`main.rs` で `unreachable_patterns` などを error にしている。
 - TypeScript：`strict`、ESLint + Prettier（`npm run format` / `format:check`。CI で検査）。プレビューに入る HTML は必ず DOMPurify を通す。
 - コミットは機能単位。テストが通らない状態でコミットしない。

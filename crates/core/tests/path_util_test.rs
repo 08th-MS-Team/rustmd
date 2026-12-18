@@ -50,3 +50,13 @@ fn markdown_links() {
         "[spec \\[v2\\].pdf](x/spec%20%5Bv2%5D.pdf)"
     );
 }
+
+#[test]
+fn decode_link_path_decodes_percent_escapes_and_drops_fragment_and_query() {
+    assert_eq!(decode_link_path("docs/a%20b.md#top"), "docs\\a b.md");
+    assert_eq!(decode_link_path("x.md?v=1"), "x.md");
+    assert_eq!(decode_link_path("%E6%97%A5%E6%9C%AC.md"), "日本.md");
+    assert_eq!(decode_link_path("%2"), "%2");
+    assert_eq!(decode_link_path("100%zz"), "100%zz");
+    assert_eq!(decode_link_path("%ff.md"), "\u{fffd}.md");
+}
