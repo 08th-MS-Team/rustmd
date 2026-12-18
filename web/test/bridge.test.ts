@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { Bridge, type BridgePort } from '../src/bridge';
+import { describe, expect, it, vi } from 'vitest';
+import { Bridge, parseMessage, type BridgePort } from '../src/bridge';
 
 function mockPort() {
   const sent: unknown[] = [];
@@ -50,5 +50,47 @@ describe('Bridge', () => {
     host({ type: 'response', id: ids[1], error: 'failed' });
     await expect(ok).resolves.toEqual({ ok: true });
     await expect(ng).rejects.toThrow('failed');
+  });
+
+  it('ignores malformed host messages instead of throwing', () => {
+    const { port, host } = mockPort();
+    const got: unknown[] = [];
+    new Bridge(port).onEvent('doc.open', (p) => got.push(p));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(() => host('{not json')).not.toThrow();
+    host({ type: 'event' });
+    host({ type: 'event', method: 'doc.open', params: 1 });
+    expect(got).toEqual([1]);
+    expect(error).toHaveBeenCalledTimes(2);
+    error.mockRestore();
+  });
+
+  it('rejects a request the host does not answer in time', async () => {
+    vi.useFakeTimers();
+    try {
+      const { port, host } = mockPort();
+      const b = new Bridge(port);
+      const late = b.request('fs.list', {}, 1000);
+      const caught = late.catch((e: Error) => e.message);
+      vi.advanceTimersByTime(1000);
+      expect(await caught).toBe('no answer to fs.list');
+      host({ type: 'response', id: 1, result: 'too late' }); // dropped
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('parseMessage', () => {
+  it('checks the fields each message type needs', () => {
+    expect(parseMessage('{"type":"event","method":"a"}')).toEqual({ type: 'event', method: 'a' });
+    expect(parseMessage({ type: 'request', method: 'a' })).toBeNull();
+    expect(parseMessage({ type: 'request', id: 1, method: 'a' })).not.toBeNull();
+    expect(parseMessage({ type: 'response', id: '1' })).toBeNull();
+    expect(parseMessage({ type: 'response', id: 1, error: 5 })).toBeNull();
+    expect(parseMessage({ type: 'response', id: 1, result: null })).not.toBeNull();
+    expect(parseMessage({ type: 'other' })).toBeNull();
+    expect(parseMessage(null)).toBeNull();
+    expect(parseMessage('[')).toBeNull();
   });
 });

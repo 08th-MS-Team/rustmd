@@ -50,4 +50,27 @@ describe('LoadProbe', () => {
     expect(probe.finish(2)).not.toBeNull();
     expect(probe.finish(2)).toBeNull();
   });
+
+  it('stops the frame loop when the measured tab is closed', () => {
+    let frames = 0;
+    let pending: (() => void) | null = null;
+    const probe = new LoadProbe(
+      () => 0,
+      (cb) => {
+        pending = () => {
+          frames++;
+          cb(0);
+        };
+        return 1;
+      },
+      () => (pending = null),
+    );
+    probe.begin(1);
+    probe.cancel(2); // another tab: still measuring
+    expect(pending).not.toBeNull();
+    probe.cancel(1);
+    expect(pending).toBeNull();
+    expect(frames).toBe(0);
+    expect(probe.finish(1)).toBeNull();
+  });
 });
