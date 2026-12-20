@@ -43,6 +43,31 @@ describe('Preview', () => {
     expect(p.blockCount).toBe(0);
   });
 
+  it('measures blocks inside a section from the preview, not from the section', () => {
+    // Current Chromium makes a content-visibility section the offset parent of its blocks. Fake that layout:
+    // block 0 at 0 directly in the root, blocks 1 and 2 inside a section at 100 (offsets 0 and 50 within it).
+    const p = new Preview(document.createElement('div'));
+    apply(p, result(0, 0, ['<p>a</p>', '<p>b</p>', '<p>c</p>']));
+    const [a, b, c] = blocks(p) as HTMLElement[];
+    const section = document.createElement('div');
+    p.root.append(section);
+    section.append(b!, c!);
+    const layout = (el: HTMLElement, parent: HTMLElement, top: number, height: number) => {
+      Object.defineProperty(el, 'offsetParent', { get: () => parent });
+      Object.defineProperty(el, 'offsetTop', { get: () => top });
+      Object.defineProperty(el, 'offsetHeight', { get: () => height });
+    };
+    layout(a!, p.root, 0, 100);
+    layout(section, p.root, 100, 100);
+    layout(b!, section, 0, 50);
+    layout(c!, section, 50, 50);
+    expect([a, b, c].map((e) => p.blockTop(e!))).toEqual([0, 100, 150]);
+    expect(p.blocksBetween(120, 130)).toEqual([1, 2]);
+    expect(p.blocksBetween(160, 170)).toEqual([2, 3]);
+    expect(p.topForLine(2)).toBe(100);
+    expect(p.lineForTop(150)).toBe(4);
+  });
+
   it('removes scripts and event handlers', () => {
     const p = new Preview(document.createElement('div'));
     apply(p, result(0, 0, ['<p onclick="x()">a<script>alert(1)</script></p>']));
