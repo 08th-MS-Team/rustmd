@@ -229,7 +229,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           large=false
-          pattern='^(web/src/(main|protocol|load-probe)\.ts|web/src/(preview|worker|editor|ext)/|web/build\.mjs|web/package-lock\.json|src-win/src/(main_window|web_host|sidebar)\.rs|tools/(perf-probe|perf-report|make-large-doc)\.ps1)'
+          pattern='^(web/src/(main|protocol|load-probe)\.ts|web/src/(preview|worker|editor|ext)/|web/build\.mjs|web/package-lock\.json|src-win/src/(main_window(\.rs|/)|(web_host|sidebar|print_view)\.rs)|tools/(perf-probe|perf-report|make-large-doc)\.ps1)'
           if [ "$EVENT" = workflow_dispatch ]; then
             large=true
           elif [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
@@ -266,7 +266,10 @@ jobs:
         shell: pwsh
         run: |
           pwsh tools/make-large-doc.ps1 -Out perf-docs/large10m.md -TargetKB 10240
-          pwsh tools/perf-probe.ps1 -Exe exe/rustmd.exe -Doc perf-docs/large10m.md -Label large10m -Out perf-large/large10m.json -TimeoutSec 300 -SettleSec 15 -Preview MaxChars=0
+          pwsh tools/perf-probe.ps1 -Exe exe/rustmd.exe -Doc perf-docs/large10m.md -Label large10m -Out perf-large/large10m.json -TimeoutSec 300 -SettleSec 15 -Preview MaxChars=0 -TimelineSec 40
+          # A session of five ~1 MB documents with the last one active (design doc 6.2, 6.4).
+          pwsh tools/make-large-doc.ps1 -Out perf-docs/large1m.md -TargetKB 1024
+          pwsh tools/perf-probe.ps1 -Exe exe/rustmd.exe -Doc perf-docs/large1m.md -Label tabs5 -Out perf-large/tabs5.json -TimeoutSec 180 -Tabs 5 -TimelineSec 40
           pwsh tools/perf-report.ps1 -Current perf-large -Baseline perf-large-baseline | Tee-Object -FilePath perf-report.md
           Get-Content perf-report.md | Where-Object { $_ -notlike '::*' } | Add-Content $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v7

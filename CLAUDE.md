@@ -98,7 +98,7 @@ just notices              :: 依存を変えたあと THIRD-PARTY-NOTICES.txt �
 - コードのコピーボタン：`#preview` 直下の `.code-copy`（プレビューの中身 `.preview` には入れない。書き出しに含めない）。
 - JS→Rust `status.update` の `rev`（タブの変更回数）。
 - `config.apply` の `preview.maxChars`（`[Preview] MaxChars`、0 で無制限）。超えた文書はプレビューに `.preview-notice` だけを出し、`outline.changed` は送る（Worker 要求の `outlineOnly`）。`check-preview` の `large` は `maxChars: 0` にして描画を測る。
-- 性能計測：JS→Rust `perf.load`（`tabId, editableMs, previewMs, maxStallMs`。`doc.open` から測る）。Rust 側はログに `perf: load.<名前> N ms` と書き、`tools/perf-probe.ps1` が読む。
+- 性能計測：JS→Rust `perf.load`（`tabId, editableMs, previewMs, maxStallMs`。`doc.open` から測る）。Rust 側はログに `perf: load.<名前> N ms` と書き、`tools/perf-probe.ps1` が読む。アクティブなタブの最初の `render.done` で `perf: active.render`（`perf-probe.ps1 -Tabs` が待つ）。
 - セッション：Rust→JS `doc.open` の `scroll`（先頭行）/ `dirty`、`doc.reload`（`tabId, text`）、要求 `session.get`（`withText`、応答 `{ tabs: [{ tabId, cursor, scroll, text? }] }`）。
 - アウトラインとテーマ：Rust→JS `outline.jump`（`tabId, line`）、`config.apply` の `theme`（`dark, colors, css`）。JS→Rust `outline.current`（`index`）。
 - 数式・図の未描画の目印は `.md-pending`（Worker が出力し、UI スレッドが描画後に外す）。
