@@ -918,11 +918,6 @@ basic は最初の計測で、WebView2 のプロファイルの作成を含む�
 
 移植後の Windows CI で見つけて直した言語の違いによる不具合：空の文字列を `DrawTextW` に渡したとき、空の Rust スライスの実在しない番地（0x2）を読ませて起動直後に落ちていた（3.5）。原因はログの例外記録（`[General] Log=1` のときアクセス違反などのスタックを書く。`log.rs`）で特定した。
 
->>>>
-<<<<
-- 設定ダイアログに `[General] Log` と `[Export] ShowDialog` の項目はない（INI で変える）。
-====
-- 設定ダイアログに `[General] Log` の項目はない（INI で変える）。`[Export] ShowDialog` は設定ダイアログではなく、書き出し・印刷の確認画面自身のチェックボックスで変えられる（`rustmd.rc` の `IDC_EXPORT_SHOW_DIALOG`、`export_dialog.rs`）。
 表示言語：日本語（既定）と英語。`[General] Language=ja|en`（設定ダイアログの「言語 / Language」）で選び、次回の起動から反映する。英語の文字列とダイアログは `src-win/resources/rustmd_en.rc`（`LANGUAGE LANG_ENGLISH`）にあり、起動時に `SetThreadUILanguage` で使うリソースを選ぶ。ページ側（検索パネルなど）は `config.apply` の `language` で同じ言語にする（起動時の言語を送るので、ネイティブとページの言語は常に一致する）。
 
 vi モード：「表示 > vi モード」（`[Editor] ViMode`）で CodeMirror に vi のキー操作（`@replit/codemirror-vim`）を加える。ライブラリは `dist/vim.js` に分け、オンにしたときに初めて読み込む（オフのままなら起動時間とメモリに影響しない）。`dist/vim.js` は本体と同じ CodeMirror のモジュールを使う必要があるため、`build.mjs` の `shared-codemirror` プラグインが `@codemirror/*` の import を `src/editor/cm-shared.ts` が公開する本体側のモジュールに差し替える。
@@ -933,7 +928,7 @@ vi モード：「表示 > vi モード」（`[Editor] ViMode`）で CodeMirror 
 既知の制限（意図したもの）：
 - 文書フォルダより上（`../`）の画像は表示しない（10 章）。
 - ファイル一覧（6.5.1）は今の文書のフォルダより上へは移れず、ファイルの変化も見張らない（戻ったとき・切り替えたとき・保存したときに読み直す）。新規作成・名前の変更・削除はできない。サイドバーに切り替えのボタンは無く、メニュー・右クリック・Ctrl+Shift+F で切り替える。
-- 設定ダイアログに `[General] Log` と `[Export] ShowDialog` の項目はない（INI で変える）。
+- 設定ダイアログに `[General] Log` の項目はない（INI で変える）。`[Export] ShowDialog` は設定ダイアログではなく、書き出し・印刷の確認画面自身のチェックボックスで変えられる（`rustmd.rc` の `IDC_EXPORT_SHOW_DIALOG`、`export_dialog.rs`）。
 - 関連付けは HKCU の「プログラムから開く」に候補を足すだけで、既定のアプリは変えない。exe を移動したら登録し直す。
 - メニューバーのダーク表示は未公開 API を使う（`src-win/src/dark_menu.rs`、7.3）。
 - WebView2 SDK の版は `webview2-com-sys` の版で決まる（`Cargo.lock` で固定）。上げたら `tools/rust-notices.py` で表記を作り直す。
@@ -1025,6 +1020,7 @@ Rust 版での決定（日付順。同じ日の中は決めた順）：
 | 2026-12-20 | `tools/perf-probe.ps1` に `-TimelineSec`（描画の完了からのメモリの推移。ピーク・15 秒後・35 秒後・最後）と `-Tabs`（文書の複製のセッションを復元し、アクティブなタブの最初の描画 `active.render` まで測る）を足す。`perf-large` は 10MB に推移を加え、5 タブの復元（`tabs5`）も測る。`perf-scope` の判定に `main_window/` と `print_view.rs` を加える。 | 1 回だけの値は大きな文書のメモリが自然に下がる前の途中の値になりやすく（14 章）、裏のタブの描画を後回しにする変更と印刷用 WebView2 を畳む変更の前後を比べられない。`perf-scope` は `main_window.rs` を子モジュールに分けた後、`main_window/` の変更で `perf-large` を走らせていなかった。 |
 | 2026-12-20 | 裏で開いたタブ（`doc.open` の `activate: false`）の最初の描画を、表示するか書き出すまで後回しにする（6.4）。一度描画したタブの変更は今までどおり描き直す。 | セッションの復元で、アクティブなタブの描画が前のタブの解析を待っていた（5 タブで約 1.5 秒）。裏のタブのプレビューの DOM もメモリを使っていた。 |
 | 2026-12-20 | PDF 出力に使う非表示の印刷用 WebView2 を、最後の出力から 30〜60 秒たったら閉じる（`PrintView::release`、`TIMER_PRINT_VIEW`。6.8）。次の出力では作り直す。 | 最初の PDF 出力の後、レンダラーのプロセスと最後の文書を終了まで持ち続けていた（約 100KB の文書で約 225MB）。作り直しの時間は出力全体（数秒）に比べて小さい。 |
+| 2026-12-20 | 14 章に残っていたマージの残骸（`>>>>` `<<<<` `====` の行と、差し替え前後の両方の文）を消し、「既知の制限」の `[Export] ShowDialog` の項を差し替え後の文（書き出し・印刷の確認画面のチェックボックスで変えられる）にする。 | fed04b3 で差し替えの指示がそのまま本文に入り、「既知の制限」の古い文も残っていた。 |
 
 ## 16. 実装上の構成ルール（テスト容易性）
 
