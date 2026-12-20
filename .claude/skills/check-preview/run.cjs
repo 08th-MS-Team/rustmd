@@ -12,7 +12,7 @@ fs.mkdirSync(path.join(LOG, 'shots'), { recursive: true });
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 const server = http.createServer((q, r) => {
   // A stand-in for a document folder (https://doc.rustmd/<tab>/ in the app).
-  if (q.url.startsWith('/__doc/pic.svg')) {
+  if (q.url.startsWith('/__doc/')) {
     r.writeHead(200, { 'content-type': 'image/svg+xml' });
     return r.end('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/></svg>');
   }
@@ -317,7 +317,8 @@ const scenarios = {
     const asked = (method, n) => page.waitForFunction(([m, n]) => window.__sent.filter((x) => x.type === 'request' && x.method === m).length >= n, [method, n], { timeout: 5000 });
     const lastParams = (method) => page.evaluate((m) => window.__sent.filter((x) => x.method === m).pop().params, method);
     const existing = ['pic.png', 'images/shot 1.png'];
-    await open(page, '![ok](pic.png) [gone](none.md) [web](https://example.com)\n\n');
+    // The document folder is the test server's /__doc/ (every image there answers), so the preview loads nothing that fails.
+    await page.evaluate(() => window.__host({ type: 'event', method: 'doc.open', params: { tabId: 1, text: '![ok](pic.png) [gone](none.md) [web](https://example.com)\n\n', baseUrl: `${location.origin}/__doc/`, cursor: 0, scroll: 0 } }));
     await asked('fs.exists', 1);
     const first = await lastParams('fs.exists');
     if (first.tabId !== 1 || JSON.stringify(first.paths) !== '["pic.png","none.md"]') throw new Error(`exists: ${JSON.stringify(first)}`);
@@ -337,11 +338,14 @@ const scenarios = {
     await items.first().waitFor({ timeout: 5000 });
     const shown = await items.allInnerTexts();
     if (shown.join('|') !== 'images/|pic.png') throw new Error(`options: ${shown.join('|')}`);
+    // CodeMirror ignores Enter for a moment after the list opens (interactionDelay, 75 ms): a fast machine gets there first.
+    await page.waitForTimeout(150);
     await page.keyboard.press('Enter');
     await asked('fs.list', 2);
     if ((await lastParams('fs.list')).dir !== 'images') throw new Error('folder not listed after picking it');
     await answer('fs.list', tree);
     await page.waitForFunction(() => document.querySelector('.cm-tooltip-autocomplete li')?.textContent === 'shot 1.png', null, { timeout: 5000 });
+    await page.waitForTimeout(150);
     await page.keyboard.press('Enter');
     const line = await page.evaluate(() => [...document.querySelectorAll('.cm-line')].pop().textContent);
     if (!line.startsWith('![](images/shot%201.png')) throw new Error(`inserted: ${line}`);
@@ -392,7 +396,8 @@ const scenarios = {
       return {
         preview: Math.round(h.getBoundingClientRect().top - pv.getBoundingClientRect().top),
         editor: line ? Math.round(line.top - sc.top) : null,
-        cursorShown: !!cursor && cursor.top >= sc.top && cursor.bottom <= sc.bottom,
+        // A line put at the very top can sit a pixel or two above it, depending on the font's line height.
+        cursorShown: !!cursor && cursor.top >= sc.top - 3 && cursor.bottom <= sc.bottom + 3,
       };
     }, text);
     const cases = [];
@@ -478,7 +483,15 @@ const scenarios = {
     });
     const near = (s) => s.offset !== null && Math.abs(s.offset) <= Math.max(s.lineHeight, 24);
     // Place the cursor in a paragraph by clicking: the click itself does not move the view to the middle.
-    const target = page.locator('.cm-line', { hasText: '本文テキスト' }).nth(6);
+    // The last paragraph line that is fully on screen (how many fit depends on the font's line height); clicking one
+    // below the window would make Playwright scroll it into view first.
+    const paragraphs = page.locator('.cm-line', { hasText: '本文テキスト' });
+    const height = await page.evaluate(() => document.querySelector('.cm-scroller').getBoundingClientRect().bottom);
+    let target = paragraphs.first();
+    for (let i = 6; i > 0; i--) {
+      const box = await paragraphs.nth(i).boundingBox();
+      if (box && box.y + box.height < height - 10) { target = paragraphs.nth(i); break; }
+    }
     const before = await target.boundingBox();
     await target.click({ position: { x: 30, y: 5 } }); await page.waitForTimeout(200);
     const after = await target.boundingBox();
