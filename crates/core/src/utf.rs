@@ -45,6 +45,28 @@ pub fn is_valid_utf8(s: &[u8]) -> bool {
     std::str::from_utf8(s).is_ok()
 }
 
+/// Number of well-formed multi-byte sequences and of invalid bytes in possibly malformed UTF-8.
+pub fn utf8_counts(s: &[u8]) -> (usize, usize) {
+    let (mut multibyte, mut invalid) = (0, 0);
+    let mut i = 0;
+    while i < s.len() {
+        let mut cp = 0;
+        match decode_utf8(s, i, &mut cp) {
+            0 => {
+                invalid += 1;
+                i += 1;
+            }
+            n => {
+                if n > 1 {
+                    multibyte += 1;
+                }
+                i += n;
+            }
+        }
+    }
+    (multibyte, invalid)
+}
+
 /// Decodes possibly malformed UTF-8; each invalid byte becomes U+FFFD.
 pub fn utf8_lossy(s: &[u8]) -> String {
     if let Ok(v) = std::str::from_utf8(s) {

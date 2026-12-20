@@ -95,6 +95,8 @@ BEGIN
     IDS_ERR_OPEN_IN_OTHER_TAB "This file is open in another tab. Close that tab before saving.\n%1"
     IDS_STATUS_RELOAD_FAILED "Could not read the file changed by another program; trying again at the next check: %1"
     IDS_CONFIRM_RELOAD_COMMAND "Reload ""%1"" from the file?\n\nUnsaved edits will be lost (Undo brings them back)."
+    IDS_WARN_DAMAGED "This file has bytes that are not valid in the encoding it was read with (%1); they are shown replaced. Saving over the file loses the original bytes of those parts. Save?\n\nIf the encoding is wrong, choose another with Reopen with encoding.\n%2"
+    IDS_STATUS_DAMAGED "Invalid bytes for the encoding (%1) were replaced when opening; saving over the file asks first: %2"
 END
 
 STRINGTABLE

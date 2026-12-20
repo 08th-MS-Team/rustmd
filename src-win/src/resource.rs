@@ -97,6 +97,8 @@ pub const IDS_WARN_RESCUED: u32 = 88;
 pub const IDS_SHUTDOWN_UNSAVED: u32 = 89;
 pub const IDS_ERR_OPEN_IN_OTHER_TAB: u32 = 90;
 pub const IDS_STATUS_RELOAD_FAILED: u32 = 91;
+pub const IDS_WARN_DAMAGED: u32 = 92;
+pub const IDS_STATUS_DAMAGED: u32 = 93;
 
 // Menu bar popups.
 pub const IDS_MENU_FILE: u32 = 100;

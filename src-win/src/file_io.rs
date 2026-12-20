@@ -8,7 +8,7 @@ use rustmd_core::text_codec::{Encoding, LegacyCodec};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{GetLastError, ERROR_FILE_TOO_LARGE, ERROR_WRITE_FAULT};
 use windows::Win32::Globalization::{
-    MultiByteToWideChar, WideCharToMultiByte, MULTI_BYTE_TO_WIDE_CHAR_FLAGS,
+    MultiByteToWideChar, WideCharToMultiByte, MB_ERR_INVALID_CHARS, MULTI_BYTE_TO_WIDE_CHAR_FLAGS,
 };
 use windows::Win32::Storage::FileSystem::{
     CopyFileW, DeleteFileW, GetFileAttributesExW, GetFileExInfoStandard, MoveFileExW, ReplaceFileW,
@@ -134,30 +134,19 @@ pub fn file_stamp(path: &str) -> FileStamp {
 pub struct Win32LegacyCodec;
 
 impl LegacyCodec for Win32LegacyCodec {
-    fn decode(&self, encoding: Encoding, input: &[u8]) -> Option<String> {
+    fn decode(&self, encoding: Encoding, input: &[u8]) -> Option<(String, bool)> {
         if encoding != Encoding::Cp932 {
             return None;
         }
         if input.is_empty() {
-            return Some(String::new());
+            return Some((String::new(), false));
         }
-        unsafe {
-            let n = MultiByteToWideChar(CP932, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), input, None);
-            if n <= 0 {
-                return None;
-            }
-            let mut out = vec![0u16; n as usize];
-            if MultiByteToWideChar(
-                CP932,
-                MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0),
-                input,
-                Some(&mut out),
-            ) <= 0
-            {
-                return None;
-            }
-            Some(String::from_utf16_lossy(&out))
+        // Strict first: without MB_ERR_INVALID_CHARS invalid bytes silently become U+30FB, which saves back
+        // as a valid character (design doc 6.9).
+        if let Some(text) = cp932_to_string(input, MB_ERR_INVALID_CHARS) {
+            return Some((text, false));
         }
+        cp932_to_string(input, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0)).map(|text| (text, true))
     }
 
     fn encode(&self, encoding: Encoding, input: &str) -> Option<(Vec<u8>, bool)> {
@@ -199,3 +188,42 @@ impl LegacyCodec for Win32LegacyCodec {
 }
 
 const PCSTR_NULL: windows::core::PCSTR = windows::core::PCSTR::null();
+
+/// None when the conversion fails (with MB_ERR_INVALID_CHARS: when `input` has an invalid byte sequence).
+fn cp932_to_string(input: &[u8], flags: MULTI_BYTE_TO_WIDE_CHAR_FLAGS) -> Option<String> {
+    unsafe {
+        let n = MultiByteToWideChar(CP932, flags, input, None);
+        if n <= 0 {
+            return None;
+        }
+        let mut out = vec![0u16; n as usize];
+        if MultiByteToWideChar(CP932, flags, input, Some(&mut out)) <= 0 {
+            return None;
+        }
+        Some(String::from_utf16_lossy(&out))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Valid CP932 decodes cleanly; invalid bytes are replaced and reported (design doc 6.9).
+    #[test]
+    fn cp932_reports_replaced_bytes() {
+        let codec = Win32LegacyCodec;
+        assert_eq!(
+            codec.decode(Encoding::Cp932, b"\x93\xFA\x96\x7B\r\n"),
+            Some(("日本\r\n".to_owned(), false))
+        );
+        // 0xFF is never valid in CP932; a lead byte with a bad trail byte neither.
+        for bad in [&b"caf\xFF"[..], &b"A\x81\x7FB"[..]] {
+            let (text, damaged) = codec.decode(Encoding::Cp932, bad).unwrap();
+            assert!(damaged, "{bad:?} -> {text:?}");
+        }
+        assert_eq!(
+            codec.decode(Encoding::Cp932, b""),
+            Some((String::new(), false))
+        );
+    }
+}
