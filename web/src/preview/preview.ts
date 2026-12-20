@@ -296,7 +296,7 @@ export class Preview {
 
   /**
    * Scroll offset that corresponds to a (fractional, 0-based) source line: linear interpolation between the
-   * tops of the two blocks around it (design doc 6.3). `root` must be the offset parent of the blocks.
+   * tops of the two blocks around it (design doc 6.3). `root` must be positioned (offset parent of the sections).
    */
   topForLine(line: number): number {
     const i = this.blockAtLine(line);
@@ -305,10 +305,22 @@ export class Preview {
     const next = this.els[i + 1];
     const line0 = this.lines[i]!;
     const line1 = next ? this.lines[i + 1]! : Math.max(this.lineCount, line0 + 1);
-    const top0 = el.offsetTop;
-    const top1 = next ? next.offsetTop : top0 + el.offsetHeight;
+    const top0 = this.blockTop(el);
+    const top1 = next ? this.blockTop(next) : top0 + el.offsetHeight;
     const t = line1 > line0 ? Math.min((line - line0) / (line1 - line0), 1) : 0;
     return top0 + t * (top1 - top0);
+  }
+
+  /**
+   * Offset of a block within `root`. A block inside a section with `content-visibility` (layout containment) has
+   * that section as its offset parent in current Chromium (WebView2 159 too), so its offsetTop starts at the
+   * section; add the section's offset.
+   */
+  blockTop(el: HTMLElement): number {
+    const parent = el.offsetParent as HTMLElement | null;
+    return parent && parent !== this.root && parent.parentElement === this.root
+      ? parent.offsetTop + el.offsetTop
+      : el.offsetTop;
   }
 
   /** Index range [from, to) of the blocks that intersect [top, bottom] (offsets within `root`). */
@@ -319,7 +331,7 @@ export class Preview {
       let hi = n;
       while (lo < hi) {
         const mid = (lo + hi) >> 1;
-        if (this.els[mid]!.offsetTop <= y) lo = mid + 1;
+        if (this.blockTop(this.els[mid]!) <= y) lo = mid + 1;
         else hi = mid;
       }
       return lo;
@@ -401,7 +413,7 @@ export class Preview {
     let hi = n;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (this.els[mid]!.offsetTop <= top) lo = mid + 1;
+      if (this.blockTop(this.els[mid]!) <= top) lo = mid + 1;
       else hi = mid;
     }
     const i = lo - 1;
@@ -410,8 +422,8 @@ export class Preview {
     const next = this.els[i + 1];
     const line0 = this.lines[i]!;
     const line1 = next ? this.lines[i + 1]! : Math.max(this.lineCount, line0 + 1);
-    const top0 = el.offsetTop;
-    const top1 = next ? next.offsetTop : top0 + el.offsetHeight;
+    const top0 = this.blockTop(el);
+    const top1 = next ? this.blockTop(next) : top0 + el.offsetHeight;
     const t = top1 > top0 ? Math.min((top - top0) / (top1 - top0), 1) : 0;
     return line0 + t * (line1 - line0);
   }

@@ -251,7 +251,7 @@ export class PreviewFind {
     const [from] = preview.blocksBetween(top, top);
     // blocksBetween starts at the block that begins above `top`; skip it when it ends above `top` too.
     const el = preview.blockAt(from);
-    return el && el.offsetTop + el.offsetHeight <= top && from + 1 < preview.blockCount ? from + 1 : from;
+    return el && preview.blockTop(el) + el.offsetHeight <= top && from + 1 < preview.blockCount ? from + 1 : from;
   }
 
   private countAt(preview: Preview, block: number): number {
