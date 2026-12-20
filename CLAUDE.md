@@ -21,7 +21,7 @@ C++ 版 0.4.0（M7 まで）を移植したもの。仕様の正は `docs/basic-
 | `web/` | TypeScript（editor, preview, worker, ext, theme）。`npm run build` → `web/dist/`。C++ 版と同じ。`web/tools/` は `notices.mjs`（`npm run notices` が使う）と `coverage-summary.mjs`（CI のカバレッジ要約） | ○ |
 | `web/test/` | Web 単体テスト（vitest）。実ブラウザでの確認は `check-preview` スキル | ○ |
 | `tests/fixtures/` | 表示確認用のサンプル文書 | ○ |
-| `tools/` | `run-logged.sh` / `test-lib.sh`：スキル共通処理。`rust-notices.py`：`THIRD-PARTY-NOTICES.txt` の Rust 節。`perf-probe.ps1` / `perf-report.ps1` / `make-large-doc.ps1`：Windows での計測。`pack-assets.ps1`：exe に埋め込む Web 資産の圧縮（build.rs が呼ぶ）。`make_icon.py`：アプリのアイコン（`src-win/resources/app.ico`）の生成 | ○（ps1 は ×） |
+| `tools/` | `run-logged.sh` / `test-lib.sh`：スキル共通処理。`rust-notices.py`：`THIRD-PARTY-NOTICES.txt` の Rust 節。`perf-probe.ps1` / `perf-report.ps1` / `perf-baseline.ps1` / `make-large-doc.ps1`：Windows での計測。`pack-assets.ps1`：exe に埋め込む Web 資産の圧縮（build.rs が呼ぶ）。`make_icon.py`：アプリのアイコン（`src-win/resources/app.ico`）の生成 | ○（ps1 は ×） |
 | `themes/` | 同梱テーマ（`*.ini` 色定義 + `*.css`） | — |
 
 ## ビルド
