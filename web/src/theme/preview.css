@@ -337,4 +337,21 @@
   .preview pre code {
     white-space: pre-wrap;
   }
+  /* Chromium's printing costs (pages x positioned or clipping boxes): a 1 MB document with formulas took minutes.
+     Drop the ones that change nothing on paper. Code wraps in print, so its scroll box is not needed; the math block
+     keeps its own formatting context (margins inside it must not collapse with the outside). KaTeX's struts are
+     empty and zero-width, and these KaTeX boxes are positioned without an offset. The offset ones (.vlist > span)
+     stay. Pixel-identical on the fixtures. */
+  .preview :is(pre, hr, .math-display) {
+    overflow: visible;
+  }
+  .preview .math-display {
+    display: flow-root;
+  }
+  .preview .katex .vlist > span > span.pstrut {
+    overflow: visible;
+  }
+  .preview :is(.katex, .katex .katex-html, .katex .base, .katex .vlist) {
+    position: static;
+  }
 }
