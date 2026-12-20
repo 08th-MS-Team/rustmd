@@ -3,6 +3,7 @@
 // styles are inlined, and images can be embedded as data URLs.
 import { diagramHtml, diagramSource } from '../ext/diagram';
 import { loadMath, renderTex } from '../ext/math';
+import { flattenMathOffsets } from './flatten-math';
 import type { Preview } from '../preview/preview';
 import { themeVariables, type ThemeParams } from '../theme/theme';
 import previewCss from '../theme/preview.css?raw';
@@ -42,8 +43,11 @@ async function toDataUrl(url: string): Promise<string | null> {
   }
 }
 
-/** Rendered body markup (no <html> wrapper) of the selected blocks. */
-export async function exportBody(preview: Preview, options: ExportOptions = {}): Promise<string> {
+/**
+ * Rendered body markup (no <html> wrapper) of the selected blocks. `standalone` (a whole exported document:
+ * HTML, PDF, printing) also moves KaTeX's offset boxes by margins, which prints much faster (flatten-math.ts).
+ */
+export async function exportBody(preview: Preview, options: ExportOptions = {}, standalone = false): Promise<string> {
   const { elements, lines, lineCount } = preview.blocks();
   const dark = options.theme?.dark ?? document.documentElement.dataset.theme === 'dark';
   // Built in an inert document: images whose src is rewritten below must not be fetched by the app page.
@@ -72,6 +76,7 @@ export async function exportBody(preview: Preview, options: ExportOptions = {}):
   for (const el of pendingMath) {
     el.innerHTML = renderTex(el.textContent ?? '', el.classList.contains('math-display'));
   }
+  if (standalone) flattenMathOffsets(container);
   // Diagrams: always re-rendered in the export theme (cached), matched to the live elements by order.
   const copies = Array.from(container.querySelectorAll<HTMLElement>('.mermaid'));
   for (let i = 0; i < copies.length; i++) {
@@ -120,7 +125,7 @@ async function katexCss(fonts: 'embed' | 'cdn'): Promise<string> {
 
 /** Complete HTML document. */
 export async function exportDocument(preview: Preview, options: ExportOptions = {}): Promise<string> {
-  const body = await exportBody(preview, options);
+  const body = await exportBody(preview, options, true);
   const root = document.documentElement;
   const dark = options.theme?.dark ?? root.dataset.theme === 'dark';
   const vars = themeVariables(root, options.theme);
