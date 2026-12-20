@@ -5,7 +5,7 @@ description: Linux の開発コンテナではリンクまでできない rustmd
 
 # ci-windows
 
-ワークフロー：`.github/workflows/ci.yml` の `windows` ジョブ（main への push とタグで自動実行、`workflow_dispatch` で手動実行も可。**PR では走らない**）。PR のブランチで Windows を確かめるときは、そのブランチを ref にして `ci` を手動実行する。同じワークフローに `web`・`core`・`pr-title` ジョブもある。
+ワークフロー：`.github/workflows/ci.yml` の `windows` ジョブ（PR・main への push・タグで自動実行、`workflow_dispatch` で手動実行も可）。PR を作る前のブランチで Windows を確かめるときは、そのブランチを ref にして `ci` を手動実行する。同じワークフローに `web`・`core`・`preview`（`check-preview`）・`pr-title` ジョブもある。
 - `gh` CLI が使えるなら：`gh workflow run ci.yml --ref <ブランチ>` で実行し、`gh run list --workflow ci.yml --branch <ブランチ>` で探し、失敗は `gh run view <run-id> --log-failed` でログを読む。
 - `gh` が使えない環境だけ GitHub の MCP ツールを使う（ツール名は入れているサーバーによって違う。未ロードなら ToolSearch でロードする）。
 

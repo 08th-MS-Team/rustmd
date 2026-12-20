@@ -82,11 +82,48 @@ jobs:
       # The Windows app is type-checked from Linux too (no resources, no link).
       - run: cargo clippy -p rustmd --target x86_64-pc-windows-msvc -- -D warnings
 
-  # Windows jobs cost double on a private repository, so pull requests run only the Linux jobs above.
-  # They run on a push to main (which keeps the performance baselines current), on a release tag
-  # (release.yml calls this workflow) and by hand. `just ci` covers the Linux side before a push.
+  # The page in a real browser (the check-preview skill): rendering, scroll sync, outline, find, export and
+  # the render timings, with headless Chromium and a mock bridge in place of the Rust side.
+  preview:
+    runs-on: ubuntu-latest
+    env:
+      PLAYWRIGHT_VERSION: 1.66.1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      # Playwright is a tool of this check only; it is kept out of web/package.json (and the shipped notices).
+      - name: Cache Playwright's Chromium
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
+      - name: Install Playwright
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw"
+          cd "$RUNNER_TEMP/pw"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          npx playwright install --with-deps chromium
+      - name: check-preview (all scenarios)
+        env:
+          SHOT: '1'
+        run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" bash .claude/skills/check-preview/run.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: check-preview
+          path: build/logs
+
+  # The Windows build and tests run on pull requests too (the repository is public, so the standard
+  # runners are free). A push to main also keeps the performance baseline current; release.yml calls
+  # this workflow for a release tag. `just ci` covers the Linux side before a push.
   windows:
-    if: github.event_name != 'pull_request'
     runs-on: windows-latest
     outputs:
       version: ${{ steps.package.outputs.version }}
@@ -164,7 +201,6 @@ jobs:
 
   # ARM64 build, cross-compiled on the x64 runner (tests and performance runs need an ARM64 machine).
   windows-arm64:
-    if: github.event_name != 'pull_request'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -208,17 +244,15 @@ jobs:
           name: rustmd-${{ steps.package.outputs.version }}-win-arm64
           path: out
 
-  # Whether to run perf-large: run by hand, or a push to main that touches how documents are opened and
-  # rendered (the push keeps main's baseline current). It is not run on every push because Windows minutes
-  # count double on a private repository. Pull requests run no Windows jobs.
+  # Whether to run perf-large (about 10 minutes): run by hand, or a pull request or a push to main that
+  # touches how documents are opened and rendered (the push keeps main's baseline current).
   perf-scope:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       large: ${{ steps.scope.outputs.large }}
     steps:
       - uses: actions/checkout@v7
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         with:
           fetch-depth: 0
       - name: Decide
@@ -227,6 +261,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           large=false
           pattern='^(web/src/(main|protocol|load-probe)\.ts|web/src/(preview|worker|editor|ext)/|web/build\.mjs|web/package-lock\.json|src-win/src/(main_window(\.rs|/)|(web_host|sidebar|print_view)\.rs)|tools/(perf-probe|perf-report|make-large-doc)\.ps1)'
@@ -239,12 +274,17 @@ jobs:
             elif git diff --name-only "$BEFORE" HEAD | grep -Eq "$pattern"; then
               large=true
             fi
+          elif [ "$EVENT" = pull_request ]; then
+            # The pull request's own changes: the merge commit against the base it was made from.
+            if git diff --name-only "$BASE" HEAD | grep -Eq "$pattern"; then
+              large=true
+            fi
           fi
           echo "large=$large" | tee -a "$GITHUB_OUTPUT"
 
   # Performance with a ~10 MB document (design doc 6.4: editable within 3 s, input not blocked while the
   # preview fills in). Uses the exe built by the windows job. Compared with the last main run that measured
-  # it (a push to main that touched the files above, or a run by hand on main).
+  # it (a push to main that touched the files above, or a run by hand on main); a pull request only compares.
   perf-large:
     needs: [windows, perf-scope]
     if: needs.perf-scope.outputs.large == 'true'

@@ -64,7 +64,7 @@ just notices              :: 依存を変えたあと THIRD-PARTY-NOTICES.txt �
 - `just` が無ければ `winget install Casey.Just`。`just notices` / `just ci` は先に `rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc` を実行する（ライセンス表記の Rust 節と型検査に両方のターゲットが要る）。
 - `just` を使わず web だけ確かめるときは `cd web; npm ci; npm run typecheck; npm run lint; npm run format:check; npm run coverage; npm run build`（`just web` と同じ）。`npm ci` は `node_modules` が無いとき・`package-lock.json` を変えたときだけでよい。
 - ライセンス表記を手で作り直すなら `cd web; npm run notices` と `python tools/rust-notices.py`（`python3` ではない）。`--check` で差分だけ確かめられる。
-- `check-preview` は Playwright が要る。この手順だけでは動かないので、Windows では CI と `build.cmd --test` に任せるか、Playwright を入れた環境で実行する。
+- `check-preview` は Playwright が要る。この手順だけでは動かないので、Windows では CI（`preview` ジョブが全シナリオを回す）に任せるか、Playwright を入れた環境で実行する。
 
 ## 効率化の指針
 1. **テストは用意済みスキルを使う。** 手でコマンドを組み立てない。
@@ -73,7 +73,7 @@ just notices              :: 依存を変えたあと THIRD-PARTY-NOTICES.txt �
    - `check-preview`：ヘッドレス Chromium で実ページを動かし、表示・同期・描画時間を確認（Linux の開発コンテナ向け。`playwright` を `require` できることが前提で、`web/package.json` には入っていない。入れ方はスキルの説明）
    - `ci-windows`：Windows ビルド/テストを CI で走らせて結果を読む
    各スクリプトは成功時に1行の要約だけを出し、失敗時のみログ末尾を表示する。全ログは `build/logs/` に残るので、必要な部分だけ `grep`/`sed -n` で読む。
-   コミット・push 前の一括確認は `just ci`（`justfile`。CI の Linux ジョブと同じ検査）。PR では Windows のジョブが走らないので、Windows 本体を変えたら `ci-windows` の手順で手動実行する。依存を変えたら（Dependabot の PR も）`just notices`。
+   コミット・push 前の一括確認は `just ci`（`justfile`。CI の Linux ジョブと同じ検査）。PR でも Windows のジョブ（x64・ARM64）と `check-preview`（`preview` ジョブ）が走るので、PR のチェックで結果を読む（`ci-windows`）。依存を変えたら（Dependabot の PR も）`just notices`。
 2. **変更範囲に応じて最小のテストだけ回す。** `crates/core` / `src-win` → `test-core`、`web/` → `test-web`（描画・スクロール・D&D に触れたら `check-preview` も）、Windows でしか分からないもの → `ci-windows`。コミット前に全体を一度だけ回す。
 3. **OS 依存を `crates/core` に持ち込まない。** `windows` クレートが要るものは `src-win` に置き、`crates/core` のトレイト（`LegacyCodec` など）を実装する。
 4. **Web 側は `bridge.ts` 以外で `chrome.webview` に触れない。** テストではモックブリッジに差し替える。
