@@ -3,6 +3,7 @@
 # Memory growth above -WarnPercent emits a GitHub warning annotation; times are informational only
 # (hosted runners are too noisy to gate on them), except that a document taking longer than -EditableMs
 # to become editable (design doc 6.4: 3 s for 10 MB) is also reported as a warning.
+# Results with a memory timeline (perf-probe -TimelineSec) or restored tabs (-Tabs) get a second table.
 param(
   [Parameter(Mandatory)] [string]$Current,
   [string]$Baseline = '',
@@ -20,6 +21,9 @@ function Format-Delta($now, $base) {
 
 $rows = @('| 文書 | 文書 KB | 起動 ms | 初回描画 ms | 編集可能 ms | 最長停止 ms | Private MB | 最小化時 Private MB | Working Set MB | プロセス数 |',
           '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|')
+$timelineRows = @('| 文書 | タブ | アクティブ描画 ms | ピーク Private MB | 15 秒 Private MB | 35 秒 Private MB | 最後 Private MB |',
+                  '|---|---:|---:|---:|---:|---:|---:|')
+$hasTimeline = $false
 $warnings = @()
 foreach ($file in Get-ChildItem $Current -Filter *.json | Sort-Object Name) {
   $now = Get-Content $file.FullName -Raw | ConvertFrom-Json
@@ -33,6 +37,12 @@ foreach ($file in Get-ChildItem $Current -Filter *.json | Sort-Object Name) {
            "$(Format-Delta $now.maxStallMs $base.maxStallMs) | $(Format-Delta $now.privateMB $base.privateMB) | " +
            "$(Format-Delta $now.minimizedPrivateMB $base.minimizedPrivateMB) | " +
            "$(Format-Delta $now.workingSetMB $base.workingSetMB) | $($now.processes) |"
+  if ($null -ne $now.peakPrivateMB -or [int]$now.tabs -gt 1) {
+    $hasTimeline = $true
+    $timelineRows += "| $($now.label) | $($now.tabs) | $(Format-Delta $now.activeRenderMs $base.activeRenderMs) | " +
+                     "$(Format-Delta $now.peakPrivateMB $base.peakPrivateMB) | $(Format-Delta $now.privateAt15sMB $base.privateAt15sMB) | " +
+                     "$(Format-Delta $now.privateAt35sMB $base.privateAt35sMB) | $(Format-Delta $now.lastPrivateMB $base.lastPrivateMB) |"
+  }
   if ($null -ne $now.editableMs -and [double]$now.editableMs -gt $EditableMs) {
     $warnings += "$($now.label): 編集可能になるまで $($now.editableMs) ms（目標 $EditableMs ms 以内）"
   }
@@ -46,6 +56,10 @@ foreach ($file in Get-ChildItem $Current -Filter *.json | Sort-Object Name) {
 $exe = (Get-ChildItem $Current -Filter *.json | Select-Object -First 1 | ForEach-Object { Get-Content $_.FullName -Raw | ConvertFrom-Json }).exeMB
 $header = "### 性能（rustmd.exe $exe MB）"
 if (-not $Baseline -or -not (Test-Path $Baseline)) { $header += "`n`nmain の基準値がまだ無いため、比較なし。" }
-$md = (@($header, '') + $rows) -join "`n"
+$lines = @($header, '') + $rows
+if ($hasTimeline) {
+  $lines += @('', 'メモリの推移（描画の完了から。アクティブ描画は複数タブの復元で、表示中のタブの最初の描画）', '') + $timelineRows
+}
+$md = $lines -join "`n"
 Write-Output $md
 foreach ($w in $warnings) { Write-Output "::warning::$w" }

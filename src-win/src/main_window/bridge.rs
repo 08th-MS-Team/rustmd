@@ -110,6 +110,11 @@ impl MainWindow {
             }
             "render.done" => {
                 log::mark("first.render");
+                // With several tabs restored, the first render may be a background tab's; this one is the tab
+                // the user looks at (tools/perf-probe.ps1 -Tabs).
+                if tab_id == self.active_id {
+                    log::mark("active.render");
+                }
                 if let Some(doc) = self.find_mut(tab_id) {
                     doc.render_ms = f64_or(p, "renderMs", -1.0);
                     if tab_id == self.active_id {
