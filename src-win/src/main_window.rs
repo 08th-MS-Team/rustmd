@@ -139,6 +139,9 @@ const TIMER_FILE_CHECK: usize = 1;
 const TIMER_EXIT: usize = 2; // the page did not answer session.get in time
 const TIMER_SNAPSHOT: usize = 3;
 const TIMER_AUTO_SAVE: usize = 4;
+/// Closes the hidden print view once no PDF job has run for a while (design doc 6.8).
+const TIMER_PRINT_VIEW: usize = 5;
+const PRINT_VIEW_IDLE_MS: u32 = 30_000;
 const SNAPSHOT_MS: u32 = 5000;
 const MAX_CRASHES_PER_MINUTE: usize = 3;
 
@@ -916,6 +919,7 @@ impl MainWindow {
                         TIMER_EXIT => self.complete_exit(None),
                         TIMER_SNAPSHOT => self.take_snapshots(),
                         TIMER_AUTO_SAVE => self.auto_save(),
+                        TIMER_PRINT_VIEW => self.release_print_view(),
                         _ => {}
                     }
                     return zero;
@@ -1006,6 +1010,7 @@ impl MainWindow {
                         TIMER_EXIT,
                         TIMER_SNAPSHOT,
                         TIMER_AUTO_SAVE,
+                        TIMER_PRINT_VIEW,
                     ] {
                         let _ = KillTimer(Some(self.hwnd), timer);
                     }

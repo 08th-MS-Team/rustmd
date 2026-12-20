@@ -302,6 +302,21 @@ impl PrintView {
         self.html = Vec::new();
     }
 
+    /// Closes the WebView2 between jobs (it keeps a renderer process and the last document); the next load()
+    /// creates it again. Not while a job runs, and not from inside one of its WebView2 callbacks.
+    pub fn release(&mut self) {
+        if self.job || self.creating {
+            return;
+        }
+        if let Some(c) = self.controller.take() {
+            unsafe {
+                let _ = c.Close();
+            }
+        }
+        self.webview = None;
+        self.environment = None;
+    }
+
     pub fn close(&mut self) {
         self.closed = true;
         self.ready = None;

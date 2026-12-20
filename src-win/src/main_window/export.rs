@@ -201,11 +201,28 @@ impl MainWindow {
                         }
                     }),
                 );
-                if !started {
+                if started {
+                    // Checked again every PRINT_VIEW_IDLE_MS; the view is closed once the job is over.
+                    unsafe {
+                        SetTimer(Some(this.hwnd), TIMER_PRINT_VIEW, PRINT_VIEW_IDLE_MS, None);
+                    }
+                } else {
                     this.show_error(&s(IDS_ERR_BUSY));
                 }
             }),
         );
+    }
+
+    /// The hidden print view keeps a renderer process with the last exported document (with its fonts and
+    /// images embedded) after a PDF export; it is closed when no job has run since the last check.
+    pub(super) fn release_print_view(&mut self) {
+        if self.print_view.busy() {
+            return;
+        }
+        self.print_view.release();
+        unsafe {
+            let _ = KillTimer(Some(self.hwnd), TIMER_PRINT_VIEW);
+        }
     }
 
     /// Called from the print view's ready callback, inside a WebView2 event: errors are shown later.
