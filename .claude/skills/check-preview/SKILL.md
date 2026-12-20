@@ -12,6 +12,7 @@ SHOT=1 .claude/skills/check-preview/run.sh          # スクリーンショッ�
 ```
 
 ## 前提
+CI の `preview` ジョブ（`.github/workflows/ci.yml`）が PR と main への push のたびに全シナリオを回す（`SHOT=1`。ログとスクリーンショットは成果物 `check-preview`）。
 `run.cjs` は `require('playwright')` する。Playwright は `web/package.json` にも `justfile` にも入っていない。
 - Linux の開発コンテナにはプリインストール済み（`playwright install` はしない）。
 - それ以外の環境（Windows 実機や素のクローン）では入っていないので、`npm install playwright`（別のフォルダでよい）と `npx playwright install chromium` で入れ、`NODE_PATH` にその `node_modules` を指して実行する（例：`NODE_PATH=<そのフォルダ>/node_modules .claude/skills/check-preview/run.sh`）。`run.sh` は bash なので、Windows では Git Bash で動かす。

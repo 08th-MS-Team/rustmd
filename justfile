@@ -1,5 +1,5 @@
 # push 前の確認（CI の Linux ジョブと同じ検査）と、依存を変えたあとの作業をまとめる。
-# PR では Windows のジョブが走らないので、push 前に `just ci` を一度回す。
+# CI の待ち時間を無駄にしないよう、push 前に `just ci` を一度回す。
 #   just            一覧
 #   just ci         web・core・ライセンス表記の検査（CI の web / core / lint の prettier と同じ）
 #   just notices    依存を変えたあと（Dependabot の PR も）THIRD-PARTY-NOTICES.txt を作り直す
