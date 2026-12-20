@@ -50,8 +50,12 @@ export class DocFiles {
   private readonly lists = new Map<string, { at: number; entries: Promise<DirEntry[] | null> }>();
   private readonly known = new Map<number, Map<string, boolean | null>>();
   private readonly pending = new Map<number, Set<string>>();
-  /** Bumped by `invalidate`: answers to older requests are dropped. */
-  private generation = 0;
+  /**
+   * Bumped by `invalidate`: answers to older requests are dropped. Kept per tab, so forgetting another tab
+   * (its document was saved, reloaded or closed) does not drop this tab's answer and leave its paths pending.
+   */
+  private epoch = 0;
+  private readonly generations = new Map<number, number>();
 
   constructor(readonly host: DocFilesHost) {}
 
@@ -87,9 +91,10 @@ export class DocFiles {
     if (ask.length === 0) return false;
     if (!pending) this.pending.set(tabId, (pending = new Set()));
     for (const path of ask) pending.add(path);
-    const generation = this.generation;
+    const generation = this.generationOf(tabId);
     const answer = await withTimeout(this.host.exists(tabId, ask), []);
-    if (generation !== this.generation) return false;
+    // Forgotten meanwhile: `invalidate` also dropped the pending paths, so they are asked again.
+    if (generation !== this.generationOf(tabId)) return false;
     for (const path of ask) pending.delete(path);
     let map = this.known.get(tabId);
     if (!map) this.known.set(tabId, (map = new Map()));
@@ -100,16 +105,21 @@ export class DocFiles {
 
   /** Forgets what is known (of one tab, or of all): files may have been added, removed or renamed. */
   invalidate(tabId?: number): void {
-    this.generation++;
     if (tabId === undefined) {
+      this.epoch++;
       this.known.clear();
       this.pending.clear();
       this.lists.clear();
       return;
     }
+    this.generations.set(tabId, (this.generations.get(tabId) ?? 0) + 1);
     this.known.delete(tabId);
     this.pending.delete(tabId);
     for (const key of [...this.lists.keys()]) if (key.startsWith(`${tabId}\n`)) this.lists.delete(key);
+  }
+
+  private generationOf(tabId: number): string {
+    return `${this.epoch}/${this.generations.get(tabId) ?? 0}`;
   }
 }
 
