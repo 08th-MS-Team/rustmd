@@ -438,8 +438,12 @@ const scenarios = {
       return { top: p.scrollTop, heading: h ? h.textContent : '' };
     });
     if (pv.top <= 0 || !/^節 2[01]$/.test(pv.heading)) throw new Error(`preview ${JSON.stringify(pv)}`);
+    // A tab opened in the background is rendered only once it is shown (design doc 6.4).
+    const rendered2 = async () => (await sent(page, 'render.done')).filter((x) => x.params.tabId === 2).length;
+    if (await rendered2()) throw new Error('background tab rendered before it was shown');
     // Untitled restored as dirty: editing back to the same text is still "dirty"; reload makes it clean.
     await ev('doc.activate', { tabId: 2 });
+    await page.waitForFunction(() => window.__sent.some((x) => x.method === 'render.done' && x.params.tabId === 2), null, { timeout: 5000 });
     await ev('doc.reload', { tabId: 2, text: 'untitled BODY\nmore' });
     await page.waitForFunction(() => window.__sent.some((x) => x.method === 'doc.changed' && x.params.tabId === 2 && x.params.dirty === false), null, { timeout: 2000 });
     const text = await request(page, 'doc.getText', { tabId: 2 });

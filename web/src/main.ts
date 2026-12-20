@@ -76,6 +76,11 @@ interface Tab {
   stopped: boolean;
   /** The document is saved somewhere (has a base URL), so relative links can be completed and checked. */
   hasFolder: boolean;
+  /**
+   * Opened in the background (session restore) and not rendered yet: the first render waits until the tab is
+   * shown or exported, so the worker parses the tab the user looks at first (design doc 6.4).
+   */
+  deferred: boolean;
 }
 
 /** Index of the last heading at or above `line`, or -1. */
@@ -226,7 +231,8 @@ async function main(): Promise<void> {
     {
       onDocChanged: (tabId) => {
         failures.reset(tabId);
-        tabs.get(tabId)?.scheduler.invalidate();
+        const tab = tabs.get(tabId);
+        if (tab) render(tab);
       },
       onDirtyChanged: (tabId, dirty) => bridge.send('doc.changed', { tabId, dirty }),
       onSelectionChanged: sendStatus,
@@ -259,6 +265,11 @@ async function main(): Promise<void> {
   ]);
   editor.view.scrollDOM.addEventListener('scroll', () => sync.scrolled(0), { passive: true });
 
+  /** The tab's text changed: render it again, unless its first render still waits to be shown (`deferred`). */
+  const render = (tab: Tab) => {
+    if (!tab.deferred) tab.scheduler.invalidate();
+  };
+
   const createTab = (id: number): Tab => {
     const pane = document.createElement('div');
     pane.className = 'preview markdown-body';
@@ -283,6 +294,7 @@ async function main(): Promise<void> {
       seq: 0,
       stopped: false,
       hasFolder: false,
+      deferred: false,
       scheduler: new RenderScheduler({
         start: () => {
           const text = editor.getText(id) ?? '';
@@ -313,8 +325,13 @@ async function main(): Promise<void> {
   };
 
   const activate = (id: number) => {
-    if (!tabs.has(id)) return;
+    const tab = tabs.get(id);
+    if (!tab) return;
     editor.activate(id);
+    if (tab.deferred) {
+      tab.deferred = false;
+      tab.scheduler.invalidate();
+    }
     for (const t of tabs.values()) t.preview.root.hidden = t.id !== id;
     tabs.get(id)!.enhancer.kick();
     sendStatus();
@@ -396,7 +413,8 @@ async function main(): Promise<void> {
     docFiles.invalidate(p.tabId);
     editor.open(p.tabId, p.text, { cursor: p.cursor, scroll: p.scroll, dirty: p.dirty });
     tab.pendingScroll = p.scroll && p.scroll > 0 ? p.scroll : undefined;
-    tab.scheduler.invalidate();
+    tab.deferred = p.activate === false;
+    render(tab);
     if (p.activate !== false) {
       activate(p.tabId);
       focusDocument();
@@ -451,6 +469,10 @@ async function main(): Promise<void> {
   bridge.onRequest<ExportOptions & { tabId: number; fragment?: boolean }>('export.getHtml', async (p) => {
     const tab = tabs.get(p.tabId);
     if (!tab) throw new Error(`unknown tab ${p.tabId}`);
+    if (tab.deferred) {
+      tab.deferred = false;
+      tab.scheduler.invalidate();
+    }
     await tab.scheduler.whenIdle();
     if (tabs.get(p.tabId) !== tab) throw new Error(`tab ${p.tabId} was closed`);
     if (tab.stopped) throw new Error(exportStoppedText(language));
@@ -633,7 +655,7 @@ async function main(): Promise<void> {
       }
       if (p.maxChars !== undefined && p.maxChars !== maxChars) {
         maxChars = p.maxChars;
-        for (const t of tabs.values()) t.scheduler.invalidate();
+        for (const t of tabs.values()) render(t);
       }
     }
     if (c.theme && applyTheme(c.theme)) {
