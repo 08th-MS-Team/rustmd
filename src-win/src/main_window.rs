@@ -533,6 +533,9 @@ impl MainWindow {
 
             let dpi = self.dpi();
             log::write("startup: main window created");
+            // Started before the child windows and the first paint: creating the WebView2 controller takes most
+            // of the startup time and needs only this window. A failure is reported once the window is shown.
+            let web = self.begin_web_host();
             self.toolbar.create(self.hwnd, instance, dpi);
             self.tabs.create(self.hwnd, instance, dpi);
             self.sidebar.create(self.hwnd, instance);
@@ -571,11 +574,27 @@ impl MainWindow {
 
             SetTimer(Some(self.hwnd), TIMER_FILE_CHECK, FILE_CHECK_MS, None);
             SetTimer(Some(self.hwnd), TIMER_SNAPSHOT, SNAPSHOT_MS, None);
+            self.web_host_started(web)
         }
-        self.start_web_host()
     }
 
+    /// Starts the WebView2 host again (after a crashed browser process).
     fn start_web_host(&mut self) -> bool {
+        let hr = self.begin_web_host();
+        self.web_host_started(hr)
+    }
+
+    fn web_host_started(&mut self, hr: HRESULT) -> bool {
+        if hr.is_err() {
+            self.on_web_view_failed(hr);
+            return false;
+        }
+        self.layout();
+        true
+    }
+
+    /// Starts creating the WebView2 environment; its callbacks arrive through the message loop.
+    fn begin_web_host(&mut self) -> HRESULT {
         let this = self as *mut MainWindow;
         let hwnd = self.hwnd;
         let inbox = self.inbox.clone();
@@ -647,19 +666,13 @@ impl MainWindow {
         };
         let user_data = format!("{}\\WebView2", data_directory());
         log::write("startup: creating the WebView2 environment");
-        let hr = self.web.create(
+        self.web.create(
             self.hwnd,
             &user_data,
             self.colors.content,
             self.config.settings.hardware_acceleration,
             callbacks,
-        );
-        if hr.is_err() {
-            self.on_web_view_failed(hr);
-            return false;
-        }
-        self.layout();
-        true
+        )
     }
 
     fn handle_message(&mut self, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
