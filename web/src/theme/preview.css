@@ -340,8 +340,9 @@
   /* Chromium's printing costs (pages x positioned or clipping boxes): a 1 MB document with formulas took minutes.
      Drop the ones that change nothing on paper. Code wraps in print, so its scroll box is not needed; the math block
      keeps its own formatting context (margins inside it must not collapse with the outside). KaTeX's struts are
-     empty and zero-width, and these KaTeX boxes are positioned without an offset. The offset ones (.vlist > span)
-     stay. Pixel-identical on the fixtures. */
+     empty and zero-width, and these KaTeX boxes are positioned without an offset (a display formula's box holds
+     an absolute equation tag when it has one). The offset ones (.vlist > span) are moved by margins in the
+     exported document instead (export/flatten-math.ts). Pixel-identical on the fixtures. */
   .preview :is(pre, hr, .math-display) {
     overflow: visible;
   }
@@ -351,7 +352,10 @@
   .preview .katex .vlist > span > span.pstrut {
     overflow: visible;
   }
-  .preview :is(.katex, .katex .katex-html, .katex .base, .katex .vlist) {
+  .preview :is(.katex, .katex .katex-html, .katex .katex-base, .katex .vlist) {
+    position: static;
+  }
+  .preview .katex-display > .katex > .katex-html:not(:has(> .katex-tag)) {
     position: static;
   }
 }
