@@ -1,8 +1,8 @@
-# mdview（Rust 版）ハンドオフ
+# rustmd（Rust 版）ハンドオフ
 
-> **【出典。更新しない】** 実装は Tauri ではなく Win32 + WebView2、名前は rustmd。Tauri 前提の章・`mdview` の名前・`src-tauri`・`e2e-linux` は今と違う。仕様の正は `docs/basic-design.md`。
+> **【出典。更新しない】** 実装は Tauri ではなく Win32 + WebView2、名前は rustmd。Tauri 前提の章・`src-tauri`・`e2e-linux` は今と違う（当時の案の名前は rustmd に置き換えた）。仕様の正は `docs/basic-design.md`。
 
-空のリポジトリから、Windows 向けのポータブルな Markdown エディタ **mdview** を Rust で作る。
+空のリポジトリから、Windows 向けのポータブルな Markdown エディタ **rustmd** を Rust で作る。
 現行版（C++20 + Win32 + WebView2）は M7 まで実装済みで、要件・性能目標・実装で分かった落とし穴はこの文書にまとめた。
 **現行版の設計を忠実に再現する必要はない。下の要件を満たせばよい。**
 
@@ -20,7 +20,7 @@
 | R02 | 軽く、入力への追従性が高いこと（1.3 の性能目標） |
 | R03 | Rust + WebView2 の Windows ネイティブアプリ（Windows 10 1809 以降 / 11、x64 と ARM64） |
 | R04 | インストール不要。exe 1 ファイルで動き、レジストリに書き込まない（ファイル関連付けを明示的に実行したときだけ HKCU に書く） |
-| R05 | 設定は exe と同じフォルダの INI（`mdview.ini`、UTF-8） |
+| R05 | 設定は exe と同じフォルダの INI（`rustmd.ini`、UTF-8） |
 | R06 | 配色とフォントを設定できる（テーマ：Light / Dark / System / 追加テーマファイル） |
 | R07 | ショートカットキーを INI で変更できる |
 | R08 | タブで複数の文書を開く |
@@ -78,7 +78,7 @@
 - 表示言語は日本語（既定）と英語（`[General] Language`）。
 - 設定ダイアログ（主要な設定だけ。詳細は INI を直接編集）、設定ファイルを開く、設定の再読込（再起動なしで反映）。
 - ショートカット一覧、バージョン情報（第三者ライセンスの表示を含む）。
-- ログ（`[General] Log=1`、`mdview.data\mdview.log`。1MB を超えたら起動時に `.old` へ移す）。
+- ログ（`[General] Log=1`、`rustmd.data\rustmd.log`。1MB を超えたら起動時に `.old` へ移す）。
 - WebView2 のプロセスが落ちたら、作り直して全タブを開き直す。未保存のタブは定期的に取ったスナップショットから戻す。1 分に 3 回を超えて落ちたら諦める。
 - WebView2 Runtime がない環境では、ダウンロード先と Fixed Version Runtime の使い方を案内する。
 
@@ -123,9 +123,9 @@
 ### 2.3 ポータブル配置
 | 項目 | 場所 |
 |---|---|
-| 設定 | `<exe のフォルダ>\mdview.ini`。無ければ既定値で起動し、終了時にコメント付きで書き出す |
-| WebView2 のユーザーデータ | `<exe のフォルダ>\mdview.data\WebView2\`（`data_directory` で指定）。書き込めなければ `%LOCALAPPDATA%\mdview\` に退避し、ステータスバーで知らせる |
-| セッション | `<exe のフォルダ>\mdview.data\session.json`（同じく退避あり） |
+| 設定 | `<exe のフォルダ>\rustmd.ini`。無ければ既定値で起動し、終了時にコメント付きで書き出す |
+| WebView2 のユーザーデータ | `<exe のフォルダ>\rustmd.data\WebView2\`（`data_directory` で指定）。書き込めなければ `%LOCALAPPDATA%\rustmd\` に退避し、ステータスバーで知らせる |
+| セッション | `<exe のフォルダ>\rustmd.data\session.json`（同じく退避あり） |
 | Fixed Version Runtime | `[WebView] RuntimePath` を指定したら、WebView を作る前に環境変数 `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` を設定する |
 | CRT | `.cargo/config.toml` で `x86_64-pc-windows-msvc` と `aarch64-pc-windows-msvc` に `-C target-feature=+crt-static` を付ける |
 | WebView2 Loader | 追加の DLL を置かずに済むことを最初に確認する（M0） |
@@ -156,7 +156,7 @@
   **Tauri の `additional_browser_args` を指定すると、Tauri が既定で付ける引数が置き換わる**ので、既定の分も含めて指定すること（実際の既定値は使う版で確認する）。
 - 最小化中はページを非表示扱いにし、`MemoryUsageTargetLevel=LOW` を指示する。
 - 起動時の白いちらつきを避けるため、WebView の既定の背景色をテーマ色にする。
-- **システムの印刷ダイアログを一度出すと、終了後も WebView2 のブラウザープロセスが残り、次に起動した mdview がそれに接続して何も表示されなくなる**ことがあった。現行版は終了時にブラウザープロセスの終了を最大 3 秒待ち、残っていれば終了させている（他の mdview が動いているときは何もしない）。Rust 版でも同じことが起きないか確かめる。
+- **システムの印刷ダイアログを一度出すと、終了後も WebView2 のブラウザープロセスが残り、次に起動したアプリがそれに接続して何も表示されなくなる**ことがあった。現行版は終了時にブラウザープロセスの終了を最大 3 秒待ち、残っていれば終了させている（同じアプリが他に動いているときは何もしない）。Rust 版でも同じことが起きないか確かめる。
 - 印刷ダイアログは非表示の WebView からは確実に出せない。印刷・印刷プレビューは表示したウィンドウから出す。PDF は非表示の WebView でよい（`PrintToPdf`）。PDF にする前に `document.fonts.ready` を待つ。
 
 ### 3.3 Web 資産
@@ -254,15 +254,15 @@ FileSave=Ctrl+S
 
 [WebView]
 RuntimePath=            ; 空なら Evergreen。Fixed Version を使うときはフォルダを指定
-UserDataFolder=mdview.data\WebView2
+UserDataFolder=rustmd.data\WebView2
 
 [Recent]
 File1= ... File10=
 ```
 
-- テーマは `themes\*.ini`（`[Theme]` 節に `Base=Light|Dark` と変えたい色だけ）と `themes\*.css` で追加できる。適用順は「組み込み → テーマファイル → mdview.ini の色指定」で、`CustomCss` は最後。
+- テーマは `themes\*.ini`（`[Theme]` 節に `Base=Light|Dark` と変えたい色だけ）と `themes\*.css` で追加できる。適用順は「組み込み → テーマファイル → rustmd.ini の色指定」で、`CustomCss` は最後。
 - `Name=System` は Windows のアプリモード（ライト/ダーク）に従い、切り替えにも追従する。タイトルバーもダークにする。
-- 「設定ファイルを開く」でタブに開いた `mdview.ini` を保存したら、その場で再読込する。
+- 「設定ファイルを開く」でタブに開いた `rustmd.ini` を保存したら、その場で再読込する。
 
 ---
 
@@ -320,7 +320,7 @@ Web 側が UI とタブの状態を持ち、Rust は要求に応える。Web か
 ## 7. リポジトリ構成（案）
 
 ```
-mdview/
+rustmd/
 ├─ Cargo.toml              workspace
 ├─ .cargo/config.toml      +crt-static
 ├─ crates/core/            OS に依存しないロジック：INI、文字コード、キー解析、コマンド表、パス検証、
@@ -344,7 +344,7 @@ mdview/
 
 | 種別 | 方法 | 環境 |
 |---|---|---|
-| Rust コア | `cargo test -p mdview-core` | Linux |
+| Rust コア | `cargo test -p rustmd-core` | Linux |
 | Web 単体 | 型チェック、ESLint、Prettier、vitest（変換、ブロック差分、行マップ、キー解析） | Linux |
 | ページ | Playwright（ヘッドレス Chromium）でモックのブリッジを使って実ページを動かす：描画、数式、Mermaid、スクロール同期、アウトライン、タブ、ダイアログ、描画時間 | Linux |
 | アプリ全体（Linux） | Xvfb 上で起動し、`tauri-driver` で操作する（8.1） | Linux |
@@ -354,7 +354,7 @@ mdview/
 ### 8.1 headless での確認（Linux の開発コンテナ）
 UI を Web 側に寄せたので、Windows の実機や CI を待たずに確かめられる範囲が広い。次の 3 段で確認し、上の段で済むものは上の段で確かめる。
 
-1. **コア：** `cargo test -p mdview-core`。OS に依存しない処理はすべてここで確かめる。
+1. **コア：** `cargo test -p rustmd-core`。OS に依存しない処理はすべてここで確かめる。
 2. **ページ：** `web/dist` をヘッドレス Chromium（Playwright）で開く。Rust 側は `mockIPC`（またはモックの `bridge.ts`）に差し替える。UI の操作、描画、同期、描画時間はここで見る。
    - モックが返す値は、`crates/core` のテストと同じフィクスチャ（`tests/fixtures/`）から作り、Rust 側の実装とずれないようにする。
 3. **アプリ全体（Linux）：** Tauri アプリを Linux 向けにビルドし、仮想ディスプレイ（Xvfb）上で起動して、`tauri-driver` と `WebKitWebDriver` の WebDriver で操作する。
@@ -371,7 +371,7 @@ UI を Web 側に寄せたので、Windows の実機や CI を待たずに確か
 
 - ページ側の計測：`doc.open` から、エディタに本文が出た最初のフレーム（`editableMs`）、プレビュー全体の反映（`previewMs`）、その間のフレームの最長間隔（`maxStallMs`）を測ってログに書く。
 - CI では main の直近の値と比べ、Private Bytes が 10% を超えて増えたら警告する（時間はランナーのぶれが大きいので参考値）。
-- リリース：`v<版>` のタグを push したときだけ、`mdview.exe`、`mdview-arm64.exe`、`*.sha256`、`THIRD-PARTY-NOTICES.txt`、WebView2 のライセンスを GitHub Release に添付する。zip もインストーラも作らない。
+- リリース：`v<版>` のタグを push したときだけ、`rustmd.exe`、`rustmd-arm64.exe`、`*.sha256`、`THIRD-PARTY-NOTICES.txt`、WebView2 のライセンスを GitHub Release に添付する。zip もインストーラも作らない。
 - 非公開リポジトリでは Windows ランナーの時間が 2 倍に数えられる。10MB の計測は手動実行か、読み込み・描画に関わるファイルを変えたときだけ走らせる。
 
 ---

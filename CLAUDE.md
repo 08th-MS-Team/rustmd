@@ -1,8 +1,8 @@
 # rustmd（Rust 版）— Claude 向け作業ガイド
 
 Windows 向けポータブル Markdown エディタ（Rust + Win32 + WebView2、エディタ/プレビューは CodeMirror 6 + markdown-it）。
-C++ 版 mdview 0.4.0（M7 まで）を移植したもの。仕様の正は `docs/basic-design.md`（移植で変えた点は 3.5 章）。仕様変更を伴う実装をしたら設計書も同じコミットで更新し、決定は 15 章の表に 1 行足す。
-`docs/handoff.md` は Rust 版を始めたときの要件メモ（出典。更新しない）。中身は Tauri v2・`mdview`・`src-tauri` 前提で、実装は Tauri ではなく Win32 + WebView2、名前は rustmd なので、今のコードや名前とは違う。仕様は設計書を読む。
+C++ 版 0.4.0（M7 まで）を移植したもの。仕様の正は `docs/basic-design.md`（移植で変えた点は 3.5 章）。仕様変更を伴う実装をしたら設計書も同じコミットで更新し、決定は 15 章の表に 1 行足す。
+`docs/handoff.md` は Rust 版を始めたときの要件メモ（出典。更新しない）。中身は Tauri v2・`src-tauri` 前提で、実装は Tauri ではなく Win32 + WebView2 なので、今のコードとは違う。仕様は設計書を読む。
 
 **現状：C++ 版の M7 までを移植済み。** Linux では `test-core`（Windows ターゲットでの型検査を含む）、`test-web`、`check-preview` が通る。Windows CI で `build.cmd --test` と起動・描画の計測が通った（設計書 14 章）。Linux でも xwin＋lld-link でリンクまで確かめられる（test-core スキル）。実機で確かめた範囲は設計書 14 章にあり、未確認の範囲も 14 章に従う。
 `check-preview` は引数なしで全シナリオが通る状態を保つ（Playwright が要る。下の「効率化の指針」）。
