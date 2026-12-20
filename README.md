@@ -4,7 +4,7 @@ Windows 向けの軽量な 2 画面 Markdown エディタです。Rust と WebVi
 
 C++ で書いた前の版（0.4.0）を Rust に移植したものです（設計書 3.5 章に変更点）。
 
-> **状態**：移植を終え、v0.5.1 まで公開しています。Linux ではコアの単体テスト、Web 側のテストとブラウザでの表示確認、Windows 向けの型検査とクロスリンクが通り、Windows CI でビルド・テスト・起動（WebView2 での文書の描画まで）を確かめています。主な機能は実機でも確かめています。確かめきれていない範囲（日本語 IME・高 DPI・印刷など）は[設計書](docs/basic-design.md) 14 章を参照してください。
+> **状態**：移植を終え、[リリース](https://github.com/08th-MS-Team/rustmd/releases)で公開しています。Linux ではコアの単体テスト、Web 側のテストとブラウザでの表示確認、Windows 向けの型検査とクロスリンクが通り、Windows CI でビルド・テスト・起動（WebView2 での文書の描画まで）を確かめています。主な機能は実機でも確かめています。確かめきれていない範囲（日本語 IME・高 DPI・印刷など）は[設計書](docs/basic-design.md) 14 章を参照してください。
 
 ![rustmd の画面。左にエディタ、右に数式・図・表を描画したプレビュー、左端に見出しの一覧](docs/images/screenshot-light.png)
 
