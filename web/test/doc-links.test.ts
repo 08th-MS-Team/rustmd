@@ -226,6 +226,32 @@ describe('切れたリンクの印', () => {
     }
   });
 
+  it('問い合わせ中にほかのタブの答えを忘れても、このタブの答えは残し、聞き直せる', async () => {
+    let release: (v: (boolean | null)[]) => void = () => {};
+    const calls: string[][] = [];
+    const files = new DocFiles({
+      folderTab: () => 1,
+      list: () => Promise.resolve(null),
+      exists: (_tab, paths) => {
+        calls.push(paths);
+        return calls.length === 1 ? new Promise((r) => (release = r)) : Promise.resolve(paths.map(() => false));
+      },
+    });
+    const first = files.check(1, ['gone.md']);
+    files.invalidate(2);
+    release([false]);
+    expect(await first).toBe(true);
+    expect(files.exists(1, 'gone.md')).toBe(false);
+    // The same tab forgotten while asking: the answer is dropped, and the path is asked again next time.
+    const again = files.check(1, ['other.md']);
+    files.invalidate(1);
+    expect(await again).toBe(false);
+    expect(files.exists(1, 'other.md')).toBeUndefined();
+    expect(await files.check(1, ['other.md'])).toBe(true);
+    expect(files.exists(1, 'other.md')).toBe(false);
+    expect(calls).toEqual([['gone.md'], ['other.md'], ['other.md']]);
+  });
+
   it('未保存の文書では何も聞かない', async () => {
     vi.useFakeTimers();
     try {
