@@ -3,7 +3,12 @@ use rustmd_core::settings::*;
 use rustmd_core::text_codec::*;
 
 fn tf(encoding: Encoding, bom: bool, eol: Eol) -> TextFormat {
-    TextFormat { encoding, bom, eol }
+    TextFormat {
+        encoding,
+        bom,
+        eol,
+        damaged: false,
+    }
 }
 
 fn approx(a: f64, b: f64) -> bool {

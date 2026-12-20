@@ -123,6 +123,9 @@ impl MainWindow {
         if let Some(doc) = self.find_mut(id) {
             doc.stamp = stamp;
         }
+        if format.damaged {
+            self.note_damaged(&full, &format);
+        }
         if !options.quiet {
             self.note_recent(&full);
         }
@@ -515,6 +518,17 @@ impl MainWindow {
     }
 
     /// Reads the file again; with `encoding`, decodes it that way instead of detecting the encoding.
+    /// Some bytes were invalid in the encoding and were replaced (design doc 6.9): said in the status bar;
+    /// saving asks first.
+    fn note_damaged(&mut self, path: &str, format: &TextFormat) {
+        log::write(&format!(
+            "open: invalid bytes replaced ({:?}): {path}",
+            format.encoding
+        ));
+        let name = encoding_name(format.encoding, format.bom);
+        self.set_status_message(&load_string(IDS_STATUS_DAMAGED, &[name, path]));
+    }
+
     pub(super) fn reload_document(&mut self, id: i32, encoding: Option<Encoding>) -> bool {
         self.reload_document_with(id, encoding, false)
     }
@@ -589,6 +603,9 @@ impl MainWindow {
         self.update_status();
         let title = self.title_of_id(id);
         self.set_status_message(&load_string(IDS_STATUS_RELOADED, &[&title]));
+        if format.damaged {
+            self.note_damaged(&path, &format);
+        }
         if same_path(&path, self.config.path()) {
             self.config.load();
             self.apply_settings(true);

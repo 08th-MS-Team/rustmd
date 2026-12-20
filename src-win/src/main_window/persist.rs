@@ -117,10 +117,27 @@ impl MainWindow {
             log::write("auto save skipped: the file was changed by another program");
             return;
         }
-        if lossy && save.automatic {
+        // Bytes replaced when the file was read (design doc 6.9) are lost by writing it: same rule as `lossy`.
+        let damaged = format.damaged
+            && !save.path.is_empty()
+            && self
+                .find(save.doc_id)
+                .is_some_and(|d| same_path(&d.path, &save.path));
+        if (lossy || damaged) && save.automatic {
             // Characters would be lost: only an explicit save may do that (after the question below).
             self.set_status_message(&load_string(IDS_STATUS_AUTOSAVE_FAILED, &[&save.path]));
             return;
+        }
+        if damaged {
+            reentrant(self);
+            let name = encoding_name(format.encoding, format.bom);
+            let text = load_string(IDS_WARN_DAMAGED, &[name, &save.path]);
+            if message_box(self.hwnd, &text, MB_OKCANCEL | MB_ICONWARNING) != IDOK {
+                if save.resume_close {
+                    self.abort_close();
+                }
+                return;
+            }
         }
         if lossy {
             reentrant(self);
@@ -144,6 +161,8 @@ impl MainWindow {
         };
         let was_untitled = doc.path.is_empty();
         doc.path = save.path.clone();
+        // What is on disk now is exactly the editor's text.
+        doc.format.damaged = false;
         doc.untitled_no = 0;
         doc.dirty = false;
         doc.stamp = file_stamp(&save.path);

@@ -1,7 +1,7 @@
 //! Text file decoding / encoding: encoding detection, BOM and line-ending handling (design doc 6.9).
 //! The editor always works on UTF-8 text with LF line endings; the original format is restored on save.
 
-use crate::utf::{is_valid_utf8, utf16_to_utf8, utf8_lossy};
+use crate::utf::{is_valid_utf8, utf16_to_utf8, utf8_counts, utf8_lossy};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Encoding {
@@ -25,11 +25,15 @@ pub struct TextFormat {
     pub encoding: Encoding,
     pub bom: bool,
     pub eol: Eol,
+    /// Set by decoding when some bytes were not valid in `encoding` and were replaced (U+FFFD, or the code
+    /// page's own replacement). Saving cannot write the original bytes back, so it asks first (design doc 6.9).
+    pub damaged: bool,
 }
 
 /// Conversion for non-Unicode code pages. Implemented in the app with MultiByteToWideChar.
 pub trait LegacyCodec {
-    fn decode(&self, encoding: Encoding, input: &[u8]) -> Option<String>;
+    /// Returns the text and whether some bytes were invalid in `encoding` (replaced in the text).
+    fn decode(&self, encoding: Encoding, input: &[u8]) -> Option<(String, bool)>;
     /// Returns the bytes and `lossy`: set when some characters cannot be represented in `encoding`.
     fn encode(&self, encoding: Encoding, input: &str) -> Option<(Vec<u8>, bool)>;
 }
@@ -130,6 +134,23 @@ pub fn apply_eol(text: &str, eol: Eol) -> String {
     }
 }
 
+/// UTF-16 text and whether anything was replaced (an odd last byte, unpaired surrogates).
+fn decode_utf16(body: &[u8], big_endian: bool) -> (String, bool) {
+    let units = bytes_to_utf16(body, big_endian);
+    let text = utf16_to_utf8(&units);
+    let damaged =
+        body.len() % 2 != 0 || char::decode_utf16(units.iter().copied()).any(|r| r.is_err());
+    (text, damaged)
+}
+
+/// True when bytes that are neither valid UTF-8 nor valid CP932 read better as UTF-8: more well-formed
+/// multi-byte sequences than invalid bytes. CP932 text rarely forms UTF-8 sequences (its lead bytes
+/// 0x81-0x9F are UTF-8 continuation bytes).
+fn mostly_utf8(body: &[u8]) -> bool {
+    let (multibyte, invalid) = utf8_counts(body);
+    multibyte > invalid
+}
+
 /// Decodes file content into UTF-8 / LF text. `defaults` supplies the line ending for files without one.
 /// Returns None when a legacy code page is needed but `legacy` is None or fails.
 pub fn decode_text(
@@ -142,14 +163,31 @@ pub fn decode_text(
         encoding,
         bom,
         eol: Eol::CRLF,
+        damaged: false,
     };
     let body = &bytes[bom_length..];
     let utf8 = match encoding {
-        Encoding::Utf8 => utf8_lossy(body),
-        Encoding::Utf16LE | Encoding::Utf16BE => {
-            utf16_to_utf8(&bytes_to_utf16(body, encoding == Encoding::Utf16BE))
+        Encoding::Utf8 => {
+            format.damaged = !is_valid_utf8(body);
+            utf8_lossy(body)
         }
-        Encoding::Cp932 => legacy?.decode(encoding, body)?,
+        Encoding::Utf16LE | Encoding::Utf16BE => {
+            let (text, damaged) = decode_utf16(body, encoding == Encoding::Utf16BE);
+            format.damaged = damaged;
+            text
+        }
+        Encoding::Cp932 => {
+            let (text, damaged) = legacy?.decode(encoding, body)?;
+            if damaged && mostly_utf8(body) {
+                // UTF-8 with a few broken bytes: far less is replaced as UTF-8 than as CP932.
+                format.encoding = Encoding::Utf8;
+                format.damaged = true;
+                utf8_lossy(body)
+            } else {
+                format.damaged = damaged;
+                text
+            }
+        }
     };
     if bytes.is_empty() {
         // A new / empty file takes the configured defaults.
@@ -171,6 +209,7 @@ pub fn decode_text_as(
         encoding,
         bom: false,
         eol: Eol::CRLF,
+        damaged: false,
     };
     let mut body = bytes;
     let utf8 = match encoding {
@@ -179,6 +218,7 @@ pub fn decode_text_as(
                 body = rest;
                 format.bom = true;
             }
+            format.damaged = !is_valid_utf8(body);
             utf8_lossy(body)
         }
         Encoding::Utf16LE | Encoding::Utf16BE => {
@@ -188,9 +228,16 @@ pub fn decode_text_as(
                 body = rest;
             }
             format.bom = true; // always written with a BOM
-            utf16_to_utf8(&bytes_to_utf16(body, be))
+            let (text, damaged) = decode_utf16(body, be);
+            format.damaged = damaged;
+            text
         }
-        Encoding::Cp932 => legacy?.decode(encoding, body)?,
+        Encoding::Cp932 => {
+            // The user chose CP932: no fallback to UTF-8.
+            let (text, damaged) = legacy?.decode(encoding, body)?;
+            format.damaged = damaged;
+            text
+        }
     };
     format.eol = detect_eol(&utf8, defaults.eol);
     Some((normalize_eol(&utf8), format))
