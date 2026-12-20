@@ -166,8 +166,8 @@ jobs:
           name: rustmd-${{ steps.package.outputs.version }}-win-x64
           path: out
       # Performance (design doc 6.4): startup, first render and memory of the whole process tree
-      # (rustmd.exe + WebView2 processes) for a small and a ~1 MB document. Compared with the last
-      # main run; memory growth above 10% is reported as a warning.
+      # (rustmd.exe + WebView2 processes) for a small and a ~1 MB document. Compared with the median of
+      # the last five main runs (tools/perf-baseline.ps1); memory growth above 10% is reported as a warning.
       - name: Restore performance baseline from main
         uses: actions/cache/restore@v6
         with:
@@ -190,9 +190,7 @@ jobs:
       - name: Save performance baseline (main only)
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force perf-baseline | Out-Null
-          Copy-Item perf/*.json perf-baseline/
+        run: pwsh tools/perf-baseline.ps1 -Baseline perf-baseline -Current perf -Id ${{ github.run_id }}
       - uses: actions/cache/save@v6
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         with:
@@ -319,9 +317,7 @@ jobs:
       - name: Save performance baseline (main only)
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force perf-large-baseline | Out-Null
-          Copy-Item perf-large/*.json perf-large-baseline/
+        run: pwsh tools/perf-baseline.ps1 -Baseline perf-large-baseline -Current perf-large -Id ${{ github.run_id }}
       - uses: actions/cache/save@v6
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         with:
