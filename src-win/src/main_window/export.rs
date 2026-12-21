@@ -139,7 +139,10 @@ impl MainWindow {
             params["theme"] = theme_json(&builtin_theme(false), "");
         }
         // PDF page geometry comes from the print settings; for the print dialog it is suggested through @page.
-        if !pdf {
+        if pdf {
+            // Not laid out for the hidden view's screen first (design doc 6.8): saves memory on large documents.
+            params["printOnly"] = json!(true);
+        } else {
             params["page"] = json!({"size": page.css_size, "margin": page.css_margin});
         }
         self.set_status_message(&s(IDS_STATUS_EXPORTING));

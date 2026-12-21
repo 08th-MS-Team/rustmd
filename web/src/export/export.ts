@@ -22,6 +22,12 @@ export interface ExportOptions {
   page?: { size?: string; margin?: string };
   /** Only blocks touching these 0-based source lines [from, to]; whole document when omitted. */
   lines?: { from: number; to: number };
+  /**
+   * The document is only printed (the PDF export's hidden view): its content is not laid out for the screen
+   * first, which a large document with formulas pays for in memory (design doc 6.8). Web fonts are then not
+   * loaded on their own: the host loads them before printing.
+   */
+  printOnly?: boolean;
 }
 
 const escapeHtml = (s: string) =>
@@ -140,6 +146,7 @@ export async function exportDocument(preview: Preview, options: ExportOptions = 
     ];
     css += `@page{${rules.filter(Boolean).join(';')}}\n@media print{.preview{max-width:none;padding:0}}\n`;
   }
+  if (options.printOnly) css += '@media screen{.preview{display:none}}\n';
   const title = escapeHtml(options.title ?? '');
   return (
     `<!doctype html>\n<html lang="${escapeHtml(options.lang ?? 'ja')}" data-theme="${dark ? 'dark' : 'light'}">\n<head>\n<meta charset="utf-8">\n` +

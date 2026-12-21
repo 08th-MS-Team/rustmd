@@ -88,7 +88,7 @@ just notices              :: 依存を変えたあと THIRD-PARTY-NOTICES.txt �
 - Rust→JS：`doc.open`（`tabId, text, baseUrl, cursor, scroll`）、`doc.activate` / `doc.close`（`tabId`）、`doc.saved`（`tabId, rev`）、`config.apply`、`view.setMode`、`editor.command`（`name`）、`editor.insert`、要求 `doc.getText`（応答 `{ tabId, text, rev }`）。
 - JS→Rust：`doc.changed`、`status.update`（`line, column, selected, chars`）、`drop.files`。
 - 画像の貼り付け：JS→Rust `paste.image`（`tabId, images`：base64 の配列）。Rust が保存して `editor.insert` でリンクを返す。
-- 書き出し：Rust→JS 要求 `export.getHtml`（応答 `{ html }` / `fragment` 時 `{ html, text }`）、`doc.baseUrl`。プレビュー内容の CSS は `web/src/theme/preview.css`（書き出し HTML にもそのまま埋め込まれる。アプリ固有のスタイルは `base.css` へ）。
+- 書き出し：Rust→JS 要求 `export.getHtml`（応答 `{ html }` / `fragment` 時 `{ html, text }`。PDF 出力では `printOnly`：画面では中身を描かない）、`doc.baseUrl`。プレビュー内容の CSS は `web/src/theme/preview.css`（書き出し HTML にもそのまま埋め込まれる。アプリ固有のスタイルは `base.css` へ）。
 - 表示：`config.apply` の `editor.showWhitespace` と `view.zoom`（`editor`, `preview`、%）、JS→Rust `view.zoomChanged`。`editor.command` の `ZoomIn` / `ZoomOut` / `ZoomReset` はページ側で処理する。プレビューの倍率は CSS 変数 `--preview-zoom`（書き出しに含めない）。
 - プレビュー内検索：`#preview` 直下の `.preview-find`（入力 `.preview-find-input`、件数 `.preview-find-count`）。プレビューの中身・書き出しに入れない。強調は `CSS.highlights` の `rustmd-find` / `rustmd-find-current`。
 - コマンドパレット：Rust→JS `palette.open`（`items`）、JS→Rust `palette.run`（`id`）。DOM は `body` 直下の `.palette`（入力 `.palette-input`、行 `.palette-item`（`data-name`）、一致なし `.palette-empty`）。
