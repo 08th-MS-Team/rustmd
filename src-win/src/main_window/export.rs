@@ -217,9 +217,14 @@ impl MainWindow {
     }
 
     /// The hidden print view keeps a renderer process with the last exported document (with its fonts and
-    /// images embedded) after a PDF export; it is closed when no job has run since the last check.
+    /// images embedded) after a PDF export; it is closed right after the PDF is written (close_print_view_soon),
+    /// and otherwise when no job has run since the last check.
     pub(super) fn release_print_view(&mut self) {
         if self.print_view.busy() {
+            // Back to the idle check (the timer may have been set short by close_print_view_soon).
+            unsafe {
+                SetTimer(Some(self.hwnd), TIMER_PRINT_VIEW, PRINT_VIEW_IDLE_MS, None);
+            }
             return;
         }
         self.print_view.release();
@@ -228,10 +233,20 @@ impl MainWindow {
         }
     }
 
+    /// Closes the print view as soon as the PDF is written: its renderer still holds the whole laid-out
+    /// document (about 1.6 GB for a 1 MB document with formulas) until it is closed. Called inside a WebView2
+    /// event, where it cannot be closed: the timer does it from the message loop.
+    fn close_print_view_soon(&mut self) {
+        unsafe {
+            SetTimer(Some(self.hwnd), TIMER_PRINT_VIEW, PRINT_VIEW_DONE_MS, None);
+        }
+    }
+
     /// Called from the print view's ready callback, inside a WebView2 event: errors are shown later.
     pub(super) fn print_to_pdf(&mut self, webview: &ICoreWebView2, path: &str, title: &str) {
         let fail = |this: &mut MainWindow, hr: HRESULT| {
             this.print_view.finish();
+            this.close_print_view_soon();
             this.report_export_error_later(path, &error_message(hr.0 as u32));
         };
         let prepared = (|| unsafe {
@@ -271,6 +286,7 @@ impl MainWindow {
             // SAFETY: the window outlives its print view.
             let this = unsafe { &mut *ptr };
             this.print_view.finish();
+            this.close_print_view_soon();
             match result {
                 Err(e) => {
                     this.report_export_error_later(&target, &error_message(e.code().0 as u32))
