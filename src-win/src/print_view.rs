@@ -215,9 +215,11 @@ impl PrintView {
                 (*this).complete(E_FAIL);
                 return Ok(());
             }
-            // Printing does not wait for web fonts (KaTeX); report readiness only once they are loaded.
+            // Printing does not wait for web fonts (KaTeX); report readiness only once they are loaded. Every
+            // declared font is loaded: a document exported for the PDF only is hidden on screen, so nothing
+            // there asks for them (export.ts, printOnly).
             let probe = (*this).webview.as_ref().map(|w| {
-                w.ExecuteScript(w!("document.fonts.ready.then(() => chrome.webview.postMessage('rustmd:ready'))"), None)
+                w.ExecuteScript(w!("Promise.all(Array.from(document.fonts, (f) => f.load().catch(() => {}))).then(() => document.fonts.ready).then(() => chrome.webview.postMessage('rustmd:ready'))"), None)
             });
             if !matches!(probe, Some(Ok(()))) {
                 (*this).complete(S_OK); // print anyway

@@ -84,6 +84,14 @@ describe('タスクリストの書き出し', () => {
     expect(await exportDocument(p)).toContain('<html lang="ja"');
   });
 
+  it('PDF だけに使う文書は、画面では中身を描かない（印刷には出す）', async () => {
+    const p = preview('<p>x</p>');
+    const printOnly = await exportDocument(p, { printOnly: true });
+    expect(printOnly).toContain('@media screen{.preview{display:none}}');
+    expect(printOnly).toContain('<p>x</p>');
+    expect(await exportDocument(p)).not.toContain('@media screen{.preview{display:none}}');
+  });
+
   it('exports only the blocks on the given lines', async () => {
     const p = new Preview(document.createElement('div'));
     p.apply(

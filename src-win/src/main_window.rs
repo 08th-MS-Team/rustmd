@@ -142,6 +142,8 @@ const TIMER_AUTO_SAVE: usize = 4;
 /// Closes the hidden print view once no PDF job has run for a while (design doc 6.8).
 const TIMER_PRINT_VIEW: usize = 5;
 const PRINT_VIEW_IDLE_MS: u32 = 30_000;
+/// After a PDF is written: the view is closed from the message loop (not inside the WebView2 event).
+const PRINT_VIEW_DONE_MS: u32 = 10;
 const SNAPSHOT_MS: u32 = 5000;
 const MAX_CRASHES_PER_MINUTE: usize = 3;
 
