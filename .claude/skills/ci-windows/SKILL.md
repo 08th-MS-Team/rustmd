@@ -29,4 +29,4 @@ description: Linux の開発コンテナではリンクまでできない rustmd
 | 実行時に WebView2Loader.dll を要求される | webview2-com の関数を直接呼んでいないか（静的ローダーの宣言だけを使う） |
 
 ## 成果物
-成功時は `rustmd-<版>-win-x64` アーティファクト（`rustmd.exe`、`THIRD-PARTY-NOTICES.txt`、`WebView2-LICENSE.txt`）がアップロードされる。`v<版>` タグを push したときだけ、`release` ワークフローが x64・ARM64 の exe とチェックサム、ライセンス文を添付したリリースを公開する（タグと `Cargo.toml`・`web/package.json` の版が一致しないと失敗する）。ユーザーに実機確認を頼むときはこの実行の URL を伝える。
+成功時は `rustmd-<版>-win-x64` アーティファクト（`rustmd.exe`、`THIRD-PARTY-NOTICES.txt`、`WebView2-LICENSE.txt`）がアップロードされる（14 日で消える）。`v<版>` タグを push したときだけ、`release` ワークフローが x64・ARM64 の exe とチェックサム、ライセンス文を添付したリリースを公開する（タグと `Cargo.toml`・`web/package.json` の版が一致しないと失敗する）。ユーザーに実機確認を頼むときはこの実行の URL を伝える。

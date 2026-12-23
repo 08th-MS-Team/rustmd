@@ -306,6 +306,12 @@ impl MainWindow {
         if self.exiting {
             return;
         }
+        if self.web_ready && !self.pending_files.is_empty() {
+            // Another process has just handed over files and relies on this window to open them.
+            self.abort_close();
+            self.open_pending_files();
+            return;
+        }
         self.exiting = true;
         let st = &self.config.settings;
         if !st.restore_session || !self.web_ready {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { focusAfterSwitch, hiddenPane, ViewMode, type Pane } from '../src/view-mode';
+import { focusAfterSwitch, hiddenPane, runsIn, ViewMode, type Pane } from '../src/view-mode';
 
 describe('focusAfterSwitch', () => {
   it('moves the keyboard out of the pane the mode hides', () => {
@@ -26,6 +26,12 @@ describe('focusAfterSwitch', () => {
     expect(hiddenPane('PreviewOnly')).toBe('editor');
     expect(hiddenPane('Split')).toBeUndefined();
     expect(hiddenPane(undefined)).toBeUndefined();
+  });
+
+  it('runs no command that writes at the cursor of a hidden editor', () => {
+    for (const name of ['Bold', 'Table', 'Replace']) expect(runsIn('PreviewOnly', name)).toBe(false);
+    for (const name of ['Undo', 'Redo', 'Find', 'SelectAll']) expect(runsIn('PreviewOnly', name)).toBe(true);
+    for (const mode of ['Split', 'EditorOnly', undefined]) expect(runsIn(mode, 'Bold')).toBe(true);
   });
 });
 

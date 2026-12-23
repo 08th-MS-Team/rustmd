@@ -30,6 +30,20 @@ describe('inline toggles', () => {
     expect(run('Bold', 'a | b')).toBe('a **|** b');
     expect(run('Bold', 'a **|** b')).toBe('a | b');
   });
+  it('tells bold from italic, which use the same character', () => {
+    // Markers outside the selection, as one command after the other leaves them.
+    expect(run('Italic', '**|x|**')).toBe('***|x|***');
+    expect(run('Bold', '*|x|*')).toBe('***|x|***');
+    expect(run('Italic', '***|x|***')).toBe('**|x|**');
+    expect(run('Bold', '***|x|***')).toBe('*|x|*');
+    // Markers inside the selection.
+    expect(run('Italic', '|**x**|')).toBe('*|**x**|*');
+    expect(run('Bold', '|*x*|')).toBe('**|*x*|**');
+    expect(run('Italic', '|***x***|')).toBe('|**x**|');
+    expect(run('Bold', '|***x***|')).toBe('|*x*|');
+    // At the cursor.
+    expect(run('Italic', '**|**')).toBe('***|***');
+  });
 });
 
 describe('headings', () => {
@@ -40,6 +54,12 @@ describe('headings', () => {
   });
   it('applies to every selected line', () => {
     expect(run('Heading1', '|a\nb|')).toBe('# |a\n# b|');
+  });
+  it('leaves blank lines and a line the selection only touches alone', () => {
+    expect(run('Heading1', '|a\n\nb|')).toBe('# |a\n\n# b|');
+    expect(run('Heading1', '|a\n|b')).toBe('# |a\n|b');
+    expect(run('Heading1', '|')).toBe('# |');
+    expect(run('Heading1', '|text')).toBe('# |text');
   });
 });
 
@@ -57,9 +77,19 @@ describe('line prefixes', () => {
   it('keeps indentation and skips blank lines', () => {
     expect(run('BulletList', '|  a\n\n  b|')).toBe('|  - a\n\n  - b|');
   });
+  it('does not change the line below a selection of whole lines', () => {
+    expect(run('BulletList', '|a\nb\n|c')).toBe('- |a\n- b\n|c');
+    expect(run('Quote', '|a\n|b')).toBe('> |a\n|b');
+    expect(run('CodeBlock', '|a\n|b')).toBe('```|\na\n```\nb');
+  });
   it('toggles quotes', () => {
     expect(run('Quote', 'a|')).toBe('> a|');
     expect(run('Quote', '> a|')).toBe('a|');
+    expect(run('Quote', '|')).toBe('> |');
+  });
+  it('keeps the cursor behind the new prefix', () => {
+    expect(run('BulletList', '|')).toBe('- |');
+    expect(run('TaskList', '  |')).toBe('  - [ ] |');
   });
 });
 
@@ -75,6 +105,9 @@ describe('insertions', () => {
   it('adds a horizontal rule below the line', () => {
     expect(run('HorizontalRule', 'te|xt')).toBe('text\n\n---\n|');
     expect(run('HorizontalRule', '|')).toBe('---\n|');
+    // Right below text, `---` would turn it into a heading; after spaces it could become code.
+    expect(run('HorizontalRule', 'text\n|')).toBe('text\n\n---\n|');
+    expect(run('HorizontalRule', 'text\n\n    |')).toBe('text\n\n---\n|');
   });
 });
 

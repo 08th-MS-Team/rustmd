@@ -21,6 +21,7 @@ pub mod paste_image;
 pub mod path_util;
 pub mod session;
 pub mod settings;
+pub mod tab_layout;
 pub mod text_codec;
 pub mod theme;
 pub mod unsaved;

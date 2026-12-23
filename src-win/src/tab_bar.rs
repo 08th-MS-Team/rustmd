@@ -1,10 +1,12 @@
-//! Custom-drawn tab strip: unsaved mark, close buttons, middle-click close, drag to reorder (design doc 6.2).
+//! Custom-drawn tab strip: unsaved mark, close buttons, middle-click close, drag to reorder, scrolling when the
+//! tabs do not fit (design doc 6.2). The positions are computed by `rustmd_core::tab_layout`.
 //!
 //! The C++ version called back into the main window through std::function members. Here the tab bar sends
 //! the notifications below to its parent instead, after it is done with its own state, so the main window
 //! (which owns the tab bar) is never entered while the tab bar is still borrowed.
 
-use windows::core::{w, PCWSTR};
+use rustmd_core::tab_layout::TabLayout;
+use windows::core::{w, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC,
@@ -19,14 +21,19 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, GetClientRect, GetParent, GetWindowLongPtrW, LoadCursorW,
-    RegisterClassExW, SendMessageW, SetWindowLongPtrW, CREATESTRUCTW, CS_DBLCLKS, GWLP_USERDATA,
-    IDC_ARROW, NONCLIENTMETRICSW, SPI_GETNONCLIENTMETRICS, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
-    WINDOW_EX_STYLE, WM_APP, WM_CAPTURECHANGED, WM_ERASEBKGND, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE, WM_PAINT, WM_RBUTTONUP, WNDCLASSEXW,
-    WS_CHILD, WS_CLIPSIBLINGS, WS_VISIBLE,
+    RegisterClassExW, SendMessageW, SetWindowLongPtrW, CREATESTRUCTW, CS_DBLCLKS, CW_USEDEFAULT,
+    GWLP_USERDATA, IDC_ARROW, NONCLIENTMETRICSW, SPI_GETNONCLIENTMETRICS,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WHEEL_DELTA, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP,
+    WM_CAPTURECHANGED, WM_ERASEBKGND, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP,
+    WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCREATE, WM_PAINT, WM_RBUTTONUP, WM_SIZE,
+    WNDCLASSEXW, WS_CHILD, WS_CLIPSIBLINGS, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
 };
 
-use windows::Win32::UI::Controls::WM_MOUSELEAVE;
+use windows::Win32::System::SystemInformation::GetTickCount64;
+use windows::Win32::UI::Controls::{
+    TOOLTIPS_CLASSW, TTF_SUBCLASS, TTM_ADDTOOLW, TTM_DELTOOLW, TTM_SETMAXTIPWIDTH, TTS_ALWAYSTIP,
+    TTS_NOPREFIX, TTTOOLINFOW, WM_MOUSELEAVE,
+};
 
 use crate::ui_colors::UiColors;
 use crate::util::draw_text;
@@ -48,19 +55,35 @@ const CLASS: PCWSTR = w!("rustmd.TabBar");
 pub struct Item {
     pub id: i32,
     pub title: String,
+    /// Shown when the pointer rests on the tab: the path, or the title of an untitled document.
+    pub tip: String,
     pub dirty: bool,
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    /// The empty area.
+    None,
+    Tab,
+    Close,
+    ScrollLeft,
+    ScrollRight,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Hit {
+    /// Tab, or -1.
     index: i32,
-    close: bool,
+    part: Part,
 }
 
 const NO_HIT: Hit = Hit {
     index: -1,
-    close: false,
+    part: Part::None,
 };
+
+/// While a tab is dragged past an end of the strip, it moves one place at most this often (ms).
+const DRAG_SCROLL_MS: u64 = 120;
 
 pub fn create_ui_font(dpi: u32) -> HFONT {
     unsafe {
@@ -114,6 +137,15 @@ pub struct TabBar {
     /// Tab being dragged.
     drag_id: i32,
     tracking: bool,
+    /// Pixels scrolled off to the left.
+    scroll: i32,
+    /// Wheel movement not used yet, in pixels * WHEEL_DELTA.
+    wheel: i32,
+    /// When the dragged tab last moved past an end of the strip (GetTickCount64).
+    drag_scrolled: u64,
+    /// The tooltip window, and the areas it has now.
+    tip_hwnd: HWND,
+    tips: Vec<(RECT, String)>,
 }
 
 impl Default for TabBar {
@@ -129,6 +161,11 @@ impl Default for TabBar {
             pressed_close: -1,
             drag_id: 0,
             tracking: false,
+            scroll: 0,
+            wheel: 0,
+            drag_scrolled: 0,
+            tip_hwnd: HWND::default(),
+            tips: Vec::new(),
         }
     }
 }
@@ -159,7 +196,7 @@ impl TabBar {
                 ..Default::default()
             };
             RegisterClassExW(&wc); // fails harmlessly when already registered
-            CreateWindowExW(
+            let created = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 CLASS,
                 PCWSTR::null(),
@@ -173,8 +210,93 @@ impl TabBar {
                 Some(instance),
                 Some(self as *mut TabBar as *const _),
             )
-            .is_ok()
+            .is_ok();
+            if created {
+                self.create_tip(instance);
+            }
+            created
         }
+    }
+
+    /// The tooltip window; the strip works without one. Owned by the strip, so it is destroyed with it.
+    fn create_tip(&mut self, instance: HINSTANCE) {
+        let tip = unsafe {
+            CreateWindowExW(
+                WS_EX_TOPMOST,
+                TOOLTIPS_CLASSW,
+                PCWSTR::null(),
+                WS_POPUP | WINDOW_STYLE(TTS_ALWAYSTIP | TTS_NOPREFIX),
+                CW_USEDEFAULT,
+                CW_USEDEFAULT,
+                CW_USEDEFAULT,
+                CW_USEDEFAULT,
+                Some(self.hwnd),
+                None,
+                Some(instance),
+                None,
+            )
+        };
+        self.tip_hwnd = tip.unwrap_or_default();
+        // Long paths wrap instead of running off the screen.
+        self.tip_message(TTM_SETMAXTIPWIDTH, 0, self.scale(600) as isize);
+    }
+
+    fn tip_message(&mut self, message: u32, wparam: usize, lparam: isize) {
+        if self.tip_hwnd.is_invalid() {
+            return;
+        }
+        crate::util::reentrant(self); // the tooltip notifies the strip
+        unsafe {
+            SendMessageW(
+                self.tip_hwnd,
+                message,
+                Some(WPARAM(wparam)),
+                Some(LPARAM(lparam)),
+            );
+        }
+    }
+
+    /// Gives the tooltip one area per visible tab. Does nothing when they are the same as before, so that a tip
+    /// on screen stays there while the document is edited.
+    fn sync_tips(&mut self) {
+        if self.tip_hwnd.is_invalid() {
+            return;
+        }
+        let layout = self.layout();
+        let tips: Vec<(RECT, String)> = (0..layout.count)
+            .map(|i| (self.tab_rect(i, &layout), i))
+            .filter(|(rc, _)| rc.right > 0 && rc.left < layout.view_width())
+            .map(|(rc, i)| {
+                let visible = RECT {
+                    left: rc.left.max(0),
+                    right: rc.right.min(layout.view_width()),
+                    ..rc
+                };
+                (visible, self.items[i as usize].tip.clone())
+            })
+            .collect();
+        if tips == self.tips {
+            return;
+        }
+        let tool = |id: usize| TTTOOLINFOW {
+            cbSize: std::mem::size_of::<TTTOOLINFOW>() as u32,
+            uFlags: TTF_SUBCLASS,
+            hwnd: self.hwnd,
+            uId: id,
+            ..Default::default()
+        };
+        let old: Vec<TTTOOLINFOW> = (0..self.tips.len()).map(tool).collect();
+        let new: Vec<TTTOOLINFOW> = (0..tips.len()).map(tool).collect();
+        for info in &old {
+            self.tip_message(TTM_DELTOOLW, 0, info as *const _ as isize);
+        }
+        for (mut info, (rect, text)) in new.into_iter().zip(&tips) {
+            let mut text = crate::strings::wide(text);
+            info.rect = *rect;
+            info.lpszText = PWSTR(text.as_mut_ptr()); // copied by the control
+            self.tip_message(TTM_ADDTOOLW, 0, &info as *const _ as isize);
+        }
+        self.tips = tips;
     }
 
     pub fn set_dpi(&mut self, dpi: u32) {
@@ -184,21 +306,45 @@ impl TabBar {
                 let _ = DeleteObject(self.font.into());
             }
             self.font = create_ui_font(dpi);
-            if !self.hwnd.is_invalid() {
-                let _ = InvalidateRect(Some(self.hwnd), None, false);
-            }
         }
+        self.tip_message(TTM_SETMAXTIPWIDTH, 0, self.scale(600) as isize);
+        self.show_active();
     }
 
     pub fn set_items(&mut self, items: Vec<Item>, active_id: i32) {
+        let place = |items: &[Item], id| items.iter().position(|i| i.id == id);
+        // Only a change of the active tab scrolls: an edit elsewhere (●) must not undo the user's scrolling.
+        let moved = active_id != self.active_id
+            || place(&items, active_id) != place(&self.items, self.active_id);
         self.items = items;
         self.active_id = active_id;
         self.hover = NO_HIT;
         self.pressed_close = -1;
-        if !self.hwnd.is_invalid() {
-            unsafe {
-                let _ = InvalidateRect(Some(self.hwnd), None, false);
-            }
+        if moved {
+            self.show_active();
+        } else {
+            self.scroll_to(self.scroll);
+        }
+    }
+
+    /// Scrolls as little as needed to show the active tab, and redraws.
+    fn show_active(&mut self) {
+        let layout = self.layout();
+        let scroll = match self.items.iter().position(|i| i.id == self.active_id) {
+            Some(index) => layout.show(index as i32, self.scroll),
+            None => self.scroll,
+        };
+        self.scroll_to(scroll);
+    }
+
+    fn scroll_to(&mut self, scroll: i32) {
+        self.scroll = self.layout().clamp_scroll(scroll);
+        if self.hwnd.is_invalid() {
+            return;
+        }
+        self.sync_tips();
+        unsafe {
+            let _ = InvalidateRect(Some(self.hwnd), None, false);
         }
     }
 
@@ -223,22 +369,46 @@ impl TabBar {
         crate::util::scale(value, self.dpi)
     }
 
-    fn tab_width(&self, client_width: i32) -> i32 {
-        if self.items.is_empty() {
-            return 0;
+    fn layout(&self) -> TabLayout {
+        let mut client = RECT::default();
+        if !self.hwnd.is_invalid() {
+            unsafe {
+                let _ = GetClientRect(self.hwnd, &mut client);
+            }
         }
-        let fair = client_width / self.items.len() as i32;
-        fair.clamp(self.scale(40), self.scale(200))
+        TabLayout {
+            count: self.items.len() as i32,
+            width: client.right,
+            max_tab: self.scale(200),
+            min_tab: self.scale(110),
+            buttons: 2 * self.scale(22),
+        }
     }
 
-    fn tab_rect(&self, index: i32, client_width: i32) -> RECT {
-        let w = self.tab_width(client_width);
+    fn tab_rect(&self, index: i32, layout: &TabLayout) -> RECT {
+        let left = layout.left(index, self.scroll);
         RECT {
-            left: index * w,
+            left,
             top: 0,
-            right: (index + 1) * w,
+            right: left + layout.tab_width(),
             bottom: self.height(),
         }
+    }
+
+    /// The scroll buttons at the right end (left, right), when the tabs do not fit.
+    fn scroll_buttons(&self, layout: &TabLayout) -> Option<[RECT; 2]> {
+        if !layout.overflows() {
+            return None;
+        }
+        let half = layout.buttons / 2;
+        let button = |left| RECT {
+            left,
+            top: 0,
+            right: left + half,
+            bottom: self.height(),
+        };
+        let left = layout.view_width();
+        Some([button(left), button(left + half)])
     }
 
     fn close_rect(&self, tab: &RECT) -> RECT {
@@ -254,22 +424,59 @@ impl TabBar {
     }
 
     fn hit_test(&self, pt: POINT) -> Hit {
-        let mut client = RECT::default();
-        unsafe {
-            let _ = GetClientRect(self.hwnd, &mut client);
-            for i in 0..self.items.len() as i32 {
-                let rc = self.tab_rect(i, client.right);
-                if !PtInRect(&rc, pt).as_bool() {
-                    continue;
+        let layout = self.layout();
+        if pt.y < 0 || pt.y >= self.height() {
+            return NO_HIT;
+        }
+        let within = |rc: &RECT| unsafe { PtInRect(rc, pt).as_bool() };
+        if let Some([left, right]) = self.scroll_buttons(&layout) {
+            for (rc, part) in [(left, Part::ScrollLeft), (right, Part::ScrollRight)] {
+                if within(&rc) {
+                    return Hit { index: -1, part };
                 }
-                let close = self.close_rect(&rc);
-                return Hit {
-                    index: i,
-                    close: PtInRect(&close, pt).as_bool(),
-                };
             }
         }
-        NO_HIT
+        let Some(index) = layout.index_at(pt.x, self.scroll) else {
+            return NO_HIT;
+        };
+        let close = self.close_rect(&self.tab_rect(index, &layout));
+        Hit {
+            index,
+            part: if within(&close) {
+                Part::Close
+            } else {
+                Part::Tab
+            },
+        }
+    }
+
+    /// Where the dragged tab goes for the pointer at `pt`, or None to leave it.
+    fn drag_target(&mut self, pt: POINT, hit: Hit) -> Option<i32> {
+        if self.drag_id == 0 {
+            return None;
+        }
+        if hit.index >= 0 {
+            return (self.id_at(hit.index) != self.drag_id).then_some(hit.index);
+        }
+        // Past an end of a strip that scrolls: one place further, which also scrolls (set_items).
+        let layout = self.layout();
+        let step = match pt.x {
+            _ if !layout.overflows() => return None,
+            x if x < 0 => -1,
+            x if x >= layout.view_width() => 1,
+            _ => return None,
+        };
+        let now = unsafe { GetTickCount64() };
+        if now - self.drag_scrolled < DRAG_SCROLL_MS {
+            return None;
+        }
+        let from = self.items.iter().position(|i| i.id == self.drag_id)? as i32;
+        let to = from + step;
+        if to < 0 || to >= layout.count {
+            return None;
+        }
+        self.drag_scrolled = now;
+        Some(to)
     }
 
     fn id_at(&self, index: i32) -> i32 {
@@ -292,9 +499,13 @@ impl TabBar {
             let border = CreatePen(PS_SOLID, 1, self.colors.border);
             let old_pen = SelectObject(dc, border.into());
 
+            let layout = self.layout();
             for (i, item) in self.items.iter().enumerate() {
                 let i = i as i32;
-                let rc = self.tab_rect(i, client.right);
+                let rc = self.tab_rect(i, &layout);
+                if rc.right <= 0 || rc.left >= layout.view_width() {
+                    continue;
+                }
                 let active = item.id == self.active_id;
                 if active {
                     fill(&rc, self.colors.selected);
@@ -336,7 +547,7 @@ impl TabBar {
 
                 // The close button is shown on the active tab and on the tab under the pointer.
                 if active || self.hover.index == i {
-                    if self.hover.index == i && self.hover.close {
+                    if self.hover.index == i && self.hover.part == Part::Close {
                         fill(&close, self.colors.border);
                     }
                     let mut glyph = close;
@@ -352,6 +563,36 @@ impl TabBar {
                         dc,
                         "×",
                         &mut glyph,
+                        DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX,
+                    );
+                }
+            }
+            if let Some(buttons) = self.scroll_buttons(&layout) {
+                let ends = [self.scroll > 0, self.scroll < layout.max_scroll()];
+                let parts = [Part::ScrollLeft, Part::ScrollRight];
+                for (i, mut rc) in buttons.into_iter().enumerate() {
+                    let hot = ends[i] && self.hover.part == parts[i];
+                    // Also covers the tab that is cut off here.
+                    fill(
+                        &rc,
+                        if hot {
+                            self.colors.hover
+                        } else {
+                            self.colors.background
+                        },
+                    );
+                    SetTextColor(
+                        dc,
+                        if ends[i] {
+                            self.colors.text
+                        } else {
+                            self.colors.border
+                        },
+                    );
+                    draw_text(
+                        dc,
+                        ["‹", "›"][i],
+                        &mut rc,
                         DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX,
                     );
                 }
@@ -417,12 +658,10 @@ impl TabBar {
                         self.tracking = TrackMouseEvent(&mut track).is_ok();
                     }
                     let hit = self.hit_test(pt);
-                    let mut notify = None;
-                    if self.drag_id != 0 && hit.index >= 0 && self.id_at(hit.index) != self.drag_id
-                    {
-                        // The owner calls set_items(); the drag continues (wnd_proc restores drag_id).
-                        notify = Some(Notify::Move(self.drag_id, hit.index));
-                    }
+                    // The owner calls set_items(); the drag continues (wnd_proc restores drag_id).
+                    let notify = self
+                        .drag_target(pt, hit)
+                        .map(|to| Notify::Move(self.drag_id, to));
                     if hit != self.hover {
                         self.hover = hit;
                         let _ = InvalidateRect(Some(self.hwnd), None, false);
@@ -435,13 +674,42 @@ impl TabBar {
                     let _ = InvalidateRect(Some(self.hwnd), None, false);
                     (zero, None)
                 }
-                WM_LBUTTONDOWN => {
+                WM_SIZE => {
+                    self.show_active();
+                    (zero, None)
+                }
+                WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
+                    // Up and left are towards the first tab. Small movements (touchpads) add up.
+                    let delta = (wparam.0 >> 16) as u16 as i16 as i32;
+                    let delta = if message == WM_MOUSEWHEEL {
+                        -delta
+                    } else {
+                        delta
+                    };
+                    self.wheel += delta * self.layout().tab_width();
+                    let pixels = self.wheel / WHEEL_DELTA as i32;
+                    self.wheel %= WHEEL_DELTA as i32;
+                    self.scroll_to(self.scroll + pixels);
+                    (zero, None)
+                }
+                WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
+                    // The second of two quick clicks arrives as a double click; on a tab it is just a click.
                     let hit = self.hit_test(pt);
-                    if hit.index < 0 {
-                        return (zero, None);
+                    match hit.part {
+                        Part::None if message == WM_LBUTTONDBLCLK => {
+                            return (zero, Some(Notify::New));
+                        }
+                        Part::None => return (zero, None),
+                        Part::ScrollLeft | Part::ScrollRight => {
+                            let by = self.layout().tab_width();
+                            let left = hit.part == Part::ScrollLeft;
+                            self.scroll_to(self.scroll + if left { -by } else { by });
+                            return (zero, None);
+                        }
+                        Part::Tab | Part::Close => {}
                     }
                     SetCapture(self.hwnd);
-                    if hit.close {
+                    if hit.part == Part::Close {
                         self.pressed_close = hit.index;
                         (zero, None)
                     } else {
@@ -457,7 +725,7 @@ impl TabBar {
                         let _ = ReleaseCapture();
                     }
                     let hit = self.hit_test(pt);
-                    if pressed >= 0 && hit.close && hit.index == pressed {
+                    if pressed >= 0 && hit.part == Part::Close && hit.index == pressed {
                         return (zero, Some(Notify::Close(self.id_at(pressed))));
                     }
                     (zero, None)
@@ -483,12 +751,6 @@ impl TabBar {
                             zero,
                             Some(Notify::ContextMenu(self.id_at(hit.index), screen)),
                         );
-                    }
-                    (zero, None)
-                }
-                WM_LBUTTONDBLCLK => {
-                    if self.hit_test(pt).index < 0 {
-                        return (zero, Some(Notify::New));
                     }
                     (zero, None)
                 }

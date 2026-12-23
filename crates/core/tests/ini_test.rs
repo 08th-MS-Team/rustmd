@@ -72,3 +72,31 @@ fn remove_entries() {
     assert!(!ini.remove("a", "x"));
     assert_eq!(ini.serialize(), "[A]\r\ny=2\r\n");
 }
+
+/// 起動中に別のプログラムが編集したファイルへ、こちらが変えた値だけを重ねる
+#[test]
+fn apply_changes_keeps_what_the_other_side_edited() {
+    let base = IniFile::parse("[A]\nx=1 ; c\ny=2\nz=3\n");
+    let mut ours = base.clone();
+    ours.set("A", "y", "20");
+    ours.remove("A", "z");
+    ours.set("New Part", "k", "v");
+    // Edited meanwhile: x changed, w added, a comment on top.
+    let mut disk = IniFile::parse("; note\n[a]\nx=9 ; c\ny=2 ; mine\nz=3\nw=4\n");
+    assert!(disk.apply_changes(&base, &ours));
+    assert_eq!(
+        disk.serialize(),
+        "; note\r\n[a]\r\nx=9 ; c\r\ny=20 ; mine\r\nw=4\r\n\r\n[New Part]\r\nk=v\r\n"
+    );
+    assert!(!disk.apply_changes(&base, &ours));
+    // Nothing changed on our side: the file stays as it is.
+    assert!(!disk.apply_changes(&base, &base));
+}
+
+#[test]
+fn apply_changes_uses_the_first_of_repeated_keys() {
+    let ini = IniFile::parse("[A]\nx=1\nx=2\n");
+    let mut disk = ini.clone();
+    assert!(!disk.apply_changes(&ini, &ini));
+    assert_eq!(disk.serialize(), "[A]\r\nx=1\r\nx=2\r\n");
+}

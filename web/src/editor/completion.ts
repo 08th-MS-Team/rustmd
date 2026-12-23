@@ -10,8 +10,7 @@ import {
 } from '@codemirror/autocomplete';
 import type { Extension } from '@codemirror/state';
 import { EMOJI, isWordChar } from '../emoji';
-import { docPathSource } from './doc-links';
-import { slugify } from '../slug';
+import { docPathSource, insideVerbatim } from './doc-links';
 
 const FENCE_LANGUAGES = (
   'bash c cpp csharp css diff go html ini java javascript json kotlin markdown math mermaid php ' +
@@ -59,28 +58,16 @@ export const texCommandSource: CompletionSource = (context) => {
   return { from: word.from, options: texOptions, validFor: /^\\[A-Za-z]*$/ };
 };
 
-/** Heading ids of the document, in order, without duplicates. */
-export function headingAnchors(text: string): string[] {
-  const ids = new Set<string>();
-  let fenced = false;
-  for (const line of text.split('\n')) {
-    if (/^\s{0,3}(`{3,}|~{3,})/.test(line)) fenced = !fenced;
-    if (fenced) continue;
-    const m = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
-    if (!m) continue;
-    const id = slugify(m[1]!.replace(/[*_`~]/g, ''));
-    if (id) ids.add(id);
-  }
-  return [...ids];
+/** [text](#anchor), with the heading ids the preview has (`ids`). */
+export function headingAnchorSource(ids: () => string[]): CompletionSource {
+  return (context): CompletionResult | null => {
+    const m = context.matchBefore(/\]\(#[^\s)]*/);
+    if (!m || insideVerbatim(context.state, context.pos)) return null;
+    // Headings with the same text have the same id: a link goes to the first one.
+    const options = [...new Set(ids())].filter(Boolean).map((id) => ({ label: id, type: 'constant' }));
+    return { from: m.from + 3, options, validFor: /^[^\s)]*$/ };
+  };
 }
-
-/** [text](#anchor) */
-export const headingAnchorSource: CompletionSource = (context): CompletionResult | null => {
-  const m = context.matchBefore(/\]\(#[^\s)]*/);
-  if (!m) return null;
-  const options = headingAnchors(context.state.doc.toString()).map((id) => ({ label: id, type: 'constant' }));
-  return { from: m.from + 3, options, validFor: /^[^\s)]*$/ };
-};
 
 let emojiOptions: Completion[] | null = null;
 
@@ -97,7 +84,7 @@ export const emojiSource: CompletionSource = (context) => {
     const before = context.state.doc.sliceString(m.from - 1, m.from).charCodeAt(0);
     if (isWordChar(before) || before === 0x3a) return null;
   }
-  if (insideMath(context)) return null;
+  if (insideMath(context) || insideVerbatim(context.state, context.pos)) return null;
   emojiOptions ??= Object.entries(EMOJI).map(([name, char]) => ({
     label: `:${name}:`,
     detail: char,
@@ -106,9 +93,10 @@ export const emojiSource: CompletionSource = (context) => {
   return { from: m.from, options: emojiOptions, validFor: /^:[a-z0-9_+-]*:?$/ };
 };
 
-export function markdownCompletion(): Extension {
+/** `headingIds`: anchor ids of the headings in the document being edited, in order. */
+export function markdownCompletion(headingIds: () => string[]): Extension {
   return autocompletion({
-    override: [fenceLanguageSource, texCommandSource, headingAnchorSource, emojiSource, docPathSource],
+    override: [fenceLanguageSource, texCommandSource, headingAnchorSource(headingIds), emojiSource, docPathSource],
     icons: false,
   });
 }

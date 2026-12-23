@@ -62,10 +62,8 @@ impl MainWindow {
                 for orphan in std::mem::take(&mut self.orphans) {
                     self.unsaved.take_over(orphan);
                 }
-                for path in std::mem::take(&mut self.pending_files) {
-                    self.open_path(&path, OpenOptions::default());
-                }
-                if self.docs.is_empty() {
+                self.open_pending_files();
+                if std::mem::take(&mut self.pending_new) || self.docs.is_empty() {
                     self.new_document();
                 }
             }
@@ -130,9 +128,7 @@ impl MainWindow {
                 if p.is_object() {
                     let st = &mut self.config.settings;
                     let percent = |key: &str, current: i32| {
-                        p.get(key)
-                            .and_then(int_of)
-                            .map_or(current, |v| v.clamp(25, 500) as i32)
+                        p.get(key).and_then(int_of).map_or(current, clamp_zoom)
                     };
                     st.editor_zoom = percent("editor", st.editor_zoom);
                     st.preview_zoom = percent("preview", st.preview_zoom);

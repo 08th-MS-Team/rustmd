@@ -55,6 +55,10 @@ impl MainWindow {
     }
 
     pub(super) fn new_document(&mut self) {
+        if !self.web_ready {
+            self.pending_new = true;
+            return;
+        }
         let format = self.config.settings.default_format;
         self.add_document(String::new(), "", format, OpenOptions::default());
     }
@@ -70,9 +74,19 @@ impl MainWindow {
         }
     }
 
-    /// Returns the tab id, or 0 when the file could not be opened.
+    pub(super) fn open_pending_files(&mut self) {
+        for path in std::mem::take(&mut self.pending_files) {
+            self.open_path(&path, OpenOptions::default());
+        }
+    }
+
+    /// Returns the tab id, or 0 when the file could not be opened (or is opened when the page is ready).
     pub(super) fn open_path(&mut self, path: &str, options: OpenOptions) -> i32 {
         let full = full_path(path);
+        if !self.web_ready {
+            self.pending_files.push(full);
+            return 0;
+        }
         if let Some(doc) = self
             .docs
             .iter()

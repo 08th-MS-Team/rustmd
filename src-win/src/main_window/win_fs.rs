@@ -72,15 +72,9 @@ pub(super) fn list_folder(path: &str) -> Option<Vec<DirEntryInfo>> {
     Some(entries)
 }
 
-/// UTF-8 text file, BOM dropped. Empty when missing.
+/// Text file, BOM dropped. Empty when missing.
 pub(super) fn read_text_file(path: &str) -> String {
-    match read_file(path) {
-        Ok(bytes) => {
-            let body = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-            String::from_utf8_lossy(body).into_owned()
-        }
-        Err(_) => String::new(),
-    }
+    read_text(path).map(|(text, _)| text).unwrap_or_default()
 }
 
 pub(super) fn is_relative_path(path: &str) -> bool {

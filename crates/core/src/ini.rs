@@ -181,6 +181,35 @@ impl IniFile {
         false
     }
 
+    /// Repeats on this file what changed from `base` to `ours`: entries that differ or are new in `ours` are
+    /// set, entries missing from `ours` are removed, everything else stays. Returns true when anything changed.
+    pub fn apply_changes(&mut self, base: &IniFile, ours: &IniFile) -> bool {
+        let mut changed = false;
+        let mut section = String::new(); // as spelled in `ours`, for sections this file does not have
+        for line in &ours.lines {
+            match line.kind {
+                Kind::Section => {
+                    let body = trim(&line.raw);
+                    section = trim(&body[1..body.find(']').unwrap_or(body.len())]).to_owned();
+                }
+                Kind::Entry => {
+                    // Of a repeated key only the first one counts (see get).
+                    let value = ours.get(&line.section, &line.key);
+                    if value != base.get(&line.section, &line.key) {
+                        changed |= self.set(&section, &line.key, &value.unwrap_or_default());
+                    }
+                }
+                Kind::Other => {}
+            }
+        }
+        for line in base.lines.iter().filter(|l| l.kind == Kind::Entry) {
+            if ours.get(&line.section, &line.key).is_none() {
+                changed |= self.remove(&line.section, &line.key);
+            }
+        }
+        changed
+    }
+
     /// CRLF line endings, no BOM.
     pub fn serialize(&self) -> String {
         let mut out = String::new();
