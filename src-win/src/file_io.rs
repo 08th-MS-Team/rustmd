@@ -5,9 +5,12 @@ use std::io::{Read, Write};
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 
 use rustmd_core::file_change::FileStamp;
-use rustmd_core::text_codec::{Encoding, LegacyCodec};
+use rustmd_core::text_codec::{decode_text, Encoding, LegacyCodec, TextFormat};
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::{GetLastError, ERROR_FILE_TOO_LARGE, ERROR_WRITE_FAULT};
+use windows::Win32::Foundation::{
+    GetLastError, ERROR_FILE_NOT_FOUND, ERROR_FILE_TOO_LARGE, ERROR_LOCK_VIOLATION,
+    ERROR_NO_UNICODE_TRANSLATION, ERROR_PATH_NOT_FOUND, ERROR_SHARING_VIOLATION, ERROR_WRITE_FAULT,
+};
 use windows::Win32::Globalization::{
     MultiByteToWideChar, WideCharToMultiByte, MB_ERR_INVALID_CHARS, MULTI_BYTE_TO_WIDE_CHAR_FLAGS,
 };
@@ -45,6 +48,32 @@ pub fn read_file(path: &str) -> Result<Vec<u8>, u32> {
     // A file that shrinks while reading simply ends early.
     file.read_to_end(&mut bytes).map_err(|e| os_error(&e))?;
     Ok(bytes)
+}
+
+/// True when an error of read_file means that there is no such file, not that it cannot be read now.
+pub fn is_missing(error: u32) -> bool {
+    error == ERROR_FILE_NOT_FOUND.0 || error == ERROR_PATH_NOT_FOUND.0
+}
+
+/// Like read_file, but waits a moment (0.2 s in all) for another program to close the file.
+pub fn read_file_patiently(path: &str) -> Result<Vec<u8>, u32> {
+    for _ in 0..4 {
+        match read_file(path) {
+            Err(e) if e == ERROR_SHARING_VIOLATION.0 || e == ERROR_LOCK_VIOLATION.0 => {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            result => return result,
+        }
+    }
+    read_file(path)
+}
+
+/// Text of a settings, theme or CSS file in any encoding a document may have (design doc 6.9), LF line
+/// endings. `damaged` in the format is set when some bytes were replaced.
+pub fn read_text(path: &str) -> Result<(String, TextFormat), u32> {
+    let bytes = read_file_patiently(path)?;
+    decode_text(&bytes, Some(&Win32LegacyCodec), &TextFormat::default())
+        .ok_or(ERROR_NO_UNICODE_TRANSLATION.0)
 }
 
 /// The file a symbolic link leads to. The path itself when it is not a link, or leads nowhere.
@@ -236,6 +265,26 @@ fn cp932_to_string(input: &[u8], flags: MULTI_BYTE_TO_WIDE_CHAR_FLAGS) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// "Not there" and "cannot be read now" are different answers (design doc 7.1).
+    #[test]
+    fn missing_and_locked_files() {
+        let path = std::env::temp_dir().join(format!("rustmd-test-{}.ini", std::process::id()));
+        let name = path.to_str().unwrap();
+        assert!(is_missing(read_text(name).unwrap_err()));
+        std::fs::write(&path, b"Name=\x93\xFA\x96\x7B\r\n").unwrap();
+        let (text, format) = read_text(name).unwrap();
+        assert_eq!((text.as_str(), format.damaged), ("Name=日本\n", false));
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
+        assert!(!is_missing(read_text(name).unwrap_err()));
+        drop(lock);
+        assert!(read_text(name).is_ok());
+        std::fs::remove_file(&path).unwrap();
+    }
 
     /// Valid CP932 decodes cleanly; invalid bytes are replaced and reported (design doc 6.9).
     #[test]

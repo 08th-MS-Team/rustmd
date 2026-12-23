@@ -14,7 +14,8 @@ impl MainWindow {
         self.exit_done = true;
         log::write("session ending (sign-out or shutdown)");
         self.rescue_unsaved();
-        self.write_session(None);
+        let written = self.write_session(None);
+        self.finish_unsaved(written, false);
     }
 
     pub(super) fn start_save(
@@ -217,27 +218,49 @@ impl MainWindow {
         format!("{}\\session.json", data_directory())
     }
 
-    /// Session (design doc 6.2): written when the app exits, read when the web UI is ready.
-    pub(super) fn restore_session(&mut self) {
-        if !self.config.settings.restore_session {
-            return;
+    fn old_session_path(&self) -> String {
+        format!("{}\\session.old.json", data_directory())
+    }
+
+    /// The last session, when it is to be restored. One that cannot be read is reported, and kept on exit.
+    pub(super) fn read_session(&mut self) -> Option<Session> {
+        let path = self.session_path();
+        if !self.config.settings.restore_session || !file_stamp(&path).exists {
+            return None;
         }
-        let Ok(bytes) = read_file(&self.session_path()) else {
-            return;
+        let session = match read_file(&path) {
+            Ok(bytes) => {
+                let session = parse_session(&String::from_utf8_lossy(&bytes));
+                if session.is_none() {
+                    log::write("session.json is damaged");
+                }
+                session
+            }
+            Err(error) => {
+                log::write(&format!("session.json not read: {}", error_message(error)));
+                None
+            }
         };
-        let Some(session) = parse_session(&String::from_utf8_lossy(&bytes)) else {
-            return;
-        };
+        self.session_unreadable = session.is_none();
+        if self.session_unreadable && !self.status.is_invalid() {
+            let text = load_string(IDS_STATUS_SESSION_UNREADABLE, &[&self.old_session_path()]);
+            self.set_status_message(&text);
+        }
+        session
+    }
+
+    /// Session (design doc 6.2): written when the app exits, read when the web UI is ready.
+    /// Unsaved tabs recovered from a run that did not end normally take the place of the tabs they were.
+    pub(super) fn restore_session(&mut self) {
+        let mut recovered = std::mem::take(&mut self.recovered);
+        let session = self.read_session().unwrap_or_default();
         let restore_untitled = self.config.settings.restore_untitled;
         let mut active_id = 0;
+        let mut first_recovered = 0;
         // Drives and shares that are not there: asked once, because a share can take long to answer.
         let mut gone: Vec<String> = Vec::new();
         for (i, tab) in session.tabs.iter().enumerate() {
             let root = root_of(&tab.path);
-            if gone.contains(&root) {
-                self.miss_tab(i, tab);
-                continue;
-            }
             let mut options = OpenOptions {
                 cursor: tab.cursor,
                 scroll: tab.scroll,
@@ -246,7 +269,24 @@ impl MainWindow {
                 ..OpenOptions::default()
             };
             let mut id = 0;
-            if !tab.path.is_empty() {
+            let origin = tab.text.as_deref().map(text_hash);
+            let newer = recovered.iter().position(|f| {
+                if tab.path.is_empty() {
+                    f.tab.origin.is_some() && f.tab.origin == origin
+                } else {
+                    same_path(&f.tab.path, &tab.path)
+                }
+            });
+            if newer.is_none() && gone.contains(&root) {
+                self.miss_tab(i, tab);
+                continue;
+            }
+            if let Some(newer) = newer {
+                id = self.open_recovered(recovered.remove(newer), options);
+                if first_recovered == 0 {
+                    first_recovered = id;
+                }
+            } else if !tab.path.is_empty() {
                 id = self.open_path(&tab.path, options);
                 if id == 0 {
                     // Kept for the next start when the file may come back: it is there but cannot be read now,
@@ -263,10 +303,25 @@ impl MainWindow {
                 options.dirty = !text.is_empty();
                 let format = self.config.settings.default_format;
                 id = self.add_document(String::new(), text, format, options);
+                self.keep_snapshot(id, text, origin);
             }
             if i as i32 == session.active {
                 active_id = id;
             }
+        }
+        for found in recovered {
+            let options = OpenOptions {
+                activate: false,
+                quiet: true,
+                ..OpenOptions::default()
+            };
+            let id = self.open_recovered(found, options);
+            if first_recovered == 0 {
+                first_recovered = id;
+            }
+        }
+        if first_recovered != 0 {
+            active_id = first_recovered; // what the user was just asked about
         }
         if active_id == 0 {
             if let Some(first) = self.docs.first() {
@@ -300,6 +355,12 @@ impl MainWindow {
     /// Collects positions (and untitled text) from the page, writes session.json and destroys the window.
     pub(super) fn finish_exit(&mut self) {
         if self.exiting {
+            return;
+        }
+        if self.web_ready && !self.pending_files.is_empty() {
+            // Another process has just handed over files and relies on this window to open them.
+            self.abort_close();
+            self.open_pending_files();
             return;
         }
         self.exiting = true;
@@ -340,7 +401,8 @@ impl MainWindow {
         unsafe {
             let _ = KillTimer(Some(self.hwnd), TIMER_EXIT);
         }
-        self.write_session(positions);
+        let written = self.write_session(positions);
+        self.finish_unsaved(written, self.web_ready);
         reentrant(self);
         unsafe {
             let _ = DestroyWindow(self.hwnd);
@@ -349,7 +411,8 @@ impl MainWindow {
 
     /// Writes session.json from the open tabs. `positions` is the page's answer to `session.get`; without it
     /// (no answer in time, or no page) tabs start at the top and untitled tabs use their last snapshot.
-    pub(super) fn write_session(&self, positions: Option<&Value>) {
+    /// False when it could not be written.
+    pub(super) fn write_session(&self, positions: Option<&Value>) -> bool {
         let st = &self.config.settings;
         // Before the page was ready the last session has not been opened yet: keep it as it is.
         if st.restore_session && self.session_loaded {
@@ -405,6 +468,14 @@ impl MainWindow {
                 }
                 session.tabs.push(tab);
             }
+            let path = self.session_path();
+            if self.session_unreadable && file_stamp(&path).exists {
+                // It may hold the only copy of untitled tabs.
+                if let Err(error) = std::fs::rename(&path, self.old_session_path()) {
+                    log::write(&format!("session.json not replaced: {error}"));
+                    return false;
+                }
+            }
             let missed: Vec<(usize, SessionTab)> = self
                 .missed_tabs
                 .iter()
@@ -412,17 +483,17 @@ impl MainWindow {
                 .cloned()
                 .collect();
             session.put_back(&missed);
-            if let Err(error) = write_file_atomic(
-                &self.session_path(),
-                serialize_session(&session).as_bytes(),
-                false,
-            ) {
+            if let Err(error) =
+                write_file_atomic(&path, serialize_session(&session).as_bytes(), false)
+            {
                 log::write(&format!(
                     "session.json not written: {}",
                     error_message(error)
                 ));
+                return false;
             }
         }
+        true
     }
 
     pub(super) fn auto_save(&mut self) {

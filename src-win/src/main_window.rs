@@ -22,7 +22,9 @@ use rustmd_core::doc_files::{resolve_doc_path, sort_entries, DirEntryInfo, MAX_E
 use rustmd_core::file_change::{classify_change, ExternalChange, FileStamp};
 use rustmd_core::file_tree::folder_of;
 use rustmd_core::ini::IniFile;
-use rustmd_core::keymap::{find_command, CommandTarget, KeyChord};
+use rustmd_core::keymap::{
+    all_commands, find_command, needs_visible_editor, CommandTarget, KeyChord,
+};
 use rustmd_core::menu::{menu_layout, Menu, MenuItem, Submenu};
 use rustmd_core::outline::{parse_outline, OutlineItem};
 use rustmd_core::palette::{is_palette_command, palette_entries};
@@ -33,14 +35,15 @@ use rustmd_core::paste_image::{
 use rustmd_core::path_util::{decode_link_path, file_name, markdown_link_for, parent_directory};
 use rustmd_core::session::{parse_session, serialize_session, Session, SessionTab, MAX_MISSED};
 use rustmd_core::settings::{
-    add_recent_file, has_document_extension, has_image_extension, page_setup, remove_recent_file,
-    view_mode_name, web_config, ViewMode, MAX_RECENT_FILES,
+    add_recent_file, clamp_zoom, has_document_extension, has_image_extension, page_setup,
+    remove_recent_file, view_mode_name, web_config, ViewMode, MAX_RECENT_FILES,
 };
 use rustmd_core::text_codec::{
     apply_eol, decode_text, decode_text_as, encode_text, encoding_name, eol_name, Encoding, Eol,
     TextFormat,
 };
 use rustmd_core::theme::{builtin_theme, resolve_theme, theme_json, theme_kind, ThemeKind};
+use rustmd_core::unsaved::text_hash;
 use serde_json::{json, Value};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::PrintToPdfCompletedHandler;
@@ -93,7 +96,7 @@ use crate::assets::{find_resource_data, NOTICES_RESOURCE, WEBVIEW2_LICENSE_RESOU
 use crate::dark_menu::{handle_dark_menu_bar, set_dark_popup_menus};
 use crate::dialogs::{show_file_dialog, FileKind};
 use crate::export_dialog::{show_export_dialog, ExportKind};
-use crate::file_io::{file_stamp, read_file, write_file_atomic, Win32LegacyCodec};
+use crate::file_io::{file_stamp, read_file, read_text, write_file_atomic, Win32LegacyCodec};
 use crate::file_tree::read_folder;
 use crate::log;
 use crate::print_preview::PrintPreviewWindow;
@@ -106,6 +109,7 @@ use crate::strings::{error_message, hex, load_string, wide};
 use crate::tab_bar::{self, x_lparam, y_lparam, TabBar};
 use crate::toolbar::Toolbar;
 use crate::ui_colors::UiColors;
+use crate::unsaved::{find_orphans, Copies, Current, Found, Orphan};
 use crate::util::{
     draw_text, equal_ignore_case, hiword, loword, makewparam, mul_div, reentrant, scale,
 };
@@ -123,6 +127,8 @@ mod chrome;
 mod documents;
 mod export;
 mod persist;
+mod recover;
+use self::recover::write_recovered;
 
 pub const WINDOW_CLASS: PCWSTR = w!("rustmd.MainWindow");
 /// WM_COPYDATA dwData for "open these files" sent by a second instance (UTF-16 paths separated by '\n').
@@ -136,6 +142,7 @@ const MSG_RECOVER: u32 = WM_APP + 4; // the WebView2 browser / renderer process 
 const MSG_FOCUS_DOCUMENT: u32 = WM_APP + 5; // give the keyboard to the page (after an outline click)
 const MSG_OPEN_SIDEBAR_FILE: u32 = WM_APP + 6; // open `sidebar_open` (clicked in the file list)
 const MSG_SHOW_ERRORS: u32 = WM_APP + 7; // show `deferred_errors` (raised inside a WebView2 event)
+const MSG_OPEN_PENDING: u32 = WM_APP + 8; // open `pending_files` (handed over by another process)
 const TIMER_FILE_CHECK: usize = 1;
 const TIMER_EXIT: usize = 2; // the page did not answer session.get in time
 const TIMER_SNAPSHOT: usize = 3;
@@ -241,6 +248,10 @@ struct Document {
     /// `rev` the snapshot was taken at.
     snapshot_rev: i32,
     snapshot_tick: u64,
+    /// Changes with every new snapshot: what `unsaved` has written is compared by it.
+    snapshot_serial: u64,
+    /// Hash of the text an untitled tab had in session.json (`UnsavedTab::origin`).
+    origin: Option<u64>,
     /// GetTickCount64 before which the external change check skips this file (its last check was slow).
     check_after: u64,
 }
@@ -266,6 +277,8 @@ impl Document {
             rev: 0,
             snapshot_rev: -1,
             snapshot_tick: 0,
+            snapshot_serial: 0,
+            origin: None,
             check_after: 0,
         }
     }
@@ -347,7 +360,10 @@ pub struct MainWindow {
     web: WebHost,
     legacy_codec: Win32LegacyCodec,
     web_ready: bool,
+    /// Files to open once the page is ready: a document added earlier would never get its text.
     pending_files: Vec<String>,
+    /// "New" was chosen before the page was ready.
+    pending_new: bool,
     /// Messages from the page, handled from the message loop rather than inside the WebView2 callback
     /// (handlers may show modal dialogs).
     inbox: Inbox,
@@ -370,6 +386,15 @@ pub struct MainWindow {
     /// The page was ready at least once, so the documents of the last session have been opened again.
     /// Until then session.json is left alone: writing it would replace the last session with nothing.
     session_loaded: bool,
+    /// session.json is there but could not be read: it is kept under another name instead of being replaced.
+    session_unreadable: bool,
+    /// Copies of the unsaved text on disk, in case this run does not end normally (design doc 11).
+    unsaved: Copies,
+    next_snapshot: u64,
+    /// Unsaved tabs of a run that did not end normally, opened when the page is ready.
+    recovered: Vec<Found>,
+    /// Their files, removed once this run has its own copies.
+    orphans: Vec<Orphan>,
     /// Tabs of the last session whose file could not be opened, with their place: written back to session.json.
     missed_tabs: Vec<(usize, SessionTab)>,
     /// Errors raised inside a WebView2 event handler, shown from the message loop (MSG_SHOW_ERRORS): a message box
@@ -412,6 +437,7 @@ impl MainWindow {
             legacy_codec: Win32LegacyCodec,
             web_ready: false,
             pending_files: Vec::new(),
+            pending_new: false,
             inbox: Rc::new(RefCell::new(VecDeque::new())),
             docs: Vec::new(),
             active_id: 0,
@@ -425,6 +451,11 @@ impl MainWindow {
             checking_files: false,
             recovering: false,
             session_loaded: false,
+            session_unreadable: false,
+            unsaved: Copies::new(unsaved_directory()),
+            next_snapshot: 0,
+            recovered: Vec::new(),
+            orphans: Vec::new(),
             missed_tabs: Vec::new(),
             deferred_errors: Vec::new(),
             crash_times: VecDeque::new(),
@@ -470,6 +501,7 @@ impl MainWindow {
                 dwICC: ICC_BAR_CLASSES | ICC_WIN95_CLASSES,
             };
             let _ = InitCommonControlsEx(&controls);
+            self.find_unsaved();
 
             let icon = PCWSTR(IDI_APP as usize as *const u16);
             let wc = WNDCLASSEXW {
@@ -870,6 +902,9 @@ impl MainWindow {
                     if data.is_null() || (*data).dwData != COPY_DATA_OPEN_FILES {
                         return zero;
                     }
+                    if self.exiting {
+                        return zero; // refused: the sender waits for the end and opens them itself
+                    }
                     let data = &*data;
                     let all = if data.lpData.is_null() || data.cbData < 2 {
                         String::new()
@@ -879,13 +914,10 @@ impl MainWindow {
                             data.cbData as usize / 2,
                         ))
                     };
-                    for path in all.split('\n').filter(|p| !p.is_empty()) {
-                        if self.web_ready {
-                            self.open_path(path, OpenOptions::default());
-                        } else {
-                            self.pending_files.push(path.to_owned());
-                        }
-                    }
+                    self.pending_files
+                        .extend(all.split('\n').filter(|p| !p.is_empty()).map(str::to_owned));
+                    // Not opened here: the sender waits, and opening may load for long or show an error.
+                    let _ = PostMessageW(Some(self.hwnd), MSG_OPEN_PENDING, WPARAM(0), LPARAM(0));
                     return LRESULT(1);
                 }
                 MSG_BRIDGE => {
@@ -918,6 +950,12 @@ impl MainWindow {
                     }
                     return zero;
                 }
+                MSG_OPEN_PENDING => {
+                    if self.web_ready && !self.exiting {
+                        self.open_pending_files();
+                    }
+                    return zero;
+                }
                 MSG_FOCUS_DOCUMENT => {
                     self.web.focus();
                     return zero;
@@ -936,7 +974,10 @@ impl MainWindow {
                     match wparam.0 {
                         TIMER_FILE_CHECK => self.on_file_check_timer(),
                         TIMER_EXIT => self.complete_exit(None),
-                        TIMER_SNAPSHOT => self.take_snapshots(),
+                        TIMER_SNAPSHOT => {
+                            self.take_snapshots();
+                            self.sync_unsaved();
+                        }
                         TIMER_AUTO_SAVE => self.auto_save(),
                         TIMER_PRINT_VIEW => self.release_print_view(),
                         _ => {}

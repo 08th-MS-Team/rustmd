@@ -64,7 +64,34 @@ const NAMED_KEYS: &[NamedKey] = &[
     nk("\\", 0xDC, "\\"),
     nk("]", 0xDD, "]"),
     nk("'", 0xDE, "'"),
+    // What a Japanese (JIS) keyboard has printed on three of the keys above.
+    nk(":", 0xBA, ":"),
+    nk("@", 0xC0, "@"),
+    nk("^", 0xDE, "^"),
+    nk("num0", 0x60, "Num0"),
+    nk("num1", 0x61, "Num1"),
+    nk("num2", 0x62, "Num2"),
+    nk("num3", 0x63, "Num3"),
+    nk("num4", 0x64, "Num4"),
+    nk("num5", 0x65, "Num5"),
+    nk("num6", 0x66, "Num6"),
+    nk("num7", 0x67, "Num7"),
+    nk("num8", 0x68, "Num8"),
+    nk("num9", 0x69, "Num9"),
+    nk("nummultiply", 0x6A, "NumMultiply"),
+    nk("numplus", 0x6B, "NumPlus"),
+    nk("numminus", 0x6D, "NumMinus"),
+    nk("numdecimal", 0x6E, "NumDecimal"),
+    nk("numdivide", 0x6F, "NumDivide"),
 ];
+
+/// Character a symbol key types without Shift on the user's keyboard, or None when unknown.
+pub type KeyLabel = fn(vk: u32) -> Option<char>;
+
+/// Keys whose character depends on the keyboard layout (VK_OEM_1 .. VK_OEM_102).
+fn is_symbol_key(vk: u32) -> bool {
+    matches!(vk, 0xBA..=0xC0 | 0xDB..=0xDF | 0xE2)
+}
 
 fn trim(s: &str) -> &str {
     s.trim_matches(|c| c == ' ' || c == '\t')
@@ -131,8 +158,12 @@ pub fn parse_key_chord(text: &str) -> Option<KeyChord> {
     Some(chord)
 }
 
-/// Canonical text for menus and tooltips ("Ctrl+Shift+S").
+/// Canonical text ("Ctrl+Shift+S"), as `[Keys]` takes it.
 pub fn format_key_chord(chord: &KeyChord) -> String {
+    modifiers_text(chord) + &key_display(chord.vk)
+}
+
+fn modifiers_text(chord: &KeyChord) -> String {
     let mut out = String::new();
     if chord.ctrl {
         out.push_str("Ctrl+");
@@ -143,7 +174,7 @@ pub fn format_key_chord(chord: &KeyChord) -> String {
     if chord.shift {
         out.push_str("Shift+");
     }
-    out + &key_display(chord.vk)
+    out
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -224,7 +255,13 @@ static COMMANDS: &[CommandInfo] = &[
         "Ctrl+Shift+X",
         T::Editor,
     ),
-    ci(CMD_INLINE_CODE, "InlineCode", "Ctrl+`", T::Editor),
+    // On a JIS keyboard ` is Shift+@ (the same key), so what is typed as Ctrl+` has Shift.
+    ci(
+        CMD_INLINE_CODE,
+        "InlineCode",
+        "Ctrl+`|Ctrl+Shift+`",
+        T::Editor,
+    ),
     ci(CMD_HEADING_1 + 0, "Heading1", "Ctrl+Alt+1", T::Editor),
     ci(CMD_HEADING_1 + 1, "Heading2", "Ctrl+Alt+2", T::Editor),
     ci(CMD_HEADING_1 + 2, "Heading3", "Ctrl+Alt+3", T::Editor),
@@ -276,9 +313,15 @@ static COMMANDS: &[CommandInfo] = &[
     ci(CMD_THEME_DARK, "ThemeDark", "", T::Native),
     ci(CMD_THEME_SYSTEM, "ThemeSystem", "", T::Native),
     // Zoom acts on the editor or the preview, whichever was used last (decided by the page).
-    ci(CMD_ZOOM_IN, "ZoomIn", "Ctrl+Plus", T::Editor),
-    ci(CMD_ZOOM_OUT, "ZoomOut", "Ctrl+-", T::Editor),
-    ci(CMD_ZOOM_RESET, "ZoomReset", "Ctrl+0", T::Editor),
+    // `+` itself needs Shift on most keyboards.
+    ci(
+        CMD_ZOOM_IN,
+        "ZoomIn",
+        "Ctrl+Plus|Ctrl+Shift+Plus|Ctrl+NumPlus",
+        T::Editor,
+    ),
+    ci(CMD_ZOOM_OUT, "ZoomOut", "Ctrl+-|Ctrl+NumMinus", T::Editor),
+    ci(CMD_ZOOM_RESET, "ZoomReset", "Ctrl+0|Ctrl+Num0", T::Editor),
     ci(CMD_TOGGLE_WORD_WRAP, "ToggleWordWrap", "Alt+Z", T::Native),
     ci(CMD_TOGGLE_LINE_NUMBERS, "ToggleLineNumbers", "", T::Native),
     ci(CMD_TOGGLE_WHITESPACE, "ToggleWhitespace", "", T::Native),
@@ -299,6 +342,22 @@ static COMMANDS: &[CommandInfo] = &[
     ci(CMD_HELP_SHORTCUTS, "HelpShortcuts", "", T::Native),
     ci(CMD_HELP_ABOUT, "HelpAbout", "", T::Native),
 ];
+
+/// Commands that change the text at the editor's cursor (or search and replace there). They do nothing while the
+/// view shows only the preview (design doc 6.10); the page has the same rule (`runsIn` in view-mode.ts).
+pub fn needs_visible_editor(id: i32) -> bool {
+    find_command(id).is_some_and(|c| c.target == CommandTarget::Editor)
+        && !matches!(
+            id,
+            CMD_EDIT_UNDO
+                | CMD_EDIT_REDO
+                | CMD_EDIT_FIND
+                | CMD_EDIT_SELECT_ALL
+                | CMD_ZOOM_IN
+                | CMD_ZOOM_OUT
+                | CMD_ZOOM_RESET
+        )
+}
 
 /// Keys the editor (CodeMirror) handles by itself for a command that has no native key by default
 /// ('|' separated, display only). They keep working when `[Keys]` adds a native key.
@@ -334,6 +393,7 @@ pub struct Binding {
 #[derive(Clone, Debug)]
 pub struct KeyMap {
     bindings: Vec<Binding>,
+    label: KeyLabel,
 }
 
 impl Default for KeyMap {
@@ -347,6 +407,7 @@ impl KeyMap {
     pub fn new() -> KeyMap {
         let mut map = KeyMap {
             bindings: Vec::new(),
+            label: |_| None,
         };
         for c in COMMANDS {
             map.bind(c.id, c.default_keys, None, c.name);
@@ -395,6 +456,20 @@ impl KeyMap {
         }
     }
 
+    /// Shows symbol keys as they are on the user's keyboard; without it, as on a US keyboard.
+    pub fn set_key_label(&mut self, label: KeyLabel) {
+        self.label = label;
+    }
+
+    /// Text of a key for menus and lists.
+    fn display(&self, chord: &KeyChord) -> String {
+        match (self.label)(chord.vk).filter(|_| is_symbol_key(chord.vk)) {
+            // "Ctrl++" rather than "Ctrl+=": the key is known by its other character.
+            Some(c) if c != '=' => format!("{}{c}", modifiers_text(chord)),
+            _ => format_key_chord(chord),
+        }
+    }
+
     /// Command id for a key, or 0.
     pub fn lookup(&self, chord: &KeyChord) -> i32 {
         self.bindings
@@ -408,7 +483,7 @@ impl KeyMap {
         self.bindings
             .iter()
             .find(|b| b.command == command)
-            .map(|b| format_key_chord(&b.chord))
+            .map(|b| self.display(&b.chord))
             .unwrap_or_default()
     }
 
@@ -421,7 +496,7 @@ impl KeyMap {
         self.bindings
             .iter()
             .filter(|b| b.command == command)
-            .map(|b| format_key_chord(&b.chord))
+            .map(|b| self.display(&b.chord))
             .collect()
     }
 

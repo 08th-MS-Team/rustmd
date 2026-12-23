@@ -18,6 +18,9 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Caches (design doc 12.2): only a run on main saves them, and only when its exact key was missing. What a pull
+# request or a tag saves can be read by that ref alone, and GitHub drops the oldest entries above 10 GB.
+# Off main, the closest older cache is good enough (restore-keys); main starts clean, so nothing piles up.
 jobs:
   # Conventional Commits for the PR title (it becomes the squash-merge commit message).
   pr-title:
@@ -43,8 +46,15 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+      - id: keys
+        run: bash ../tools/cache-keys.sh npm >> "$GITHUB_OUTPUT"
+      - name: Restore the npm cache
+        id: npm
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ steps.keys.outputs.npm }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && format('npm-{0}-', runner.os) || '' }}
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm run lint
@@ -58,20 +68,30 @@ jobs:
         run: |
           node tools/notices.mjs > /dev/null
           git diff --exit-code -- ../THIRD-PARTY-NOTICES.txt
+      - name: Save the npm cache (main only)
+        if: github.ref == 'refs/heads/main' && steps.npm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.npm
+          key: ${{ steps.npm.outputs.cache-primary-key }}
 
   # OS-independent Rust core: formatting, clippy and the unit tests (the Linux half of test-core).
   core:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Cache cargo
-        uses: actions/cache@v6
+      - id: keys
+        run: bash tools/cache-keys.sh cargo >> "$GITHUB_OUTPUT"
+      - name: Restore cargo's cache
+        id: cargo
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: cargo-linux-${{ hashFiles('Cargo.lock') }}
+          key: cargo-linux-${{ steps.keys.outputs.cargo }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && 'cargo-linux-' || '' }}
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
@@ -81,6 +101,15 @@ jobs:
           python3 tools/rust-notices.py --check
       # The Windows app is type-checked from Linux too (no resources, no link).
       - run: cargo clippy -p rustmd --target x86_64-pc-windows-msvc -- -D warnings
+      - name: Save cargo's cache (main only)
+        if: github.ref == 'refs/heads/main' && steps.cargo.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cargo.outputs.cache-primary-key }}
 
   # The page in a real browser (the check-preview skill): rendering, scroll sync, outline, find, export and
   # the render timings, with headless Chromium and a mock bridge in place of the Rust side.
@@ -93,13 +122,21 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+      - id: keys
+        run: bash tools/cache-keys.sh npm >> "$GITHUB_OUTPUT"
+      - name: Restore the npm cache
+        id: npm
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ steps.keys.outputs.npm }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && format('npm-{0}-', runner.os) || '' }}
       - run: npm ci --no-audit --no-fund
         working-directory: web
       # Playwright is a tool of this check only; it is kept out of web/package.json (and the shipped notices).
-      - name: Cache Playwright's Chromium
-        uses: actions/cache@v6
+      - name: Restore Playwright's Chromium
+        id: playwright
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
@@ -110,6 +147,12 @@ jobs:
           npm init -y > /dev/null
           npm install --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
           npx playwright install --with-deps chromium
+      - name: Save Playwright's Chromium (main only)
+        if: github.ref == 'refs/heads/main' && steps.playwright.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright.outputs.cache-primary-key }}
       - name: check-preview (all scenarios)
         env:
           SHOT: '1'
@@ -119,6 +162,7 @@ jobs:
         with:
           name: check-preview
           path: build/logs
+          retention-days: 7
 
   # The Windows build and tests run on pull requests too (the repository is public, so the standard
   # runners are free). A push to main also keeps the performance baseline current; release.yml calls
@@ -132,23 +176,49 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      # node_modules carries the .lock-hash marker, so a cache hit lets build.rs skip `npm ci` entirely.
-      - name: Cache node_modules
-        uses: actions/cache@v6
+      - id: keys
+        shell: bash
+        run: bash tools/cache-keys.sh cargo npm >> "$GITHUB_OUTPUT"
+      # build.rs skips `npm ci` when node_modules/.lock-hash matches package-lock.json. The key says that the
+      # packages are the same (only rustmd's own version may differ), so the marker is written again here.
+      - name: Restore node_modules
+        id: node-modules
+        uses: actions/cache/restore@v6
         with:
           path: web/node_modules
-          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('web/package-lock.json') }}
-      - name: Cache cargo
-        uses: actions/cache@v6
+          key: node-modules-${{ runner.os }}-node22-${{ steps.keys.outputs.npm }}
+      - name: Mark the restored node_modules as current
+        if: steps.node-modules.outputs.cache-hit == 'true'
+        shell: bash
+        run: sha1sum web/package-lock.json | cut -d' ' -f1 > web/node_modules/.lock-hash
+      - name: Restore cargo's cache
+        id: cargo
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: cargo-windows-x64-${{ hashFiles('Cargo.lock') }}
+          key: cargo-windows-x64-${{ steps.keys.outputs.cargo }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && 'cargo-windows-x64-' || '' }}
       - name: Build and test (build.cmd, same as a local build from a normal prompt)
         shell: cmd
         run: build.cmd --test
+      - name: Save node_modules (main only)
+        if: github.ref == 'refs/heads/main' && steps.node-modules.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: web/node_modules
+          key: ${{ steps.node-modules.outputs.cache-primary-key }}
+      - name: Save cargo's cache (main only)
+        if: github.ref == 'refs/heads/main' && steps.cargo.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cargo.outputs.cache-primary-key }}
       # Distribution is the single rustmd.exe plus license texts (design doc 12.3).
       - name: Package
         id: package
@@ -165,6 +235,7 @@ jobs:
         with:
           name: rustmd-${{ steps.package.outputs.version }}-win-x64
           path: out
+          retention-days: 14
       # Performance (design doc 6.4): startup, first render and memory of the whole process tree
       # (rustmd.exe + WebView2 processes) for a small and a ~1 MB document. Compared with the median of
       # the last five main runs (tools/perf-baseline.ps1); memory growth above 10% is reported as a warning.
@@ -187,6 +258,7 @@ jobs:
         with:
           name: perf-results
           path: perf
+          retention-days: 14
       - name: Save performance baseline (main only)
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         shell: pwsh
@@ -205,22 +277,41 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Cache node_modules
-        uses: actions/cache@v6
+      - id: keys
+        shell: bash
+        run: bash tools/cache-keys.sh cargo npm >> "$GITHUB_OUTPUT"
+      - name: Restore node_modules
+        id: node-modules
+        uses: actions/cache/restore@v6
         with:
           path: web/node_modules
-          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('web/package-lock.json') }}
-      - name: Cache cargo
-        uses: actions/cache@v6
+          key: node-modules-${{ runner.os }}-node22-${{ steps.keys.outputs.npm }}
+      - name: Mark the restored node_modules as current
+        if: steps.node-modules.outputs.cache-hit == 'true'
+        shell: bash
+        run: sha1sum web/package-lock.json | cut -d' ' -f1 > web/node_modules/.lock-hash
+      - name: Restore cargo's cache
+        id: cargo
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: cargo-windows-arm64-${{ hashFiles('Cargo.lock') }}
+          key: cargo-windows-arm64-${{ steps.keys.outputs.cargo }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && 'cargo-windows-arm64-' || '' }}
       - name: Build (build.cmd --arch arm64)
         shell: cmd
         run: build.cmd --arch arm64
+      - name: Save cargo's cache (main only)
+        if: github.ref == 'refs/heads/main' && steps.cargo.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cargo.outputs.cache-primary-key }}
       - name: Package
         id: package
         shell: pwsh
@@ -241,6 +332,7 @@ jobs:
         with:
           name: rustmd-${{ steps.package.outputs.version }}-win-arm64
           path: out
+          retention-days: 14
 
   # Whether to run perf-large (about 10 minutes): run by hand, or a pull request or a push to main that
   # touches how documents are opened and rendered (the push keeps main's baseline current).
@@ -314,6 +406,7 @@ jobs:
         with:
           name: perf-large-results
           path: perf-large
+          retention-days: 14
       - name: Save performance baseline (main only)
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         shell: pwsh

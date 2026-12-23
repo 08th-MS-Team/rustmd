@@ -4,6 +4,11 @@ use super::*;
 
 /// <exe dir>\rustmd.data, or %LOCALAPPDATA%\rustmd when the exe folder is read-only (design doc 3.3).
 /// Holds the WebView2 profile and session.json.
+/// Copies of the unsaved text of the running processes (design doc 11).
+pub(super) fn unsaved_directory() -> String {
+    format!("{}\\unsaved", data_directory())
+}
+
 pub fn data_directory() -> &'static str {
     static DIR: OnceLock<String> = OnceLock::new();
     DIR.get_or_init(|| {
@@ -74,15 +79,9 @@ pub(super) fn list_folder(path: &str) -> Option<Vec<DirEntryInfo>> {
     Some(entries)
 }
 
-/// UTF-8 text file, BOM dropped. Empty when missing.
+/// Text file, BOM dropped. Empty when missing.
 pub(super) fn read_text_file(path: &str) -> String {
-    match read_file(path) {
-        Ok(bytes) => {
-            let body = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-            String::from_utf8_lossy(body).into_owned()
-        }
-        Err(_) => String::new(),
-    }
+    read_text(path).map(|(text, _)| text).unwrap_or_default()
 }
 
 pub(super) fn is_relative_path(path: &str) -> bool {

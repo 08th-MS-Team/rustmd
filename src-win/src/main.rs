@@ -36,6 +36,8 @@ mod shortcuts_dialog;
 #[cfg(windows)]
 mod sidebar;
 #[cfg(windows)]
+mod single_instance;
+#[cfg(windows)]
 mod strings;
 #[cfg(windows)]
 mod tab_bar;
@@ -43,6 +45,8 @@ mod tab_bar;
 mod toolbar;
 #[cfg(windows)]
 mod ui_colors;
+#[cfg(windows)]
+mod unsaved;
 #[cfg(windows)]
 mod util;
 #[cfg(windows)]
@@ -61,25 +65,20 @@ fn main() {
 
 #[cfg(windows)]
 mod app {
-    use windows::core::PCWSTR;
-    use windows::Win32::Foundation::{
-        CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, LPARAM, WPARAM,
-    };
     use windows::Win32::Globalization::SetThreadUILanguage;
     use windows::Win32::System::Com::{
         CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
     };
-    use windows::Win32::System::DataExchange::COPYDATASTRUCT;
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::System::Threading::{CreateMutexW, GetStartupInfoW, STARTUPINFOW};
+    use windows::Win32::System::Threading::{GetStartupInfoW, STARTUPINFOW};
     use windows::Win32::UI::WindowsAndMessaging::{
-        DispatchMessageW, FindWindowW, GetMessageW, IsIconic, SendMessageTimeoutW,
-        SetForegroundWindow, ShowWindow, TranslateAcceleratorW, TranslateMessage, MSG,
-        SHOW_WINDOW_CMD, SMTO_ABORTIFHUNG, SW_RESTORE, SW_SHOWDEFAULT, WM_COPYDATA,
+        DispatchMessageW, GetMessageW, TranslateAcceleratorW, TranslateMessage, MSG,
+        SHOW_WINDOW_CMD, SW_SHOWDEFAULT,
     };
 
     use crate::app_config::AppConfig;
-    use crate::main_window::{MainWindow, COPY_DATA_OPEN_FILES, WINDOW_CLASS};
+    use crate::main_window::MainWindow;
+    use crate::single_instance;
     use crate::web_host::end_browser_process;
 
     const LANG_JAPANESE: u16 = 0x11;
@@ -104,42 +103,6 @@ mod app {
                     .into_owned()
             })
             .collect()
-    }
-
-    /// Hands the files to an already running window (design doc Q3). Returns false when there is none.
-    fn forward_to_running_instance(files: &[String]) -> bool {
-        unsafe {
-            let Ok(existing) = FindWindowW(WINDOW_CLASS, PCWSTR::null()) else {
-                return false;
-            };
-            if existing.is_invalid() {
-                return false;
-            }
-            let joined: Vec<u16> = files
-                .iter()
-                .flat_map(|f| f.encode_utf16().chain(std::iter::once(b'\n' as u16)))
-                .collect();
-            let data = COPYDATASTRUCT {
-                dwData: COPY_DATA_OPEN_FILES,
-                cbData: (joined.len() * 2) as u32,
-                lpData: joined.as_ptr() as *mut _,
-            };
-            let mut result = 0usize;
-            SendMessageTimeoutW(
-                existing,
-                WM_COPYDATA,
-                WPARAM(0),
-                LPARAM(&data as *const _ as isize),
-                SMTO_ABORTIFHUNG,
-                5000,
-                Some(&mut result),
-            );
-            if IsIconic(existing).as_bool() {
-                let _ = ShowWindow(existing, SW_RESTORE);
-            }
-            let _ = SetForegroundWindow(existing);
-            true
-        }
     }
 
     /// The show command the process was started with (wWinMain's nCmdShow).
@@ -179,22 +142,13 @@ mod app {
             });
             let files = command_line_files();
 
-            // The mutex tells a second process that a window exists (or is about to).
-            let mutex = CreateMutexW(
-                None,
-                false,
-                windows::core::w!("Local\\rustmd.SingleInstance"),
-            );
-            let already_running = GetLastError() == ERROR_ALREADY_EXISTS;
-            if already_running
-                && config.settings.single_instance
-                && forward_to_running_instance(&files)
-            {
-                if let Ok(m) = mutex {
-                    let _ = CloseHandle(m);
-                }
+            let Some(running) = single_instance::start(&files, config.settings.single_instance)
+            else {
                 CoUninitialize();
                 return 0;
+            };
+            if running.waited {
+                config.load();
             }
 
             let mut exit_code = 1;
@@ -222,10 +176,9 @@ mod app {
             }
             let browser_pid = (*window).browser_process_id();
             drop(Box::from_raw(window));
+            // The window is gone and everything is written: a process waiting for that can go on.
+            drop(running);
             end_browser_process(browser_pid);
-            if let Ok(m) = mutex {
-                let _ = CloseHandle(m);
-            }
             CoUninitialize();
             exit_code
         }
