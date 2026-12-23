@@ -58,10 +58,8 @@ impl MainWindow {
                     self.restore_session();
                 }
                 self.session_loaded = true;
-                for path in std::mem::take(&mut self.pending_files) {
-                    self.open_path(&path, OpenOptions::default());
-                }
-                if self.docs.is_empty() {
+                self.open_pending_files();
+                if std::mem::take(&mut self.pending_new) || self.docs.is_empty() {
                     self.new_document();
                 }
             }
