@@ -106,6 +106,9 @@ BEGIN
     IDS_ASK_RECOVER "前回は正常に終了しなかったため、保存していない編集が残っています。タブに復元しますか？\n\n%1\n\n「いいえ」を選ぶと、次のフォルダにファイルとして書き出します:\n%2"
     IDS_WARN_RECOVER_CLOSED "WebView2 の再起動でファイルを読み込めず、タブを閉じました: %1"
     IDS_STATUS_SESSION_UNREADABLE "前回開いていたタブの記録を読み込めませんでした。終了時に %1 として残します"
+    IDS_CONFIRM_OVERWRITE "「%1」は他のアプリで変更されています。このまま保存すると、その変更は失われます。上書きしますか？"
+    IDS_ERR_RECENT_UNREACHABLE "ドライブまたは共有フォルダが見つからないため、開けませんでした。\n%1"
+    IDS_STATUS_SESSION_MISSED "開けなかったファイルがあります（次に起動したときにもう一度開きます）: %1"
 END
 
 STRINGTABLE

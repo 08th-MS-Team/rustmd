@@ -20,6 +20,7 @@ use rustmd_core::clipboard_html::make_clipboard_html;
 use rustmd_core::closed_tabs::ClosedTabs;
 use rustmd_core::doc_files::{resolve_doc_path, sort_entries, DirEntryInfo, MAX_EXISTS_PATHS};
 use rustmd_core::file_change::{classify_change, ExternalChange, FileStamp};
+use rustmd_core::file_tree::folder_of;
 use rustmd_core::ini::IniFile;
 use rustmd_core::keymap::{
     all_commands, find_command, needs_visible_editor, CommandTarget, KeyChord,
@@ -32,7 +33,7 @@ use rustmd_core::paste_image::{
     MAX_PASTE_IMAGE_BYTES,
 };
 use rustmd_core::path_util::{decode_link_path, file_name, markdown_link_for, parent_directory};
-use rustmd_core::session::{parse_session, serialize_session, Session, SessionTab};
+use rustmd_core::session::{parse_session, serialize_session, Session, SessionTab, MAX_MISSED};
 use rustmd_core::settings::{
     add_recent_file, clamp_zoom, has_document_extension, has_image_extension, page_setup,
     remove_recent_file, view_mode_name, web_config, ViewMode, MAX_RECENT_FILES,
@@ -394,6 +395,8 @@ pub struct MainWindow {
     recovered: Vec<Found>,
     /// Their files, removed once this run has its own copies.
     orphans: Vec<Orphan>,
+    /// Tabs of the last session whose file could not be opened, with their place: written back to session.json.
+    missed_tabs: Vec<(usize, SessionTab)>,
     /// Errors raised inside a WebView2 event handler, shown from the message loop (MSG_SHOW_ERRORS): a message box
     /// there would run a nested loop inside the event.
     deferred_errors: Vec<String>,
@@ -453,6 +456,7 @@ impl MainWindow {
             next_snapshot: 0,
             recovered: Vec::new(),
             orphans: Vec::new(),
+            missed_tabs: Vec::new(),
             deferred_errors: Vec::new(),
             crash_times: VecDeque::new(),
             last_file_check: 0,

@@ -57,6 +57,13 @@ pub(super) fn exists(path: &str) -> bool {
     attributes(path) != INVALID_FILE_ATTRIBUTES
 }
 
+/// The drive or share a path is on ("C:\\", "\\\\server\\share\\").
+pub(super) fn root_of(path: &str) -> String {
+    let root = std::path::Path::new(path).ancestors().last();
+    root.map(|r| r.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
 pub(super) fn is_directory(path: &str) -> bool {
     let a = attributes(path);
     a != INVALID_FILE_ATTRIBUTES && a & FILE_ATTRIBUTE_DIRECTORY.0 != 0

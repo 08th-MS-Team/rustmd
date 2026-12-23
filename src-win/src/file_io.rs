@@ -1,7 +1,8 @@
 //! File reading / atomic writing and code page conversion (design doc 6.9).
 
+use std::borrow::Cow;
 use std::io::{Read, Write};
-use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 
 use rustmd_core::file_change::FileStamp;
 use rustmd_core::text_codec::{decode_text, Encoding, LegacyCodec, TextFormat};
@@ -15,8 +16,9 @@ use windows::Win32::Globalization::{
 };
 use windows::Win32::Storage::FileSystem::{
     CopyFileW, DeleteFileW, GetFileAttributesExW, GetFileExInfoStandard, MoveFileExW, ReplaceFileW,
-    FILE_ATTRIBUTE_DIRECTORY, FILE_FLAG_SEQUENTIAL_SCAN, MOVEFILE_REPLACE_EXISTING,
-    MOVEFILE_WRITE_THROUGH, REPLACEFILE_IGNORE_MERGE_ERRORS, WIN32_FILE_ATTRIBUTE_DATA,
+    FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_SEQUENTIAL_SCAN,
+    MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, REPLACEFILE_IGNORE_MERGE_ERRORS,
+    WIN32_FILE_ATTRIBUTE_DATA,
 };
 
 use crate::strings::wide;
@@ -74,9 +76,26 @@ pub fn read_text(path: &str) -> Result<(String, TextFormat), u32> {
         .ok_or(ERROR_NO_UNICODE_TRANSLATION.0)
 }
 
+/// The file a symbolic link leads to. The path itself when it is not a link, or leads nowhere.
+fn link_target(path: &str) -> Cow<'_, str> {
+    let is_link = std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink());
+    if !is_link {
+        return Cow::Borrowed(path);
+    }
+    match std::fs::canonicalize(path) {
+        Ok(target) => Cow::Owned(target.to_string_lossy().into_owned()),
+        Err(_) => Cow::Borrowed(path),
+    }
+}
+
 /// Writes to a temporary file in the same folder, then replaces the target, so a failed save never
 /// leaves a truncated file behind. With `backup`, the previous content is kept as <path>.bak.
+/// A symbolic link stays a link: the file it leads to is written (and its backup is next to that file).
 pub fn write_file_atomic(path: &str, bytes: &[u8], backup: bool) -> Result<(), u32> {
+    replace_file(&link_target(path), bytes, backup)
+}
+
+fn replace_file(path: &str, bytes: &[u8], backup: bool) -> Result<(), u32> {
     let temp = format!("{path}.~rustmd-{}.tmp", std::process::id());
     let written = (|| {
         let mut file = std::fs::OpenOptions::new()
@@ -149,6 +168,16 @@ pub fn file_stamp(path: &str) -> FileStamp {
             || data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0
         {
             return FileStamp::default();
+        }
+    }
+    if data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
+        // A symbolic link: these are the values of the link, which stay the same when the file changes.
+        if let Ok(target) = std::fs::metadata(path) {
+            return FileStamp {
+                exists: target.is_file(),
+                write_time: target.last_write_time(),
+                size: target.file_size(),
+            };
         }
     }
     FileStamp {
@@ -274,5 +303,72 @@ mod tests {
             codec.decode(Encoding::Cp932, b""),
             Some((String::new(), false))
         );
+    }
+
+    /// A folder of its own under the temporary folder, removed at the end.
+    struct Folder(std::path::PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Folder {
+            let dir = std::env::temp_dir().join(format!("rustmd-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            Folder(dir)
+        }
+
+        fn path(&self, name: &str) -> String {
+            self.0.join(name).to_string_lossy().into_owned()
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn is_link(path: &str) -> bool {
+        std::fs::symlink_metadata(path)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    }
+
+    #[test]
+    fn saving_replaces_the_content_and_keeps_a_backup() {
+        let dir = Folder::new("save");
+        let file = dir.path("a.md");
+        write_file_atomic(&file, b"one", true).unwrap();
+        assert!(!std::path::Path::new(&format!("{file}.bak")).exists());
+        write_file_atomic(&file, b"two", true).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"two");
+        assert_eq!(std::fs::read(format!("{file}.bak")).unwrap(), b"one");
+        assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 2); // no temporary file left
+    }
+
+    /// Making a link needs a right that CI has and a normal account does not: skipped without it.
+    #[test]
+    fn saving_through_a_symbolic_link_keeps_the_link() {
+        let dir = Folder::new("link");
+        std::fs::create_dir(dir.path("real")).unwrap();
+        let (file, link) = (dir.path("real\\a.md"), dir.path("link.md"));
+        std::fs::write(&file, b"one").unwrap();
+        if std::os::windows::fs::symlink_file(&file, &link).is_err() {
+            eprintln!("skipped: no right to create symbolic links");
+            return;
+        }
+        let before = file_stamp(&link);
+        assert_eq!((before.exists, before.size), (true, 3));
+        write_file_atomic(&link, b"second", true).unwrap();
+        assert!(is_link(&link));
+        assert_eq!(std::fs::read(&file).unwrap(), b"second");
+        assert_eq!(std::fs::read(format!("{file}.bak")).unwrap(), b"one");
+        // A change of the file is seen through the link.
+        assert_eq!(file_stamp(&link), file_stamp(&file));
+        assert_ne!(file_stamp(&link), before);
+        // Why the link is followed first: replacing the link itself makes it an ordinary file.
+        replace_file(&link, b"third", false).unwrap();
+        assert!(!is_link(&link));
+        assert_eq!(std::fs::read(&file).unwrap(), b"second");
     }
 }

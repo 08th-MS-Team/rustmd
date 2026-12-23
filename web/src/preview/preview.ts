@@ -57,6 +57,8 @@ export class Preview {
 
   /** Base for relative image paths (`https://doc.rustmd/<tabId>/`); empty for untitled documents. */
   private baseUrl = '';
+  /** Goes up when the document moves to another folder: the base stays the same, but the images are other files. */
+  private folderNo = 0;
 
   /** Worker HTML of each block of a lazily laid-out document, kept so sleeping blocks can be rebuilt. */
   private raw = new Map<HTMLElement, string>();
@@ -230,7 +232,7 @@ export class Preview {
 
   /** Changes the base of relative image paths (document saved elsewhere); updates existing images. */
   setBaseUrl(url: string): void {
-    if (url === this.baseUrl) return;
+    if (url && url === this.baseUrl) this.folderNo++;
     this.baseUrl = url;
     for (const img of this.root.querySelectorAll<HTMLImageElement>('img[data-src]')) this.resolveImage(img);
   }
@@ -253,7 +255,10 @@ export class Preview {
       return;
     }
     try {
-      img.src = new URL(src, this.baseUrl).href;
+      const target = new URL(src, this.baseUrl);
+      // An address of its own per folder, or the browser shows the image it already has. The host ignores it.
+      if (this.folderNo > 0) target.searchParams.set('folder', String(this.folderNo));
+      img.src = target.href;
     } catch {
       img.removeAttribute('src');
     }

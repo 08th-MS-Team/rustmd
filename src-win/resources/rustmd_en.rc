@@ -101,6 +101,9 @@ BEGIN
     IDS_ASK_RECOVER "The last session did not end normally and left unsaved edits. Restore them in tabs?\n\n%1\n\nWith No they are written as files to this folder:\n%2"
     IDS_WARN_RECOVER_CLOSED "WebView2 was restarted; tabs closed because their files could not be read: %1"
     IDS_STATUS_SESSION_UNREADABLE "Could not read the list of tabs from the last session; it will be kept as %1 on exit"
+    IDS_CONFIRM_OVERWRITE """%1"" was changed by another app. Saving now discards those changes. Overwrite the file?"
+    IDS_ERR_RECENT_UNREACHABLE "The file could not be opened because its drive or shared folder is not available.\n%1"
+    IDS_STATUS_SESSION_MISSED "Some files could not be opened (rustmd tries again at the next start): %1"
 END
 
 STRINGTABLE
