@@ -249,3 +249,49 @@ fn commands_that_need_the_editor() {
         assert!(!needs_visible_editor(id), "{id}");
     }
 }
+
+/// 刻印どおりに Ctrl と + を押したとき（Shift 付き）と、テンキーでもズームできる
+#[test]
+fn zoom_keys() {
+    let map = KeyMap::new();
+    for key in ["Ctrl+Plus", "Ctrl+Shift+Plus", "Ctrl+NumPlus"] {
+        assert_eq!(map.lookup(&parse_key_chord(key).unwrap()), CMD_ZOOM_IN);
+    }
+    let minus = parse_key_chord("Ctrl+NumMinus").unwrap();
+    assert_eq!(minus.vk, 0x6D);
+    assert_eq!(map.lookup(&minus), CMD_ZOOM_OUT);
+    assert_eq!(map.lookup(&kc(true, false, false, 0x60)), CMD_ZOOM_RESET);
+    assert_eq!(format_key_chord(&minus), "Ctrl+NumMinus");
+}
+
+/// JIS 配列では記号のキーを刻印の文字で表示する。[Keys] の名前は変わらない
+#[test]
+fn symbol_keys_are_shown_as_on_the_keyboard() {
+    let mut map = KeyMap::new();
+    assert_eq!(map.shortcut_text(CMD_INLINE_CODE), "Ctrl+`");
+    map.set_key_label(|vk| match vk {
+        0xBA => Some(':'),
+        0xBB => Some(';'),
+        0xC0 => Some('@'),
+        0xDE => Some('^'),
+        0x53 => Some('?'), // not a symbol key: ignored
+        _ => None,
+    });
+    assert_eq!(
+        map.shortcut_texts(CMD_INLINE_CODE),
+        ["Ctrl+@", "Ctrl+Shift+@"]
+    );
+    assert_eq!(map.shortcut_text(CMD_ZOOM_IN), "Ctrl+;");
+    assert_eq!(map.shortcut_text(CMD_FILE_SAVE), "Ctrl+S");
+    for (jis, us) in [
+        ("Ctrl+@", "Ctrl+`"),
+        ("Ctrl+:", "Ctrl+;"),
+        ("Ctrl+^", "Ctrl+'"),
+    ] {
+        assert_eq!(parse_key_chord(jis), parse_key_chord(us));
+        assert_eq!(format_key_chord(&parse_key_chord(jis).unwrap()), us);
+    }
+    // On a US keyboard the zoom key stays "+", not "=".
+    map.set_key_label(|vk| (vk == 0xBB).then_some('='));
+    assert_eq!(map.shortcut_text(CMD_ZOOM_IN), "Ctrl++");
+}

@@ -69,3 +69,5 @@ Name=System             ; Light / Dark / System / themes フォルダの *.ini �
 ; コマンド名=キー（複数は | 区切り、空で無効化）。例:
 ; FileSave=Ctrl+S
 ; Bold=Ctrl+B
+; 記号のキーは US 配列での名前（Plus - , . / ; ` [ \ ] '）。JIS 配列では @ : ^ とも書ける（` ; ' と同じキー）。
+; JIS 配列の ; のキーは Plus。テンキーは Num0〜Num9 NumPlus NumMinus NumMultiply NumDivide NumDecimal。

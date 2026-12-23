@@ -124,9 +124,7 @@ impl MainWindow {
                 if p.is_object() {
                     let st = &mut self.config.settings;
                     let percent = |key: &str, current: i32| {
-                        p.get(key)
-                            .and_then(int_of)
-                            .map_or(current, |v| v.clamp(25, 500) as i32)
+                        p.get(key).and_then(int_of).map_or(current, clamp_zoom)
                     };
                     st.editor_zoom = percent("editor", st.editor_zoom);
                     st.preview_zoom = percent("preview", st.preview_zoom);

@@ -354,3 +354,11 @@ fn view_state_changes_replace_the_recent_list_as_a_whole() {
     assert!(store_view_state_changes(&mut disk, &before, &now));
     assert_eq!(load(&disk.serialize()).recent_files, ["b", "a", "c"]);
 }
+
+#[test]
+fn zoom_is_kept_within_the_levels() {
+    assert_eq!(
+        [0, 50, 110, 300, i64::MAX].map(clamp_zoom),
+        [50, 50, 110, 300, 300]
+    );
+}

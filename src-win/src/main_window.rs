@@ -34,8 +34,8 @@ use rustmd_core::paste_image::{
 use rustmd_core::path_util::{decode_link_path, file_name, markdown_link_for, parent_directory};
 use rustmd_core::session::{parse_session, serialize_session, Session, SessionTab};
 use rustmd_core::settings::{
-    add_recent_file, has_document_extension, has_image_extension, page_setup, remove_recent_file,
-    view_mode_name, web_config, ViewMode, MAX_RECENT_FILES,
+    add_recent_file, clamp_zoom, has_document_extension, has_image_extension, page_setup,
+    remove_recent_file, view_mode_name, web_config, ViewMode, MAX_RECENT_FILES,
 };
 use rustmd_core::text_codec::{
     apply_eol, decode_text, decode_text_as, encode_text, encoding_name, eol_name, Encoding, Eol,

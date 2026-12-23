@@ -4,6 +4,8 @@ use rustmd_core::ini::IniFile;
 use rustmd_core::keymap::KeyMap;
 use rustmd_core::settings::{default_ini_text, load_settings, store_view_state_changes, Settings};
 
+use windows::Win32::UI::Input::KeyboardAndMouse::{MapVirtualKeyW, MAPVK_VK_TO_CHAR};
+
 use crate::file_io::{is_missing, read_text, write_file_atomic};
 use crate::log;
 
@@ -15,6 +17,13 @@ pub fn exe_directory() -> String {
         Some(slash) => exe[..slash].to_owned(),
         None => String::new(),
     }
+}
+
+/// The character of a key on the current keyboard layout, without Shift.
+fn key_label(vk: u32) -> Option<char> {
+    let c = unsafe { MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) };
+    // The top bit marks a dead key (an accent): the character is still what is printed on it.
+    char::from_u32(c & 0x7FFF_FFFF).filter(|c| !c.is_control() && !c.is_whitespace())
 }
 
 #[derive(Default)]
@@ -60,6 +69,7 @@ impl AppConfig {
         self.settings = load_settings(&self.ini, Some(&mut self.warnings));
         self.saved = self.settings.clone();
         self.keys = KeyMap::new();
+        self.keys.set_key_label(key_label);
         self.keys
             .apply_overrides(&self.ini.entries("Keys"), Some(&mut self.warnings));
     }

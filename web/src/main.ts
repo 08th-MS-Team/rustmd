@@ -29,6 +29,7 @@ import type { Heading, RenderError, RenderResult, WorkerRequest } from './protoc
 import { headingId } from './slug';
 import { applyTheme, type ThemeParams } from './theme/theme';
 import { hiddenPane, runsIn, VIEW_MODES, ViewMode, type Pane } from './view-mode';
+import { WheelSteps } from './wheel-zoom';
 import './theme/preview.css';
 import './theme/base.css';
 
@@ -539,12 +540,14 @@ async function main(): Promise<void> {
     });
     bridge.send('view.zoomChanged', { editor: zoom.editor, preview: zoom.preview });
   };
+  const wheelSteps = new WheelSteps();
   app.addEventListener(
     'wheel',
     (e) => {
       if (!e.ctrlKey || e.deltaY === 0) return;
       e.preventDefault();
-      changeZoom(previewHost.contains(e.target as Node) ? 'preview' : 'editor', e.deltaY < 0 ? 1 : -1);
+      const direction = wheelSteps.add(e.deltaY, e.timeStamp);
+      if (direction !== 0) changeZoom(previewHost.contains(e.target as Node) ? 'preview' : 'editor', direction);
     },
     { passive: false },
   );

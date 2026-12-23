@@ -629,6 +629,12 @@ pub fn store_view_state_changes(ini: &mut IniFile, before: &Settings, now: &Sett
     changed || recent
 }
 
+/// A zoom percentage within the range of the zoom levels.
+pub fn clamp_zoom(percent: i64) -> i32 {
+    let (min, max) = (ZOOM_STEPS[0], ZOOM_STEPS[ZOOM_STEPS.len() - 1]);
+    percent.clamp(min.into(), max.into()) as i32
+}
+
 pub fn zoom_step(percent: i32, direction: i32) -> i32 {
     if direction > 0 {
         return ZOOM_STEPS
@@ -920,5 +926,7 @@ pub fn default_ini_text() -> &'static str {
         "; コマンド名=キー（複数は | 区切り、空で無効化）。例:\r\n",
         "; FileSave=Ctrl+S\r\n",
         "; Bold=Ctrl+B\r\n",
+        "; 記号のキーは US 配列での名前（Plus - , . / ; ` [ \\ ] '）。JIS 配列では @ : ^ とも書ける（` ; ' と同じキー）。\r\n",
+        "; JIS 配列の ; のキーは Plus。テンキーは Num0〜Num9 NumPlus NumMinus NumMultiply NumDivide NumDecimal。\r\n",
     )
 }
