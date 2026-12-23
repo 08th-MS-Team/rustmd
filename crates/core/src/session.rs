@@ -12,7 +12,12 @@ pub struct SessionTab {
     pub cursor: i32,
     /// 0-based source line at the top of the editor.
     pub scroll: f64,
+    /// How many starts in a row the file could not be opened (its drive or share was not there).
+    pub missed: i32,
 }
+
+/// A tab whose file could not be opened is kept for this many starts.
+pub const MAX_MISSED: i32 = 10;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Session {
@@ -30,6 +35,20 @@ impl Default for Session {
     }
 }
 
+impl Session {
+    /// Puts back the tabs that could not be opened this time, at about the place they had (`kept` is in
+    /// ascending order). The active tab stays the active one.
+    pub fn put_back(&mut self, kept: &[(usize, SessionTab)]) {
+        for (index, tab) in kept {
+            let at = (*index).min(self.tabs.len());
+            self.tabs.insert(at, tab.clone());
+            if self.active >= at as i32 {
+                self.active += 1;
+            }
+        }
+    }
+}
+
 const VERSION: i32 = 1;
 
 pub fn serialize_session(session: &Session) -> String {
@@ -43,6 +62,9 @@ pub fn serialize_session(session: &Session) -> String {
             t.insert("scroll".into(), json!(tab.scroll));
             if let Some(text) = &tab.text {
                 t.insert("text".into(), json!(text));
+            }
+            if tab.missed > 0 {
+                t.insert("missed".into(), json!(tab.missed));
             }
             Value::Object(t)
         })
@@ -83,6 +105,9 @@ pub fn parse_session(text: &str) -> Option<Session> {
         }
         if let Some(s) = t.get("scroll").and_then(Value::as_f64) {
             tab.scroll = if s.is_finite() && s > 0.0 { s } else { 0.0 };
+        }
+        if let Some(n) = t.get("missed").and_then(as_int) {
+            tab.missed = n.clamp(0, MAX_MISSED as i64) as i32;
         }
         out.tabs.push(tab);
     }

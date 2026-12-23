@@ -55,6 +55,10 @@ impl MainWindow {
     }
 
     pub(super) fn new_document(&mut self) {
+        if !self.web_ready {
+            self.pending_new = true;
+            return;
+        }
         let format = self.config.settings.default_format;
         self.add_document(String::new(), "", format, OpenOptions::default());
     }
@@ -70,6 +74,13 @@ impl MainWindow {
         }
     }
 
+    pub(super) fn open_pending_files(&mut self) {
+        for path in std::mem::take(&mut self.pending_files) {
+            self.open_path(&path, OpenOptions::default());
+        }
+    }
+
+    /// Returns the tab id, or 0 when the file could not be opened (or is opened when the page is ready).
     /// A click on a link in the preview: a web page opens in the default browser, a document in a tab. Anything
     /// else (programs and other files among them) is not opened; the status bar says why.
     pub(super) fn open_link(&mut self, tab_id: i32, href: &str) {
@@ -108,6 +119,10 @@ impl MainWindow {
     /// Returns the tab id, or 0 when the file could not be opened.
     pub(super) fn open_path(&mut self, path: &str, options: OpenOptions) -> i32 {
         let full = full_path(path);
+        if !self.web_ready {
+            self.pending_files.push(full);
+            return 0;
+        }
         if let Some(doc) = self
             .docs
             .iter()
@@ -301,14 +316,7 @@ impl MainWindow {
     /// Untitled tabs that go into the session are left to it. The tabs written count as saved afterwards.
     /// Returns the paths written.
     pub(super) fn rescue_unsaved(&mut self) -> Vec<String> {
-        let st = &self.config.settings;
-        let keep_untitled = st.restore_session && st.restore_untitled;
-        let t = unsafe { GetLocalTime() };
-        let stamp = format!(
-            "{:04}{:02}{:02}-{:02}{:02}{:02}",
-            t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond
-        );
-        let dir = format!("{}\\recovered", data_directory());
+        let keep_untitled = self.keeps_untitled();
         let mut written = Vec::new();
         for (n, doc) in self.docs.iter_mut().enumerate() {
             if !doc.dirty || (keep_untitled && doc.path.is_empty()) {
@@ -318,23 +326,9 @@ impl MainWindow {
                 log::write("rescue: an unsaved tab has no snapshot; its edits are lost");
                 continue;
             }
-            let name = if doc.path.is_empty() {
-                "untitled.md".to_owned()
-            } else {
-                file_name(&doc.path).to_owned()
-            };
-            let path = format!("{dir}\\{stamp}-{}-{name}", n + 1);
-            let _ = std::fs::create_dir_all(&dir);
-            match write_file_atomic(&path, doc.snapshot.as_bytes(), false) {
-                Ok(()) => {
-                    log::write(&format!("rescue: wrote {path}"));
-                    doc.dirty = false;
-                    written.push(path);
-                }
-                Err(error) => log::write(&format!(
-                    "rescue: {path} not written: {}",
-                    error_message(error)
-                )),
+            if let Some(path) = write_recovered(n, &doc.path, &doc.snapshot) {
+                doc.dirty = false;
+                written.push(path);
             }
         }
         written
@@ -694,6 +688,7 @@ impl MainWindow {
         // from its file. Edits newer than the snapshot (at most a few seconds) are lost.
         let mut lost: Vec<String> = Vec::new();
         let defaults = self.config.settings.default_format;
+        let mut unreadable: Vec<i32> = Vec::new();
         for i in 0..self.docs.len() {
             let mut text = String::new();
             let mut dirty = self.docs[i].dirty;
@@ -709,6 +704,10 @@ impl MainWindow {
                     text = t;
                     doc.format = format;
                     doc.stamp = file_stamp(&doc.path);
+                } else {
+                    // Never an empty tab for a file that has contents: saving it would replace them.
+                    unreadable.push(doc.id);
+                    continue;
                 }
                 if dirty {
                     lost.push(title);
@@ -736,6 +735,17 @@ impl MainWindow {
                 &json!({"tabId": id, "text": text, "baseUrl": base_url, "dirty": dirty, "activate": false}),
             );
         }
+        let mut closed: Vec<String> = Vec::new();
+        for id in unreadable {
+            let index = self.index_of(id) as usize;
+            let doc = self.docs.remove(index);
+            log::write(&format!("recovery: could not read {}", doc.path));
+            self.closed_tabs.push(&doc.path, index, same_path);
+            closed.push(file_name(&doc.path).to_owned());
+        }
+        if self.find(self.active_id).is_none() {
+            self.active_id = self.docs.first().map_or(0, |d| d.id);
+        }
         if self.active_id != 0 {
             self.send_event("doc.activate", &json!({"tabId": self.active_id}));
         }
@@ -743,7 +753,9 @@ impl MainWindow {
         self.refresh_tabs();
         self.update_title();
         self.update_status();
-        let message = if lost.is_empty() {
+        let message = if !closed.is_empty() {
+            load_string(IDS_WARN_RECOVER_CLOSED, &[&closed.join(", ")])
+        } else if lost.is_empty() {
             s(IDS_STATUS_RECOVERED)
         } else {
             load_string(IDS_WARN_RECOVER_LOST, &[&lost.join(", ")])
@@ -775,6 +787,7 @@ impl MainWindow {
                 "doc.getText",
                 json!({"tabId": id}),
                 Box::new(move |this, response| {
+                    let serial = this.new_snapshot_serial();
                     let Some(d) = this.find_mut(id) else { return };
                     match str_of(&response.data, "text").filter(|_| !response.failed) {
                         // Saved or undone back to the saved text meanwhile: nothing to keep.
@@ -783,9 +796,11 @@ impl MainWindow {
                             d.snapshot = text.to_owned();
                             d.has_snapshot = true;
                             d.snapshot_rev = rev;
+                            d.snapshot_serial = serial;
                         }
                         None => d.snapshot_rev = -1,
                     }
+                    this.sync_unsaved();
                 }),
             );
         }
