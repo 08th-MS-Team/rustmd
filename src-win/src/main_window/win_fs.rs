@@ -4,6 +4,11 @@ use super::*;
 
 /// <exe dir>\rustmd.data, or %LOCALAPPDATA%\rustmd when the exe folder is read-only (design doc 3.3).
 /// Holds the WebView2 profile and session.json.
+/// Copies of the unsaved text of the running processes (design doc 11).
+pub(super) fn unsaved_directory() -> String {
+    format!("{}\\unsaved", data_directory())
+}
+
 pub fn data_directory() -> &'static str {
     static DIR: OnceLock<String> = OnceLock::new();
     DIR.get_or_init(|| {

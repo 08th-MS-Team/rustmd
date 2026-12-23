@@ -50,7 +50,7 @@ C++ で書いた前の版（0.4.0）を Rust に移植したものです（設�
    - 初回は Windows Defender SmartScreen が「Windows によって PC が保護されました」と表示することがあります。exe にコード署名をしていないためで、「詳細情報」を押すと出る「実行」で起動できます。気になる場合は、[Releases](https://github.com/08th-MS-Team/rustmd/releases) の `rustmd.exe.sha256`（ARM64 版は `rustmd-arm64.exe.sha256`）とファイルのハッシュ（PowerShell の `Get-FileHash rustmd.exe`、ARM64 版は `Get-FileHash rustmd-arm64.exe`）が一致することを確かめてください。
    - ブラウザがダウンロードを「一般的にダウンロードされていない」と止めた場合も、同じ理由です。ダウンロード一覧から「保存」を選んでください。
 3. 主な設定は「ツール > 設定」（Ctrl+,）で変えられます。キー割り当てや配色の個別指定など、それ以外の項目は同じフォルダの `rustmd.ini` を編集します（`rustmd.ini.sample` を参考にしてください）。
-4. 終了時に開いていたタブは次回の起動時に復元されます。作業データ（WebView2 のデータ、`session.json`）は exe と同じフォルダの `rustmd.data` に置かれます（書き込めない場合は `%LOCALAPPDATA%\rustmd`）。
+4. 終了時に開いていたタブは次回の起動時に復元されます。強制終了や電源断のときも、保存していない内容（数秒前までのもの）を次の起動時に復元できます。作業データ（WebView2 のデータ、`session.json`）は exe と同じフォルダの `rustmd.data` に置かれます（書き込めない場合は `%LOCALAPPDATA%\rustmd`）。
 
 「ツール > ファイルの関連付け」で、エクスプローラーの「プログラムから開く」に rustmd を登録できます（レジストリは HKCU のみ、明示的に実行したときだけ書き込みます）。
 

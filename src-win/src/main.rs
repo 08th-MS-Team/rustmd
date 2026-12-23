@@ -46,6 +46,8 @@ mod toolbar;
 #[cfg(windows)]
 mod ui_colors;
 #[cfg(windows)]
+mod unsaved;
+#[cfg(windows)]
 mod util;
 #[cfg(windows)]
 mod web_host;

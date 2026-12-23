@@ -58,6 +58,10 @@ impl MainWindow {
                     self.restore_session();
                 }
                 self.session_loaded = true;
+                self.sync_unsaved();
+                for orphan in std::mem::take(&mut self.orphans) {
+                    self.unsaved.take_over(orphan);
+                }
                 self.open_pending_files();
                 if std::mem::take(&mut self.pending_new) || self.docs.is_empty() {
                     self.new_document();
