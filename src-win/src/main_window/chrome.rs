@@ -482,7 +482,12 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
             .set_checked(CMD_TOGGLE_SYNC_SCROLL, self.config.settings.sync_scroll);
         self.layout();
         self.send_event("config.apply", &self.web_config());
-        if !warnings.is_empty() {
+        if let Some(error) = self.config.read_error {
+            log::write(&format!("rustmd.ini could not be read ({error})"));
+            let detail = error_message(error);
+            let text = load_string(IDS_STATUS_SETTINGS_UNREADABLE, &[&detail]);
+            self.set_status_message(&text);
+        } else if !warnings.is_empty() {
             self.set_status_message(&load_string(IDS_WARN_SETTINGS, &[&warnings.join(", ")]));
         } else {
             self.set_status_message(&if reloaded {
@@ -508,8 +513,8 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
         let mut file = None;
         if theme_kind(&st.theme_name) == ThemeKind::File {
             let base = format!("{themes}{}", st.theme_name);
-            if let Ok(bytes) = read_file(&format!("{base}.ini")) {
-                file = Some(IniFile::parse(&String::from_utf8_lossy(&bytes)));
+            if let Ok((text, _)) = read_text(&format!("{base}.ini")) {
+                file = Some(IniFile::parse(&text));
                 css = read_text_file(&format!("{base}.css"));
             }
         }
