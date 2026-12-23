@@ -5,7 +5,7 @@
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
     take_pwstr, AcceleratorKeyPressedEventHandler, CreateCoreWebView2ControllerCompletedHandler,
-    NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    NavigationCompletedEventHandler, NavigationStartingEventHandler, ProcessFailedEventHandler,
     WebMessageReceivedEventHandler, WebResourceRequestedEventHandler,
 };
 use windows::core::{w, HRESULT, PCWSTR, PWSTR};
@@ -32,7 +32,10 @@ pub struct PrintView {
     creating: bool,
     /// A job runs from load() to finish(); `ready` is called once in between.
     job: bool,
-    closed: bool,
+    /// The renderer is gone; the next load() starts with a new view.
+    dead: bool,
+    /// Goes up with close(): a controller that was asked for before is closed when it arrives.
+    run: u32,
 }
 
 impl Default for PrintView {
@@ -54,7 +57,8 @@ impl Default for PrintView {
             visible: false,
             creating: false,
             job: false,
-            closed: false,
+            dead: false,
+            run: 0,
         }
     }
 }
@@ -87,8 +91,11 @@ impl PrintView {
         html: String,
         ready: Ready,
     ) -> bool {
-        if self.busy() || self.closed {
+        if self.busy() {
             return false;
+        }
+        if self.dead {
+            self.release();
         }
         self.job = true;
         self.html = html.into_bytes();
@@ -102,11 +109,11 @@ impl PrintView {
         }
         self.creating = true;
         self.environment = Some(environment.clone());
-        let this = self as *mut PrintView;
+        let (this, run) = (self as *mut PrintView, self.run);
         let handler = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(
             move |result, controller| {
                 // SAFETY: the view outlives its controller (close() runs before it is dropped).
-                unsafe { (*this).on_controller_created(result, controller) };
+                unsafe { (*this).on_controller_created(run, result, controller) };
                 Ok(())
             },
         ));
@@ -119,16 +126,17 @@ impl PrintView {
 
     unsafe fn on_controller_created(
         &mut self,
+        run: u32,
         result: windows::core::Result<()>,
         controller: Option<ICoreWebView2Controller>,
     ) {
-        self.creating = false;
-        if self.closed {
+        if run != self.run {
             if let Some(c) = controller {
                 let _ = c.Close();
             }
             return;
         }
+        self.creating = false;
         let controller = match (result, controller) {
             (Ok(()), Some(c)) => c,
             (Err(e), _) => return self.complete(e.code()),
@@ -245,6 +253,21 @@ impl PrintView {
             Ok(())
         }));
         let _ = webview.add_WebMessageReceived(&handler, &mut token);
+        // While the document loads nothing else says that its process is gone (PrintToPdf reports it itself).
+        // "Unresponsive" is not one of these cases: a large document keeps the renderer busy for a long time.
+        let handler = ProcessFailedEventHandler::create(Box::new(move |_, args| {
+            let Some(args) = args else { return Ok(()) };
+            let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+            if args.ProcessFailedKind(&mut kind).is_ok()
+                && (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
+                    || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED)
+            {
+                (*this).dead = true;
+                (*this).complete(E_FAIL);
+            }
+            Ok(())
+        }));
+        let _ = webview.add_ProcessFailed(&handler, &mut token);
         self.navigate();
     }
 
@@ -317,10 +340,14 @@ impl PrintView {
         }
         self.webview = None;
         self.environment = None;
+        self.dead = false;
     }
 
+    /// Ends the job and closes the WebView2, at any time. load() can be called again.
     pub fn close(&mut self) {
-        self.closed = true;
+        self.run += 1;
+        self.creating = false;
+        self.dead = false;
         self.ready = None;
         self.job = false;
         if let Some(c) = &self.controller {

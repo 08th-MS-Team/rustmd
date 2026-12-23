@@ -102,6 +102,17 @@ BEGIN
     IDS_CONFIRM_RELOAD_COMMAND "「%1」をファイルから読み直しますか？\n\n保存していない編集内容は失われます（元に戻すで戻せます）。"
     IDS_WARN_DAMAGED "このファイルには、読み込んだ文字コード（%1）として正しくないバイト列があり、置き換えて表示しています。上書き保存すると、置き換えた部分の元のバイト列は失われます。保存しますか？\n\n文字コードが違うときは「エンコードを指定して再読込」で選び直せます。\n%2"
     IDS_STATUS_DAMAGED "文字コード（%1）として正しくないバイト列を置き換えて開きました。上書き保存の前に確認します: %2"
+    IDS_STATUS_SETTINGS_UNREADABLE "設定ファイルを読み込めませんでした。ファイルは変えずに今の設定で続けます（「設定の再読込」で読み直せます）: %1"
+    IDS_ASK_RECOVER "前回は正常に終了しなかったため、保存していない編集が残っています。タブに復元しますか？\n\n%1\n\n「いいえ」を選ぶと、次のフォルダにファイルとして書き出します:\n%2"
+    IDS_WARN_RECOVER_CLOSED "WebView2 の再起動でファイルを読み込めず、タブを閉じました: %1"
+    IDS_STATUS_SESSION_UNREADABLE "前回開いていたタブの記録を読み込めませんでした。終了時に %1 として残します"
+    IDS_CONFIRM_OVERWRITE "「%1」は他のアプリで変更されています。このまま保存すると、その変更は失われます。上書きしますか？"
+    IDS_ERR_RECENT_UNREACHABLE "ドライブまたは共有フォルダが見つからないため、開けませんでした。\n%1"
+    IDS_STATUS_SESSION_MISSED "開けなかったファイルがあります（次に起動したときにもう一度開きます）: %1"
+    IDS_STATUS_LINK_MISSING "リンク先のファイルが見つかりません: %1"
+    IDS_STATUS_LINK_UNSUPPORTED "このリンクは開けません（開けるのは Web ページと Markdown 文書です）: %1"
+    IDS_STATUS_LINK_UNTITLED "文書を保存すると、このリンクを開けるようになります: %1"
+    IDS_STATUS_COPY_FAILED "クリップボードにコピーできませんでした: %1"
 END
 
 STRINGTABLE

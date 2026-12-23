@@ -87,7 +87,8 @@ const scenarios = {
     if (n < 2 || err < 1) throw new Error(`katex=${n} error=${err}`); return { katex: n };
   },
   async mermaid(page) {
-    await open(page, fixture('mermaid.md')); await page.waitForSelector('.preview .mermaid svg', { state: 'attached', timeout: 15000 });
+    // Both diagrams: they are drawn one after another, and a late second one would count as drawn again.
+    await open(page, fixture('mermaid.md')); await page.waitForFunction(() => document.querySelectorAll('.preview .mermaid svg').length === 2, null, { timeout: 15000 });
     const before = await page.evaluate(() => window.__mermaidRenders ?? -1);
     await page.locator('.cm-content').press('End'); await page.keyboard.type(' x'); await page.waitForTimeout(300);
     const after = await page.evaluate(() => window.__mermaidRenders ?? -1);
@@ -421,6 +422,13 @@ const scenarios = {
       }
     }
     await ev('config.apply', { preview: { syncScroll: true } });
+    // A link to a heading of another document: the host sends the jump right behind doc.open, before the render.
+    await open(page, bigDoc(50), 2);
+    await ev('link.jump', { tabId: 2, fragment: encodeURIComponent('節-101') });
+    await page.waitForFunction(() => { const c = window.__sent.filter((x) => x.method === 'outline.current').pop()?.params; return c?.tabId === 2 && c.index === 100; }, null, { timeout: 5000 });
+    await page.waitForTimeout(400);
+    const l = await where('節 101');
+    if (Math.abs(l.preview) > 40 || !l.cursorShown) throw new Error(`link.jump: ${JSON.stringify(l)}`);
     return {};
   },
   async session(page) {

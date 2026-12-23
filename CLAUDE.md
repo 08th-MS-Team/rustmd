@@ -21,7 +21,7 @@ C++ 版 0.4.0（M7 まで）を移植したもの。仕様の正は `docs/basic-
 | `web/` | TypeScript（editor, preview, worker, ext, theme）。`npm run build` → `web/dist/`。C++ 版と同じ。`web/tools/` は `notices.mjs`（`npm run notices` が使う）と `coverage-summary.mjs`（CI のカバレッジ要約） | ○ |
 | `web/test/` | Web 単体テスト（vitest）。実ブラウザでの確認は `check-preview` スキル | ○ |
 | `tests/fixtures/` | 表示確認用のサンプル文書 | ○ |
-| `tools/` | `run-logged.sh` / `test-lib.sh`：スキル共通処理。`rust-notices.py`：`THIRD-PARTY-NOTICES.txt` の Rust 節。`perf-probe.ps1` / `perf-report.ps1` / `perf-baseline.ps1` / `make-large-doc.ps1`：Windows での計測。`pack-assets.ps1`：exe に埋め込む Web 資産の圧縮（build.rs が呼ぶ）。`make_icon.py`：アプリのアイコン（`src-win/resources/app.ico`）の生成 | ○（ps1 は ×） |
+| `tools/` | `run-logged.sh` / `test-lib.sh`：スキル共通処理。`cache-keys.sh`：CI のキャッシュのキー。`rust-notices.py`：`THIRD-PARTY-NOTICES.txt` の Rust 節。`perf-probe.ps1` / `perf-report.ps1` / `perf-baseline.ps1` / `make-large-doc.ps1`：Windows での計測。`pack-assets.ps1`：exe に埋め込む Web 資産の圧縮（build.rs が呼ぶ）。`make_icon.py`：アプリのアイコン（`src-win/resources/app.ico`）の生成 | ○（ps1 は ×） |
 | `themes/` | 同梱テーマ（`*.ini` 色定義 + `*.css`） | — |
 
 ## ビルド
@@ -100,6 +100,7 @@ just notices              :: 依存を変えたあと THIRD-PARTY-NOTICES.txt �
 - `config.apply` の `preview.maxChars`（`[Preview] MaxChars`、0 で無制限）。超えた文書はプレビューに `.preview-notice` だけを出し、`outline.changed` は送る（Worker 要求の `outlineOnly`）。`check-preview` の `large` は `maxChars: 0` にして描画を測る。
 - 性能計測：JS→Rust `perf.load`（`tabId, editableMs, previewMs, maxStallMs`。`doc.open` から測る）。Rust 側はログに `perf: load.<名前> N ms` と書き、`tools/perf-probe.ps1` が読む。アクティブなタブの最初の `render.done` で `perf: active.render`（`perf-probe.ps1 -Tabs` が待つ）。
 - セッション：Rust→JS `doc.open` の `scroll`（先頭行）/ `dirty`、`doc.reload`（`tabId, text`）、要求 `session.get`（`withText`、応答 `{ tabs: [{ tabId, cursor, scroll, text? }] }`）。`doc.open` の `activate: false` のタブは、`doc.activate` か `export.getHtml` まで描画しない（`render.done` も来ない）。
+- 別の文書の見出しへのリンク：JS→Rust `link.open`（`tabId, href`）、Rust→JS `link.jump`（`tabId, fragment`）。`doc.open` の直後に届き、描画が終わってから見出しへ移る。
 - アウトラインとテーマ：Rust→JS `outline.jump`（`tabId, line`）、`config.apply` の `theme`（`dark, colors, css`）。JS→Rust `outline.current`（`index`）。
 - 数式・図の未描画の目印は `.md-pending`（Worker が出力し、UI スレッドが描画後に外す）。
 - デバッグ用カウンタ `window.__mermaidRenders`（Mermaid 描画回数）。
