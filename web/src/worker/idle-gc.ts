@@ -5,8 +5,9 @@
 // WebView2 is started with --js-flags=--expose-gc (web_host.rs), which gives the worker `gc()`.
 // Without it (headless Chromium in check-preview, vitest) this does nothing.
 
-/** Parse time since the last GC that makes an idle GC worth it (ms). */
-export const GC_WORK_MS = 500;
+/** Parse time since the last GC that makes an idle GC worth it (ms). It stands for the garbage left behind: a
+ * 1 MB document takes 400-500 ms on a current laptop and leaves about 100 MB. */
+export const GC_WORK_MS = 200;
 /** How long the worker must stay idle before the GC (ms): long enough that the page has finished
  * building the preview of a large document, so the GC threads do not compete with it. */
 export const GC_IDLE_MS = 5000;

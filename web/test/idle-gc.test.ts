@@ -39,10 +39,10 @@ describe('IdleGc', () => {
 
   it('adds up small requests and waits until they stop', () => {
     const t = setup();
-    for (let i = 0; i < 9; i++) t.idle.note(50);
+    for (let i = 0; i < 9; i++) t.idle.note(GC_WORK_MS / 10);
     expect(t.timers.size).toBe(0);
-    t.idle.note(50);
-    t.idle.note(50);
+    t.idle.note(GC_WORK_MS / 10);
+    t.idle.note(GC_WORK_MS / 10);
     // A new request restarts the wait: only one timer is pending.
     expect(t.timers.size).toBe(1);
     t.fireAll();
