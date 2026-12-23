@@ -91,7 +91,18 @@ const scenarios = {
     const before = await page.evaluate(() => window.__mermaidRenders ?? -1);
     await page.locator('.cm-content').press('End'); await page.keyboard.type(' x'); await page.waitForTimeout(300);
     const after = await page.evaluate(() => window.__mermaidRenders ?? -1);
-    if (before >= 0 && after !== before) throw new Error(`mermaid re-rendered (${before}->${after})`); return {};
+    if (before >= 0 && after !== before) throw new Error(`mermaid re-rendered (${before}->${after})`);
+    // Only our own elements carry the class (Mermaid 13 puts it on its <svg> too; the export counts them).
+    const marked = await page.locator('.preview .mermaid').count(); if (marked !== 2) throw new Error(`.mermaid elements ${marked} != 2`);
+    // Labels are measured in the preview's font: a long member stays inside its class box.
+    await open(page, '```mermaid\nclassDiagram\n  class 動物 {\n    +String とても長い名前の属性です\n  }\n```\n');
+    await page.waitForFunction(() => [...document.querySelectorAll('.preview .mermaid svg text')].some((t) => t.textContent.includes('とても長い')), null, { timeout: 15000 });
+    const over = await page.evaluate(() => {
+      const label = [...document.querySelectorAll('.preview .mermaid svg text')].find((t) => t.textContent.includes('とても長い'));
+      const svg = label.closest('svg'); const boxes = [...svg.querySelectorAll('rect, path')].map((e) => e.getBoundingClientRect());
+      return label.getBoundingClientRect().right - Math.max(...boxes.map((b) => b.right));
+    });
+    if (over > 0) throw new Error(`class member sticks out by ${over.toFixed(1)}px`); return {};
   },
   async outline(page) {
     await open(page, fixture('basic.md')); await waitSent(page, 'outline.changed');

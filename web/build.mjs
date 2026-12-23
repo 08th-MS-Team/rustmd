@@ -12,19 +12,6 @@ const dev = process.argv.includes('--dev');
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist/fonts', { recursive: true });
 
-// Mermaid's optional ELK layout pulls in elkjs (EPL-2.0 / GPL-3.0). It is replaced by a stub so no
-// copyleft code ends up in the bundle (design doc 12.3); diagrams use the default dagre layout.
-const noElk = {
-  name: 'no-elk',
-  setup(b) {
-    b.onResolve({ filter: /^elkjs(\/.*)?$/ }, () => ({ path: 'elkjs-stub', namespace: 'stub' }));
-    b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
-      contents: 'export default class ELK { constructor() { throw new Error("ELK layout is not available"); } }',
-      loader: 'js',
-    }));
-  },
-};
-
 // `import text from './x.css?raw'`: the file's text as a string (same convention as Vite / vitest).
 const raw = {
   name: 'raw',
@@ -82,11 +69,11 @@ const result = await build({
   sourcemap: dev ? 'inline' : false,
   legalComments: 'none',
   logLevel: 'warning',
-  plugins: [noElk, raw, sharedCodeMirror, plainLang],
+  plugins: [raw, sharedCodeMirror, plainLang],
 });
 
-// Mermaid as an ES module with code splitting: its diagram types (and its own KaTeX for math in
-// labels) become separate chunks under dist/mermaid/, imported only when a diagram needs them.
+// Mermaid as an ES module with code splitting: its diagram types become separate chunks under
+// dist/mermaid/, imported only when a diagram needs them.
 const mermaidResult = await build({
   metafile: true,
   entryPoints: { mermaid: 'src/ext/mermaid-entry.ts' },
@@ -100,8 +87,11 @@ const mermaidResult = await build({
   sourcemap: dev ? 'inline' : false,
   legalComments: 'none',
   logLevel: 'warning',
-  plugins: [noElk],
 });
+// Splitting can leave a chunk with no code. The Windows Compression API refuses empty input
+// (tools/pack-assets.ps1), so such a chunk gets a harmless statement.
+for (const [file, output] of Object.entries(mermaidResult.metafile.outputs))
+  if (output.bytes === 0) writeFileSync(file, 'export {};\n');
 cpSync('src/index.html', 'dist/index.html');
 
 // Third-party notices for exactly the npm packages that ended up in the bundles (design doc 12.3).

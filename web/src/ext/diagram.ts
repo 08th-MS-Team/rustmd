@@ -17,7 +17,8 @@ declare global {
 
 let loading: Promise<MermaidApi> | null = null;
 let theme = 'default';
-let initializedTheme = '';
+/** Theme and font Mermaid was last initialized with. */
+let initialized = '';
 let queue: Promise<unknown> = Promise.resolve();
 let nextId = 0;
 const cache = new Map<string, string>();
@@ -49,24 +50,33 @@ function escape(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+/** Font of the preview. Mermaid measures labels on a canvas, where `inherit` is not a valid font. */
+function previewFont(): string {
+  const preview = document.querySelector('.preview');
+  return (preview && getComputedStyle(preview).fontFamily) || 'sans-serif';
+}
+
 async function renderSvg(source: string, as = theme): Promise<string> {
-  const key = as + '\n' + source;
+  const fontFamily = previewFont();
+  const config = as + '\n' + fontFamily;
+  const key = config + '\n' + source;
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
   const mermaid = await load();
-  if (initializedTheme !== as) {
+  if (initialized !== config) {
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',
-      theme: as,
-      // ELK is not bundled (licence); without this Mermaid may pick it after re-initialization.
+      // The look of Mermaid 12 and earlier (13 changed its default colours and line shapes).
+      theme: as === 'dark' ? 'classic-dark' : 'classic',
+      // ELK is not bundled (licence): a diagram that asks for it is laid out with dagre.
       layout: 'dagre',
-      fontFamily: 'inherit',
+      fontFamily,
       // SVG text labels instead of HTML in <foreignObject>, so the output survives SVG sanitizing.
       htmlLabels: false,
       flowchart: { htmlLabels: false },
     });
-    initializedTheme = as;
+    initialized = config;
   }
   const id = `rustmd-mermaid-${++nextId}`;
   let html: string;

@@ -1,5 +1,6 @@
 // Rewrites the npm section of ../THIRD-PARTY-NOTICES.txt from dist-packages.json (written by build.mjs):
-// name, version, license and the full license text of every bundled package.
+// name, version, license and the full license text of every bundled package, with the notices of the code it
+// copied from others (THIRD_PARTY_NOTICES, NOTICE).
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -42,6 +43,8 @@ for (const name of names) {
   out += `\n----------------------------------------------------------------------\n${name} ${pkg.version} (${license})\n`;
   if (pkg.homepage) out += `${pkg.homepage}\n`;
   out += `\n${text}\n`;
+  for (const f of readdirSync(dir).filter((f) => /^(third[-_]party[-_]notices|notice)(\.|$)/i.test(f)))
+    out += `\n${readFileSync(join(dir, f), 'utf8').trim()}\n`;
 }
 out += `\n${END}\n`;
 

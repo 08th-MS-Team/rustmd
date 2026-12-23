@@ -86,4 +86,11 @@ describe('sanitize', () => {
     expect(svg).toContain('<rect');
     expect(svg).not.toContain('script');
   });
+
+  it('Mermaid の SVG が mermaid クラスを持つとき、外側の要素と区別できるように外す', () => {
+    expect(sanitizeSvg('<svg class="mermaid mermaid-pie"><g class="mermaid"/></svg>')).toBe(
+      '<svg class="mermaid-pie"><g class="mermaid"></g></svg>',
+    );
+    expect(sanitizeSvg('')).toBe('');
+  });
 });
