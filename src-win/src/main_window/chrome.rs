@@ -194,7 +194,9 @@ impl MainWindow {
                 self.request_close(ids, false);
             }
             CMD_TAB_REOPEN => self.reopen_closed_tab(),
-            CMD_TAB_COPY_PATH => copy_to_clipboard(self.hwnd, &path),
+            CMD_TAB_COPY_PATH => {
+                self.copy(&[(CF_UNICODETEXT.0 as u32, utf16_bytes_with_nul(&path))]);
+            }
             CMD_TAB_SHOW_IN_EXPLORER => shell_open(
                 self.hwnd,
                 "explorer.exe",

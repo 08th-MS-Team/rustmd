@@ -81,6 +81,42 @@ impl MainWindow {
     }
 
     /// Returns the tab id, or 0 when the file could not be opened (or is opened when the page is ready).
+    /// A click on a link in the preview: a web page opens in the default browser, a document in a tab. Anything
+    /// else (programs and other files among them) is not opened; the status bar says why.
+    pub(super) fn open_link(&mut self, tab_id: i32, href: &str) {
+        if is_external_web_url(href) {
+            shell_open(self.hwnd, href, None);
+            return;
+        }
+        let Some(doc) = self.find(tab_id) else {
+            return;
+        };
+        let target = decode_link_path(href);
+        if target.is_empty() || target.contains(':') {
+            self.set_status_message(&load_string(IDS_STATUS_LINK_UNSUPPORTED, &[href]));
+            return;
+        }
+        if doc.path.is_empty() {
+            self.set_status_message(&load_string(IDS_STATUS_LINK_UNTITLED, &[&target]));
+            return;
+        }
+        let path = full_path(&format!("{}\\{target}", folder_of(&doc.path)));
+        if !exists(&path) {
+            self.set_status_message(&load_string(IDS_STATUS_LINK_MISSING, &[&path]));
+            return;
+        }
+        if !has_document_extension(&self.config.settings, &target) {
+            self.set_status_message(&load_string(IDS_STATUS_LINK_UNSUPPORTED, &[&target]));
+            return;
+        }
+        let id = self.open_path(&path, OpenOptions::default());
+        let fragment = href.split_once('#').map_or("", |(_, f)| f);
+        if id != 0 && !fragment.is_empty() {
+            self.send_event("link.jump", &json!({"tabId": id, "fragment": fragment}));
+        }
+    }
+
+    /// Returns the tab id, or 0 when the file could not be opened.
     pub(super) fn open_path(&mut self, path: &str, options: OpenOptions) -> i32 {
         let full = full_path(path);
         if !self.web_ready {
@@ -510,7 +546,6 @@ impl MainWindow {
         self.checking_files = false;
     }
 
-    /// Reads the file again; with `encoding`, decodes it that way instead of detecting the encoding.
     /// Some bytes were invalid in the encoding and were replaced (design doc 6.9): said in the status bar;
     /// saving asks first.
     fn note_damaged(&mut self, path: &str, format: &TextFormat) {
@@ -625,6 +660,7 @@ impl MainWindow {
         if !self.close_queue.is_empty() {
             self.abort_close();
         }
+        // A PDF export that was running is gone with its view; the next one creates a new view.
         self.print_view.close();
         self.print_preview.close();
         self.web.close();

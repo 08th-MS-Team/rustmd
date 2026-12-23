@@ -118,6 +118,10 @@ pub const IDS_MENU_HEADING: u32 = 109;
 pub const IDS_CONFIRM_OVERWRITE: u32 = 110;
 pub const IDS_ERR_RECENT_UNREACHABLE: u32 = 111;
 pub const IDS_STATUS_SESSION_MISSED: u32 = 112;
+pub const IDS_STATUS_LINK_MISSING: u32 = 113;
+pub const IDS_STATUS_LINK_UNSUPPORTED: u32 = 114;
+pub const IDS_STATUS_LINK_UNTITLED: u32 = 115;
+pub const IDS_STATUS_COPY_FAILED: u32 = 116;
 
 // Settings dialog (design doc 4.1).
 pub const IDD_SETTINGS: u32 = 200;

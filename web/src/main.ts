@@ -26,7 +26,7 @@ import { RenderFailures } from './preview/recovery';
 import { RenderScheduler } from './preview/scheduler';
 import { ScrollSync } from './preview/sync';
 import type { Heading, RenderError, RenderResult, WorkerRequest } from './protocol';
-import { headingId } from './slug';
+import { fragmentId, headingId } from './slug';
 import { applyTheme, type ThemeParams } from './theme/theme';
 import { hiddenPane, runsIn, VIEW_MODES, ViewMode, type Pane } from './view-mode';
 import { WheelSteps } from './wheel-zoom';
@@ -495,16 +495,35 @@ async function main(): Promise<void> {
 
   /** Heading line the hidden preview was sent to (outline jump): applied once it is shown, if sync is off. */
   let previewJump: { tabId: number; line: number } | undefined;
-  bridge.onEvent<{ tabId: number; line: number }>('outline.jump', (p) => {
-    const tab = tabs.get(p.tabId);
-    if (!tab || p.tabId !== editor.activeTab) return;
+  const jumpToLine = (tab: Tab, line: number) => {
     // Both panes go to the heading, whether scroll sync is on or not. A hidden pane goes there once it is shown
     // (the editor keeps the line itself; see setMode).
     sync.suppress();
-    editor.goToLine(p.line);
-    if (hiddenPane(view.mode) === 'preview') previewJump = { tabId: p.tabId, line: p.line };
-    else tab.preview.scrollToLine(p.line, true);
+    editor.goToLine(line);
+    if (hiddenPane(view.mode) === 'preview') previewJump = { tabId: tab.id, line };
+    else tab.preview.scrollToLine(line, true);
     focusDocument();
+  };
+  bridge.onEvent<{ tabId: number; line: number }>('outline.jump', (p) => {
+    const tab = tabs.get(p.tabId);
+    if (tab && p.tabId === editor.activeTab) jumpToLine(tab, p.line);
+  });
+  // A link to a place in another document ("notes.md#heading"): the host has opened the document. Its headings
+  // are known once it is rendered.
+  bridge.onEvent<{ tabId: number; fragment: string }>('link.jump', (p) => {
+    const tab = tabs.get(p.tabId);
+    if (!tab) return;
+    const id = fragmentId(p.fragment);
+    void tab.scheduler.whenIdle().then(() => {
+      if (tabs.get(p.tabId) !== tab || p.tabId !== editor.activeTab) return;
+      const heading = tab.headings.find((h) => headingId(h) === id);
+      if (heading) {
+        jumpToLine(tab, heading.line);
+        return;
+      }
+      const target = tab.preview.elementById(id);
+      if (target) tab.preview.scrollToElement(target);
+    });
   });
 
   // Zoom (design doc 6.10): editor and preview separately. The commands act on the pane used last; Ctrl+wheel on
@@ -698,14 +717,8 @@ async function main(): Promise<void> {
     const href = a.getAttribute('href') ?? '';
     if (href.startsWith('#')) {
       // In-document link (heading id or footnote).
-      let id = href.slice(1);
-      try {
-        id = decodeURIComponent(id);
-      } catch {
-        /* keep as is */
-      }
       const preview = active()?.preview;
-      const target = preview?.elementById(id);
+      const target = preview?.elementById(fragmentId(href.slice(1)));
       if (preview && target) preview.scrollToElement(target);
       return;
     }

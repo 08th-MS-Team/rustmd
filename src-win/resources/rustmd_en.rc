@@ -104,6 +104,10 @@ BEGIN
     IDS_CONFIRM_OVERWRITE """%1"" was changed by another app. Saving now discards those changes. Overwrite the file?"
     IDS_ERR_RECENT_UNREACHABLE "The file could not be opened because its drive or shared folder is not available.\n%1"
     IDS_STATUS_SESSION_MISSED "Some files could not be opened (rustmd tries again at the next start): %1"
+    IDS_STATUS_LINK_MISSING "The linked file was not found: %1"
+    IDS_STATUS_LINK_UNSUPPORTED "This link cannot be opened (only web pages and Markdown documents can): %1"
+    IDS_STATUS_LINK_UNTITLED "Save the document first to open this link: %1"
+    IDS_STATUS_COPY_FAILED "Could not copy to the clipboard: %1"
 END
 
 STRINGTABLE

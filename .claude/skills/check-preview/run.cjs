@@ -421,6 +421,13 @@ const scenarios = {
       }
     }
     await ev('config.apply', { preview: { syncScroll: true } });
+    // A link to a heading of another document: the host sends the jump right behind doc.open, before the render.
+    await open(page, bigDoc(50), 2);
+    await ev('link.jump', { tabId: 2, fragment: encodeURIComponent('節-101') });
+    await page.waitForFunction(() => { const c = window.__sent.filter((x) => x.method === 'outline.current').pop()?.params; return c?.tabId === 2 && c.index === 100; }, null, { timeout: 5000 });
+    await page.waitForTimeout(400);
+    const l = await where('節 101');
+    if (Math.abs(l.preview) > 40 || !l.cursorShown) throw new Error(`link.jump: ${JSON.stringify(l)}`);
     return {};
   },
   async session(page) {

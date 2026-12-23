@@ -109,6 +109,10 @@ BEGIN
     IDS_CONFIRM_OVERWRITE "「%1」は他のアプリで変更されています。このまま保存すると、その変更は失われます。上書きしますか？"
     IDS_ERR_RECENT_UNREACHABLE "ドライブまたは共有フォルダが見つからないため、開けませんでした。\n%1"
     IDS_STATUS_SESSION_MISSED "開けなかったファイルがあります（次に起動したときにもう一度開きます）: %1"
+    IDS_STATUS_LINK_MISSING "リンク先のファイルが見つかりません: %1"
+    IDS_STATUS_LINK_UNSUPPORTED "このリンクは開けません（開けるのは Web ページと Markdown 文書です）: %1"
+    IDS_STATUS_LINK_UNTITLED "文書を保存すると、このリンクを開けるようになります: %1"
+    IDS_STATUS_COPY_FAILED "クリップボードにコピーできませんでした: %1"
 END
 
 STRINGTABLE

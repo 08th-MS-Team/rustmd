@@ -157,26 +157,8 @@ impl MainWindow {
                 }
             }
             "link.open" => {
-                let Some(href) = str_of(p, "href") else {
-                    return;
-                };
-                if is_external_web_url(href) {
-                    shell_open(self.hwnd, href, None);
-                } else if let Some(doc) = self.find(tab_id) {
-                    if doc.path.is_empty() || href.contains(':') {
-                        return;
-                    }
-                    // Relative link to another document: open it in a tab.
-                    let target = decode_link_path(href);
-                    if !target.is_empty() && has_document_extension(&self.config.settings, &target)
-                    {
-                        let dir =
-                            &doc.path[..doc.path.rfind(['\\', '/']).unwrap_or(doc.path.len())];
-                        let path = full_path(&format!("{dir}\\{target}"));
-                        if exists(&path) {
-                            self.open_path(&path, OpenOptions::default());
-                        }
-                    }
+                if let Some(href) = str_of(p, "href") {
+                    self.open_link(tab_id, href);
                 }
             }
             "outline.changed" => {

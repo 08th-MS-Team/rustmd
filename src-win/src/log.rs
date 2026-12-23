@@ -90,8 +90,8 @@ pub fn mark(name: &str) {
 }
 
 /// While the log is on, writes serious exceptions (access violation, stack overflow, ...) with the stack
-/// to the log before the process ends. The Rust port has not been run on Windows by its author yet; this
-/// tells where a crash happens without a debugger (the .pdb next to the exe names the functions).
+/// to the log before the process ends. It tells where a crash happened on a machine without a debugger (the
+/// .pdb next to the exe names the functions).
 pub fn install_crash_log() {
     use std::sync::Once;
     use windows::Win32::System::Diagnostics::Debug::AddVectoredExceptionHandler;
