@@ -24,8 +24,15 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+      # Saved by the web job of ci.yml on main (see the note there).
+      - id: keys
+        run: bash ../tools/cache-keys.sh npm >> "$GITHUB_OUTPUT"
+      - name: Restore the npm cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ steps.keys.outputs.npm }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && format('npm-{0}-', runner.os) || '' }}
       - run: npm ci --no-audit --no-fund
       - run: npm run format:check
 
