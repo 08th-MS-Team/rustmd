@@ -323,3 +323,11 @@ fn sidebar_view_round_trips_and_rejects_unknown_values() {
     assert!(!load_settings(&ini, Some(&mut warnings)).sidebar_files);
     assert_eq!(warnings, vec!["[Window] SidebarView".to_owned()]);
 }
+
+#[test]
+fn zoom_is_kept_within_the_levels() {
+    assert_eq!(
+        [0, 50, 110, 300, i64::MAX].map(clamp_zoom),
+        [50, 50, 110, 300, 300]
+    );
+}
