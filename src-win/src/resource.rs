@@ -99,6 +99,10 @@ pub const IDS_ERR_OPEN_IN_OTHER_TAB: u32 = 90;
 pub const IDS_STATUS_RELOAD_FAILED: u32 = 91;
 pub const IDS_WARN_DAMAGED: u32 = 92;
 pub const IDS_STATUS_DAMAGED: u32 = 93;
+pub const IDS_STATUS_SETTINGS_UNREADABLE: u32 = 94;
+pub const IDS_ASK_RECOVER: u32 = 95;
+pub const IDS_WARN_RECOVER_CLOSED: u32 = 96;
+pub const IDS_STATUS_SESSION_UNREADABLE: u32 = 97;
 
 // Menu bar popups.
 pub const IDS_MENU_FILE: u32 = 100;
@@ -111,6 +115,13 @@ pub const IDS_MENU_RECENT: u32 = 106;
 pub const IDS_MENU_REOPEN: u32 = 107;
 pub const IDS_MENU_ASSOC: u32 = 108;
 pub const IDS_MENU_HEADING: u32 = 109;
+pub const IDS_CONFIRM_OVERWRITE: u32 = 110;
+pub const IDS_ERR_RECENT_UNREACHABLE: u32 = 111;
+pub const IDS_STATUS_SESSION_MISSED: u32 = 112;
+pub const IDS_STATUS_LINK_MISSING: u32 = 113;
+pub const IDS_STATUS_LINK_UNSUPPORTED: u32 = 114;
+pub const IDS_STATUS_LINK_UNTITLED: u32 = 115;
+pub const IDS_STATUS_COPY_FAILED: u32 = 116;
 
 // Settings dialog (design doc 4.1).
 pub const IDD_SETTINGS: u32 = 200;

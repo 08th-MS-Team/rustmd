@@ -4,37 +4,50 @@ use super::*;
 
 /// Puts a copy of `data` on the open clipboard. The memory is owned here until SetClipboardData
 /// succeeds; after that the clipboard owns it and it must not be freed.
-pub(super) fn put_clipboard_data(format: u32, data: &[u8]) {
+fn put_clipboard_data(format: u32, data: &[u8]) -> windows::core::Result<()> {
     unsafe {
-        let Ok(memory) = GlobalAlloc(GMEM_MOVEABLE, data.len()) else {
-            return;
-        };
+        let memory = GlobalAlloc(GMEM_MOVEABLE, data.len())?;
         let p = GlobalLock(memory);
         if p.is_null() {
+            let error = windows::core::Error::from_thread();
             let _ = GlobalFree(Some(memory));
-            return;
+            return Err(error);
         }
         std::ptr::copy_nonoverlapping(data.as_ptr(), p as *mut u8, data.len());
         let _ = GlobalUnlock(memory);
-        if SetClipboardData(format, Some(windows::Win32::Foundation::HANDLE(memory.0))).is_err() {
+        let handle = windows::Win32::Foundation::HANDLE(memory.0);
+        if let Err(error) = SetClipboardData(format, Some(handle)) {
             let _ = GlobalFree(Some(memory));
+            return Err(error);
         }
+        Ok(())
+    }
+}
+
+/// Replaces the content of the clipboard with these formats. Another program (a clipboard manager, a remote
+/// desktop) may have it open for a moment: tried again for up to 0.2 seconds.
+pub(super) fn set_clipboard(owner: HWND, formats: &[(u32, Vec<u8>)]) -> windows::core::Result<()> {
+    const TRIES: u32 = 10;
+    unsafe {
+        let mut tries = 1;
+        while let Err(error) = OpenClipboard(Some(owner)) {
+            if tries == TRIES {
+                return Err(error);
+            }
+            tries += 1;
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let mut result = EmptyClipboard();
+        for (format, data) in formats {
+            result = result.and_then(|()| put_clipboard_data(*format, data));
+        }
+        let _ = CloseClipboard();
+        result
     }
 }
 
 pub(super) fn utf16_bytes_with_nul(text: &str) -> Vec<u8> {
     wide(text).iter().flat_map(|c| c.to_le_bytes()).collect()
-}
-
-pub(super) fn copy_to_clipboard(owner: HWND, text: &str) {
-    unsafe {
-        if OpenClipboard(Some(owner)).is_err() {
-            return;
-        }
-        let _ = EmptyClipboard();
-        put_clipboard_data(CF_UNICODETEXT.0 as u32, &utf16_bytes_with_nul(text));
-        let _ = CloseClipboard();
-    }
 }
 
 pub(super) fn shell_open(owner: HWND, file: &str, args: Option<&str>) {

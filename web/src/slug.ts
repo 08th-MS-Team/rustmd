@@ -13,3 +13,12 @@ export function slugify(text: string): string {
 export function headingId(h: { text: string; id?: string }): string {
   return h.id ?? slugify(h.text);
 }
+
+/** The id a link's fragment (the part after "#") stands for. */
+export function fragmentId(fragment: string): string {
+  try {
+    return decodeURIComponent(fragment);
+  } catch {
+    return fragment; // a "%" that is not an escape
+  }
+}

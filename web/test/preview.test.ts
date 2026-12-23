@@ -112,6 +112,21 @@ describe('Preview', () => {
     expect(p.root.querySelector('.preview-notice')).toBeNull();
   });
 
+  it('looks relative images up again when the document moves to another folder', () => {
+    const p = new Preview(document.createElement('div'));
+    const base = 'https://doc.rustmd/1/';
+    const src = () => p.root.querySelector('img')!.getAttribute('src');
+    apply(p, result(0, 0, ['<p><img src="img/a.png"></p>']));
+    expect(src()).toBeNull(); // untitled: nothing to resolve against
+    p.setBaseUrl(base);
+    expect(src()).toBe(`${base}img/a.png`);
+    // The base is the same for every folder: only a new address makes the browser ask again.
+    p.setBaseUrl(base);
+    expect(src()).toBe(`${base}img/a.png?folder=1`);
+    p.setBaseUrl(base);
+    expect(src()).toBe(`${base}img/a.png?folder=2`);
+  });
+
   it('abandons a sliced apply when cleared', async () => {
     const p = new Preview(document.createElement('div'));
     let done = false;
