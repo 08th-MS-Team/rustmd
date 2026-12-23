@@ -117,6 +117,20 @@ impl MainWindow {
             log::write("auto save skipped: the file was changed by another program");
             return;
         }
+        // The regular check asks about it too, but it may not have come round yet.
+        let changed = self
+            .find(save.doc_id)
+            .is_some_and(|d| same_path(&d.path, &save.path) && changed_on_disk(d));
+        if changed {
+            reentrant(self);
+            let text = load_string(IDS_CONFIRM_OVERWRITE, &[&save.path]);
+            if message_box(self.hwnd, &text, MB_OKCANCEL | MB_ICONWARNING) != IDOK {
+                if save.resume_close {
+                    self.abort_close();
+                }
+                return;
+            }
+        }
         // Bytes replaced when the file was read (design doc 6.9) are lost by writing it: same rule as `lossy`.
         let damaged = format.damaged
             && !save.path.is_empty()
@@ -159,7 +173,7 @@ impl MainWindow {
         let Some(doc) = self.find_mut(save.doc_id) else {
             return;
         };
-        let was_untitled = doc.path.is_empty();
+        let moved = !same_path(&folder_of(&doc.path), &folder_of(&save.path));
         doc.path = save.path.clone();
         // What is on disk now is exactly the editor's text.
         doc.format.damaged = false;
@@ -180,8 +194,8 @@ impl MainWindow {
             saved["rev"] = json!(rev);
         }
         self.send_event("doc.saved", &saved);
-        // Relative images can be resolved now that the document has a folder.
-        if was_untitled {
+        // Relative images are looked up in the document's folder, which is another one now.
+        if moved {
             self.send_event(
                 "doc.baseUrl",
                 &json!({"tabId": save.doc_id, "baseUrl": doc_base_url(save.doc_id)}),
@@ -216,17 +230,35 @@ impl MainWindow {
         };
         let restore_untitled = self.config.settings.restore_untitled;
         let mut active_id = 0;
+        // Drives and shares that are not there: asked once, because a share can take long to answer.
+        let mut gone: Vec<String> = Vec::new();
         for (i, tab) in session.tabs.iter().enumerate() {
+            let root = root_of(&tab.path);
+            if gone.contains(&root) {
+                self.miss_tab(i, tab);
+                continue;
+            }
             let mut options = OpenOptions {
                 cursor: tab.cursor,
                 scroll: tab.scroll,
                 activate: false,
-                quiet: true, // files deleted or moved since are skipped silently
+                quiet: true, // files deleted or moved since are skipped silently (see below)
                 ..OpenOptions::default()
             };
             let mut id = 0;
             if !tab.path.is_empty() {
                 id = self.open_path(&tab.path, options);
+                if id == 0 {
+                    // Kept for the next start when the file may come back: it is there but cannot be read now,
+                    // or its drive or share is not there.
+                    let unreachable = !exists(&tab.path) && !exists(&root);
+                    if unreachable {
+                        gone.push(root);
+                    }
+                    if unreachable || exists(&tab.path) {
+                        self.miss_tab(i, tab);
+                    }
+                }
             } else if let (Some(text), true) = (&tab.text, restore_untitled) {
                 options.dirty = !text.is_empty();
                 let format = self.config.settings.default_format;
@@ -243,6 +275,25 @@ impl MainWindow {
         }
         if active_id != 0 {
             self.activate(active_id);
+        }
+        if !self.missed_tabs.is_empty() {
+            let names: Vec<&str> = self
+                .missed_tabs
+                .iter()
+                .map(|(_, t)| file_name(&t.path))
+                .collect();
+            let text = load_string(IDS_STATUS_SESSION_MISSED, &[&names.join(", ")]);
+            self.set_status_message(&text);
+        }
+    }
+
+    /// Keeps a tab whose file could not be opened for the next start, but not for ever.
+    fn miss_tab(&mut self, index: usize, tab: &SessionTab) {
+        log::write(&format!("session: not opened: {}", tab.path));
+        if tab.missed < MAX_MISSED {
+            let mut tab = tab.clone();
+            tab.missed += 1;
+            self.missed_tabs.push((index, tab));
         }
     }
 
@@ -354,6 +405,13 @@ impl MainWindow {
                 }
                 session.tabs.push(tab);
             }
+            let missed: Vec<(usize, SessionTab)> = self
+                .missed_tabs
+                .iter()
+                .filter(|(_, t)| !self.docs.iter().any(|d| same_path(&d.path, &t.path)))
+                .cloned()
+                .collect();
+            session.put_back(&missed);
             if let Err(error) = write_file_atomic(
                 &self.session_path(),
                 serialize_session(&session).as_bytes(),

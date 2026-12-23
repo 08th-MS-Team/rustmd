@@ -111,6 +111,9 @@ pub const IDS_MENU_RECENT: u32 = 106;
 pub const IDS_MENU_REOPEN: u32 = 107;
 pub const IDS_MENU_ASSOC: u32 = 108;
 pub const IDS_MENU_HEADING: u32 = 109;
+pub const IDS_CONFIRM_OVERWRITE: u32 = 110;
+pub const IDS_ERR_RECENT_UNREACHABLE: u32 = 111;
+pub const IDS_STATUS_SESSION_MISSED: u32 = 112;
 
 // Settings dialog (design doc 4.1).
 pub const IDD_SETTINGS: u32 = 200;

@@ -20,6 +20,7 @@ use rustmd_core::clipboard_html::make_clipboard_html;
 use rustmd_core::closed_tabs::ClosedTabs;
 use rustmd_core::doc_files::{resolve_doc_path, sort_entries, DirEntryInfo, MAX_EXISTS_PATHS};
 use rustmd_core::file_change::{classify_change, ExternalChange, FileStamp};
+use rustmd_core::file_tree::folder_of;
 use rustmd_core::ini::IniFile;
 use rustmd_core::keymap::{find_command, CommandTarget, KeyChord};
 use rustmd_core::menu::{menu_layout, Menu, MenuItem, Submenu};
@@ -30,7 +31,7 @@ use rustmd_core::paste_image::{
     MAX_PASTE_IMAGE_BYTES,
 };
 use rustmd_core::path_util::{decode_link_path, file_name, markdown_link_for, parent_directory};
-use rustmd_core::session::{parse_session, serialize_session, Session, SessionTab};
+use rustmd_core::session::{parse_session, serialize_session, Session, SessionTab, MAX_MISSED};
 use rustmd_core::settings::{
     add_recent_file, has_document_extension, has_image_extension, page_setup, remove_recent_file,
     view_mode_name, web_config, ViewMode, MAX_RECENT_FILES,
@@ -369,6 +370,8 @@ pub struct MainWindow {
     /// The page was ready at least once, so the documents of the last session have been opened again.
     /// Until then session.json is left alone: writing it would replace the last session with nothing.
     session_loaded: bool,
+    /// Tabs of the last session whose file could not be opened, with their place: written back to session.json.
+    missed_tabs: Vec<(usize, SessionTab)>,
     /// Errors raised inside a WebView2 event handler, shown from the message loop (MSG_SHOW_ERRORS): a message box
     /// there would run a nested loop inside the event.
     deferred_errors: Vec<String>,
@@ -422,6 +425,7 @@ impl MainWindow {
             checking_files: false,
             recovering: false,
             session_loaded: false,
+            missed_tabs: Vec::new(),
             deferred_errors: Vec::new(),
             crash_times: VecDeque::new(),
             last_file_check: 0,

@@ -252,6 +252,11 @@ impl MainWindow {
             return;
         };
         if !exists(&path) {
+            if !exists(&root_of(&path)) {
+                // A drive that is not plugged in, a share that is not connected: the file may still be there.
+                self.show_error(&load_string(IDS_ERR_RECENT_UNREACHABLE, &[&path]));
+                return;
+            }
             self.show_error(&load_string(IDS_ERR_RECENT_MISSING, &[&path]));
             remove_recent_file(&mut self.config.settings.recent_files, &path);
             return;
