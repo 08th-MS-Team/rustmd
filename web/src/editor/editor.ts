@@ -3,7 +3,7 @@
 import { completionKeymap } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, selectAll, undo } from '@codemirror/commands';
 import { bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language';
-import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search';
+import { getSearchQuery, highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search';
 import { Compartment, EditorState, type Extension, type StateEffect, Text } from '@codemirror/state';
 import {
   drawSelection,
@@ -33,6 +33,8 @@ export interface EditorCallbacks {
   onDirtyChanged(tabId: number, dirty: boolean): void;
   /** Cursor / selection of the active tab moved. */
   onSelectionChanged(): void;
+  /** Anchor ids of the active tab's headings, for completing `](#`. */
+  headingIds?(): string[];
 }
 
 export interface EditorConfig {
@@ -134,7 +136,7 @@ export class Editor {
       syntaxHighlighting(markdownHighlight),
       editorColors,
       markdownWithLinkPaste(),
-      markdownCompletion(),
+      markdownCompletion(() => callbacks.headingIds?.() ?? []),
       keymap.of([
         ...completionKeymap,
         ...defaultKeymap,
@@ -407,9 +409,17 @@ export class Editor {
         redo(view);
         break;
       case 'Find':
-      case 'Replace':
         openSearchPanel(view);
         return true; // focus stays in the search panel
+      case 'Replace':
+        openSearchPanel(view);
+        // Something to search for is there (the selected text, or the last search): go on with the replacement.
+        if (getSearchQuery(view.state).search) {
+          const field = view.dom.querySelector<HTMLInputElement>('.cm-search input[name="replace"]');
+          field?.focus();
+          field?.select();
+        }
+        return true;
       case 'SelectAll':
         selectAll(view);
         break;

@@ -10,14 +10,19 @@ impl MainWindow {
             return;
         }
         unsafe {
-            for id in [
+            let grayed = [
                 CMD_FILE_RELOAD,
                 CMD_REOPEN_UTF8,
                 CMD_REOPEN_UTF16LE,
                 CMD_REOPEN_UTF16BE,
                 CMD_REOPEN_SJIS,
                 CMD_TAB_REOPEN,
-            ] {
+            ];
+            let editing = all_commands().iter().map(|c| c.id);
+            for id in grayed
+                .into_iter()
+                .chain(editing.filter(|&id| needs_visible_editor(id)))
+            {
                 let enabled = self.command_enabled(id);
                 let _ = EnableMenuItem(
                     menu,
@@ -77,8 +82,8 @@ impl MainWindow {
         ]
     }
 
-    /// Whether a command can run now; the menu grays the reload items and "reopen closed tab" with it, and
-    /// the command palette dims every command it refuses.
+    /// Whether a command can run now; the menu grays the reload items, "reopen closed tab" and the editing
+    /// commands with it, and the command palette dims every command it refuses.
     pub(super) fn command_enabled(&self, id: i32) -> bool {
         let has_file = self.active_document().is_some_and(|d| !d.path.is_empty());
         match id {
@@ -87,6 +92,11 @@ impl MainWindow {
             CMD_TAB_REOPEN => !self.closed_tabs.is_empty(),
             _ if (CMD_TAB_1..=CMD_TAB_9).contains(&id) => {
                 ((id - CMD_TAB_1) as usize) < self.docs.len()
+            }
+            _ if needs_visible_editor(id)
+                && self.config.settings.view_mode == ViewMode::PreviewOnly =>
+            {
+                false
             }
             _ => {
                 !find_command(id).is_some_and(|c| c.target == CommandTarget::Editor)
