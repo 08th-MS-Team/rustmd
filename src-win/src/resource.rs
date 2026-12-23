@@ -111,6 +111,10 @@ pub const IDS_MENU_RECENT: u32 = 106;
 pub const IDS_MENU_REOPEN: u32 = 107;
 pub const IDS_MENU_ASSOC: u32 = 108;
 pub const IDS_MENU_HEADING: u32 = 109;
+pub const IDS_STATUS_LINK_MISSING: u32 = 113;
+pub const IDS_STATUS_LINK_UNSUPPORTED: u32 = 114;
+pub const IDS_STATUS_LINK_UNTITLED: u32 = 115;
+pub const IDS_STATUS_COPY_FAILED: u32 = 116;
 
 // Settings dialog (design doc 4.1).
 pub const IDD_SETTINGS: u32 = 200;

@@ -97,6 +97,10 @@ BEGIN
     IDS_CONFIRM_RELOAD_COMMAND "Reload ""%1"" from the file?\n\nUnsaved edits will be lost (Undo brings them back)."
     IDS_WARN_DAMAGED "This file has bytes that are not valid in the encoding it was read with (%1); they are shown replaced. Saving over the file loses the original bytes of those parts. Save?\n\nIf the encoding is wrong, choose another with Reopen with encoding.\n%2"
     IDS_STATUS_DAMAGED "Invalid bytes for the encoding (%1) were replaced when opening; saving over the file asks first: %2"
+    IDS_STATUS_LINK_MISSING "The linked file was not found: %1"
+    IDS_STATUS_LINK_UNSUPPORTED "This link cannot be opened (only web pages and Markdown documents can): %1"
+    IDS_STATUS_LINK_UNTITLED "Save the document first to open this link: %1"
+    IDS_STATUS_COPY_FAILED "Could not copy to the clipboard: %1"
 END
 
 STRINGTABLE

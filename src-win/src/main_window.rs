@@ -20,6 +20,7 @@ use rustmd_core::clipboard_html::make_clipboard_html;
 use rustmd_core::closed_tabs::ClosedTabs;
 use rustmd_core::doc_files::{resolve_doc_path, sort_entries, DirEntryInfo, MAX_EXISTS_PATHS};
 use rustmd_core::file_change::{classify_change, ExternalChange, FileStamp};
+use rustmd_core::file_tree::folder_of;
 use rustmd_core::ini::IniFile;
 use rustmd_core::keymap::{find_command, CommandTarget, KeyChord};
 use rustmd_core::menu::{menu_layout, Menu, MenuItem, Submenu};
@@ -1313,22 +1314,6 @@ impl MainWindow {
             let _ = DestroyWindow(self.hwnd);
         }
     }
-
-    // --- Documents ---------------------------------------------------------------------------------
-
-    // --- Session ------------------------------------------------------------------------------------
-
-    // --- External changes (design doc 6.9) ---------------------------------------------------------
-
-    // --- Recovery after a WebView2 crash (design doc 11) -------------------------------------------
-
-    // --- Auto save / recent files / association ------------------------------------------------------
-
-    // --- Settings dialog / about -------------------------------------------------------------------
-
-    // --- Export / print (design doc 6.8) -------------------------------------------------------------
-
-    // --- UI state ----------------------------------------------------------------------------------
 
     fn sidebar_width_px(&self) -> i32 {
         scale(self.config.settings.sidebar_width, self.dpi())

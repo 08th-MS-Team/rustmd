@@ -303,6 +303,16 @@ impl MainWindow {
         }
     }
 
+    /// Puts data on the clipboard; a failure is said in the status bar.
+    pub(super) fn copy(&mut self, formats: &[(u32, Vec<u8>)]) -> bool {
+        let result = set_clipboard(self.hwnd, formats);
+        if let Err(error) = &result {
+            let reason = error_message(error.code().0 as u32);
+            self.set_status_message(&load_string(IDS_STATUS_COPY_FAILED, &[&reason]));
+        }
+        result.is_ok()
+    }
+
     pub(super) fn copy_as_html(&mut self) {
         let Some(doc) = self.active_document() else {
             return;
@@ -316,21 +326,21 @@ impl MainWindow {
             json!({"tabId": id, "fragment": true, "images": "embed"}),
             Box::new(|this, response| {
                 let Some(html) = str_of(&response.data, "html").filter(|_| !response.failed) else {
+                    let text = load_string(IDS_STATUS_COPY_FAILED, &[&response.error]);
+                    this.set_status_message(&text);
                     return;
                 };
-                unsafe {
-                    if OpenClipboard(Some(this.hwnd)).is_err() {
-                        return;
-                    }
-                    let _ = EmptyClipboard();
-                    let mut cf_html = make_clipboard_html(html).into_bytes();
-                    cf_html.push(0);
-                    put_clipboard_data(RegisterClipboardFormatW(w!("HTML Format")), &cf_html);
-                    let plain = apply_eol(str_of(&response.data, "text").unwrap_or(""), Eol::CRLF);
-                    put_clipboard_data(CF_UNICODETEXT.0 as u32, &utf16_bytes_with_nul(&plain));
-                    let _ = CloseClipboard();
+                let mut cf_html = make_clipboard_html(html).into_bytes();
+                cf_html.push(0);
+                let html_format = unsafe { RegisterClipboardFormatW(w!("HTML Format")) };
+                let plain = apply_eol(str_of(&response.data, "text").unwrap_or(""), Eol::CRLF);
+                let formats = [
+                    (html_format, cf_html),
+                    (CF_UNICODETEXT.0 as u32, utf16_bytes_with_nul(&plain)),
+                ];
+                if this.copy(&formats) {
+                    this.set_status_message(&s(IDS_STATUS_COPIED));
                 }
-                this.set_status_message(&s(IDS_STATUS_COPIED));
             }),
         );
     }
