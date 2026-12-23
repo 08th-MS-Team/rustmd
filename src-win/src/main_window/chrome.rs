@@ -693,6 +693,11 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
             .map(|d| tab_bar::Item {
                 id: d.id,
                 title: self.title_of(d),
+                tip: if d.path.is_empty() {
+                    self.title_of(d)
+                } else {
+                    d.path.clone()
+                },
                 dirty: d.dirty,
             })
             .collect();
