@@ -92,7 +92,7 @@ use crate::assets::{find_resource_data, NOTICES_RESOURCE, WEBVIEW2_LICENSE_RESOU
 use crate::dark_menu::{handle_dark_menu_bar, set_dark_popup_menus};
 use crate::dialogs::{show_file_dialog, FileKind};
 use crate::export_dialog::{show_export_dialog, ExportKind};
-use crate::file_io::{file_stamp, read_file, write_file_atomic, Win32LegacyCodec};
+use crate::file_io::{file_stamp, read_file, read_text, write_file_atomic, Win32LegacyCodec};
 use crate::file_tree::read_folder;
 use crate::log;
 use crate::print_preview::PrintPreviewWindow;

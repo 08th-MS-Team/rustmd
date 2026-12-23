@@ -599,10 +599,13 @@ M5 時点の計測（`check-preview`、Linux のヘッドレス Chromium。実�
   `GetPrivateProfileString` は UTF-8 非対応のため、独自の軽量パーサを実装する。
 - 書き戻し時はコメント・未知キー・キー順を保持する。
 - 存在しない場合は既定値で起動し、終了時に生成（既定値はコメント付きで出力）。
+- ファイルはあるのに読めない場合（ほかのプログラムが開いているなど）は、0.2 秒ほど読み直しを待ち、だめなら今の設定（起動時は既定値）のまま動かしてステータスバーに出す。読めない間は書き込まない。
+- 読み込みの文字コードは文書と同じ判定（6.9）を使う（Shift_JIS や UTF-16 で保存されていても読める）。書き戻しは常に UTF-8（BOM なし）。正しくないバイト列があったときは、元のファイルを `rustmd.ini.bak` に残してから書く。テーマの INI / CSS と `CustomCss` も同じ判定で読む。
 - 「設定の再読込」でアプリ再起動なしに反映（ウィンドウ位置等の一部を除く）。
   「設定ファイルを開く」でタブに開いた `rustmd.ini` を保存した場合も、その場で再読込する。
 - ウィンドウ位置・サイズ（`[Window] X/Y/Width/Height/Maximized`）、表示モード、スプリッタ比率、各バーの表示、
   スクロール同期の状態は終了時にアプリが書き戻す。
+- 書き戻しは、書く直前にファイルを読み直し、**アプリが変えた値だけ**を重ねる（`IniFile::apply_changes`、`store_view_state_changes`）。起動中に別のエディタや 2 つ目の rustmd が書いた値は残る。同じ値を両方が変えたときはアプリの値が勝つ。最近使ったファイルは一覧ごと置き換える。設定ダイアログと書き出しの確認画面も同じで、ダイアログで変えた値と、ファイルになかった項目を書く。
 - 不正値は既定値にフォールバックし、ステータスバーに警告。
 
 ### 7.2 セクション構成
@@ -854,7 +857,7 @@ rustmd/
 2. `build.rs` が `web/dist/` の全ファイルを `.rc` の RCDATA として列挙し（`OUT_DIR/assets.rc`）、Rust 側の対応表（`OUT_DIR/assets_table.rs`）を作り、`resources/rustmd.rc`・ライセンス・マニフェストとまとめて rc.exe でコンパイルする（`embed-resource`）
    - 通常のコマンドプロンプトからは `build.cmd`（cargo が MSVC のリンカを、`embed-resource` が Windows SDK の rc.exe を探すので、開発者コマンドプロンプトは要らない）。`build.cmd --test` はテストまで実行し、CI もこれを使う。`build.cmd --arch arm64` は x64 の PC で ARM64 版をクロスビルドする（`aarch64-pc-windows-msvc`、「ARM64 用 C++ ビルドツール」が必要。WebView2 の静的ローダーは `webview2-com-sys` がアーキテクチャに合わせて選ぶ）。CI は `windows-arm64` ジョブでビルドし、PE ヘッダが ARM64 であることを確かめる（ARM64 のテストと計測は ARM64 の実機が必要なため行わない）
 3. `--release`（`opt-level = 3`、LTO、`codegen-units = 1`、`panic = "abort"`）、`+crt-static` でビルド → `target/<triple>/release/rustmd.exe` 単体
-4. GitHub Actions の `ci` ワークフローで、Web（型チェック・lint・vitest とカバレッジ）、コア（Linux、fmt・clippy・テスト、Windows ターゲットでの clippy、ライセンス表記の確認）、Windows 本体（`build.cmd --test`）を並列に検証する。npm、`node_modules`、cargo のキャッシュは `actions/cache` で再利用する。実ブラウザでのページの確認（`preview`。`check-preview` の全シナリオを Linux のヘッドレス Chromium で回し、ログとスクリーンショットを成果物に残す）も同じワークフローで走らせる。リポジトリは公開で、GitHub の通常のランナーは Windows も無料なので、PR でも Windows のジョブ（`windows`・`windows-arm64`、lint の `powershell-5`）を含めて全部走らせる。main への push、タグ（`release` が `ci` を呼ぶ）、手動実行のときも同じ。`perf-large`（約 10MB の計測）は、これに加えて `perf-scope` ジョブが要否を判定し、手動実行と、文書の読み込み・描画に関わるファイルを変えた PR と main への push のときだけ走る（6.4）。非公開に戻すと Windows の時間が 2 倍に数えられるので、そのときは `windows`・`windows-arm64`・`powershell-5`・`perf-scope` に `if: github.event_name != 'pull_request'` を足して PR から外す。push 前の確認は `just ci`（リポジトリ直下の `justfile`。CI の Linux ジョブと同じ検査）で行い、依存を変えたら `just notices` でライセンス表記を作り直す
+4. GitHub Actions の `ci` ワークフローで、Web（型チェック・lint・vitest とカバレッジ）、コア（Linux、fmt・clippy・テスト、Windows ターゲットでの clippy、ライセンス表記の確認）、Windows 本体（`build.cmd --test`）を並列に検証する。npm、`node_modules`、cargo、Playwright の Chromium のキャッシュは、保存するのは main の実行だけで、PR とタグは main のものを読むだけにする（PR やタグが保存したものはその ref しか読めず、リポジトリの上限 10GB を写しで埋める。上限を超えると、性能の基準値も含めて古いものから消える）。キーは、自分の版を除いたロックファイルと rustc の版から `tools/cache-keys.sh` が作る（版を上げるだけでは新しい組を作らない）。成果物の保存期間は、exe と計測の結果が 14 日、`check-preview` が 7 日（リリースの exe は GitHub Release にある）。実ブラウザでのページの確認（`preview`。`check-preview` の全シナリオを Linux のヘッドレス Chromium で回し、ログとスクリーンショットを成果物に残す）も同じワークフローで走らせる。リポジトリは公開で、GitHub の通常のランナーは Windows も無料なので、PR でも Windows のジョブ（`windows`・`windows-arm64`、lint の `powershell-5`）を含めて全部走らせる。main への push、タグ（`release` が `ci` を呼ぶ）、手動実行のときも同じ。`perf-large`（約 10MB の計測）は、これに加えて `perf-scope` ジョブが要否を判定し、手動実行と、文書の読み込み・描画に関わるファイルを変えた PR と main への push のときだけ走る（6.4）。非公開に戻すと Windows の時間が 2 倍に数えられるので、そのときは `windows`・`windows-arm64`・`powershell-5`・`perf-scope` に `if: github.event_name != 'pull_request'` を足して PR から外す。push 前の確認は `just ci`（リポジトリ直下の `justfile`。CI の Linux ジョブと同じ検査）で行い、依存を変えたら `just notices` でライセンス表記を作り直す
 5. `v<版>` タグの push で `release` ワークフローが `ci` を呼び、`rustmd.exe` を GitHub Release に公開する（12.3）
 
 ### 12.3 配布物
@@ -1055,6 +1058,8 @@ Rust 版での決定（日付順。同じ日の中は決めた順）：
 | 2026-12-20 | 切れたリンクの印の答え（`fs.exists`）を捨てる判定を、タブごとの世代で行う（`DocFiles`） | 世代が全タブで 1 つだったため、問い合わせ中にほかのタブの保存・再読込・閉じるが重なると、答えを捨てたうえ問い合わせ中のパスが残り、そのタブの印が付かないままになった（Issue #102） |
 | 2026-12-20 | 性能の基準値（windows ジョブと `perf-large`）を直近の 1 回の値から、main の直近 5 回の中央値に変える（`tools/perf-baseline.ps1` で履歴を保存し、`perf-report.ps1` が中央値と比べる） | ホストランナーのぶれが大きく、同じコードで 10MB の起動が 6,658〜9,906ms と動いた。遅い回が基準になると次の悪化が隠れ、速い回が基準になると変更がなくても警告が出る（Issue #105） |
 | 2026-12-21 | 版を 0.5.4 に上げる。v0.5.3 の後に main に入った PR #107〜#110 と #116（数式の多い大きな文書の PDF 出力の高速化、切れたリンクの不具合の修正、CI）を公開するため。新しい機能はないのでパッチ版を上げる |
+| 2026-12-23 | CI のキャッシュは main の実行だけが保存し、PR とタグは読むだけにする。キーから自分の版を外し、cargo のキーには rustc の版を足す（`tools/cache-keys.sh`）。成果物の保存期間を 7〜14 日にする（12.2） | キャッシュが 106 件・10.67GB で上限の 10GB を超え、性能の基準値も消える対象になっていた。多くは PR とタグが保存した同じ中身の写しと、版を上げるたびにできる新しい組だった。成果物は既定の 90 日で 455 件・626MB 残っていた（Issue #118） |
+| 2026-12-23 | `rustmd.ini` が読めないときは「ない」と区別し、上書きしない。書き戻しは、直前に読み直したファイルへアプリが変えた値だけを重ねる。UTF-8 以外の INI も文書と同じ判定で読む（7.1） | 起動時に一度読めなかっただけで、終了時に既定の見本で上書きし、コメントやキーの割り当てが消えた。起動中に別のエディタで直した値も終了時に戻り、Shift_JIS の INI は日本語が U+FFFD になって書き戻された（Issue #120） |
 | 2026-12-23 | 多重起動のミューテックスは「持っているか」で使い、ウィンドウがなくなったら放す。後から来たプロセスは、ファイルが受け取られたときだけ終わる。`app.ready` より前に頼まれたファイルと新規は控えておく（6.1） | 閉じた直後（10ms 以内）に開いたファイルは、終了処理中のウィンドウに渡されて消えた。6 個の同時起動で 10 回に 1 回ウィンドウが 2 つできた。起動直後に開いたタブは本文が空だった（Issue #122） |
 
 ## 16. 実装上の構成ルール（テスト容易性）
