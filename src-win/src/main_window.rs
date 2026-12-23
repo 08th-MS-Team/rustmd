@@ -21,7 +21,9 @@ use rustmd_core::closed_tabs::ClosedTabs;
 use rustmd_core::doc_files::{resolve_doc_path, sort_entries, DirEntryInfo, MAX_EXISTS_PATHS};
 use rustmd_core::file_change::{classify_change, ExternalChange, FileStamp};
 use rustmd_core::ini::IniFile;
-use rustmd_core::keymap::{find_command, CommandTarget, KeyChord};
+use rustmd_core::keymap::{
+    all_commands, find_command, needs_visible_editor, CommandTarget, KeyChord,
+};
 use rustmd_core::menu::{menu_layout, Menu, MenuItem, Submenu};
 use rustmd_core::outline::{parse_outline, OutlineItem};
 use rustmd_core::palette::{is_palette_command, palette_entries};
