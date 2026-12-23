@@ -58,6 +58,10 @@ impl MainWindow {
                     self.restore_session();
                 }
                 self.session_loaded = true;
+                self.sync_unsaved();
+                for orphan in std::mem::take(&mut self.orphans) {
+                    self.unsaved.take_over(orphan);
+                }
                 for path in std::mem::take(&mut self.pending_files) {
                     self.open_path(&path, OpenOptions::default());
                 }

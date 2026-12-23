@@ -682,6 +682,7 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
             })
             .collect();
         self.tabs.set_items(items, self.active_id);
+        self.sync_unsaved();
         // The file list marks the open documents and follows the active one's folder.
         let open: Vec<String> = self.docs.iter().map(|d| d.path.clone()).collect();
         let active = self

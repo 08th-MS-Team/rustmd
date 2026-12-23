@@ -40,6 +40,7 @@ use rustmd_core::text_codec::{
     TextFormat,
 };
 use rustmd_core::theme::{builtin_theme, resolve_theme, theme_json, theme_kind, ThemeKind};
+use rustmd_core::unsaved::text_hash;
 use serde_json::{json, Value};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::PrintToPdfCompletedHandler;
@@ -105,6 +106,7 @@ use crate::strings::{error_message, hex, load_string, wide};
 use crate::tab_bar::{self, x_lparam, y_lparam, TabBar};
 use crate::toolbar::Toolbar;
 use crate::ui_colors::UiColors;
+use crate::unsaved::{find_orphans, Copies, Current, Found, Orphan};
 use crate::util::{
     draw_text, equal_ignore_case, hiword, loword, makewparam, mul_div, reentrant, scale,
 };
@@ -122,6 +124,8 @@ mod chrome;
 mod documents;
 mod export;
 mod persist;
+mod recover;
+use self::recover::write_recovered;
 
 pub const WINDOW_CLASS: PCWSTR = w!("rustmd.MainWindow");
 /// WM_COPYDATA dwData for "open these files" sent by a second instance (UTF-16 paths separated by '\n').
@@ -240,6 +244,10 @@ struct Document {
     /// `rev` the snapshot was taken at.
     snapshot_rev: i32,
     snapshot_tick: u64,
+    /// Changes with every new snapshot: what `unsaved` has written is compared by it.
+    snapshot_serial: u64,
+    /// Hash of the text an untitled tab had in session.json (`UnsavedTab::origin`).
+    origin: Option<u64>,
     /// GetTickCount64 before which the external change check skips this file (its last check was slow).
     check_after: u64,
 }
@@ -265,6 +273,8 @@ impl Document {
             rev: 0,
             snapshot_rev: -1,
             snapshot_tick: 0,
+            snapshot_serial: 0,
+            origin: None,
             check_after: 0,
         }
     }
@@ -369,6 +379,15 @@ pub struct MainWindow {
     /// The page was ready at least once, so the documents of the last session have been opened again.
     /// Until then session.json is left alone: writing it would replace the last session with nothing.
     session_loaded: bool,
+    /// session.json is there but could not be read: it is kept under another name instead of being replaced.
+    session_unreadable: bool,
+    /// Copies of the unsaved text on disk, in case this run does not end normally (design doc 11).
+    unsaved: Copies,
+    next_snapshot: u64,
+    /// Unsaved tabs of a run that did not end normally, opened when the page is ready.
+    recovered: Vec<Found>,
+    /// Their files, removed once this run has its own copies.
+    orphans: Vec<Orphan>,
     /// Errors raised inside a WebView2 event handler, shown from the message loop (MSG_SHOW_ERRORS): a message box
     /// there would run a nested loop inside the event.
     deferred_errors: Vec<String>,
@@ -422,6 +441,11 @@ impl MainWindow {
             checking_files: false,
             recovering: false,
             session_loaded: false,
+            session_unreadable: false,
+            unsaved: Copies::new(unsaved_directory()),
+            next_snapshot: 0,
+            recovered: Vec::new(),
+            orphans: Vec::new(),
             deferred_errors: Vec::new(),
             crash_times: VecDeque::new(),
             last_file_check: 0,
@@ -466,6 +490,7 @@ impl MainWindow {
                 dwICC: ICC_BAR_CLASSES | ICC_WIN95_CLASSES,
             };
             let _ = InitCommonControlsEx(&controls);
+            self.find_unsaved();
 
             let icon = PCWSTR(IDI_APP as usize as *const u16);
             let wc = WNDCLASSEXW {
@@ -932,7 +957,10 @@ impl MainWindow {
                     match wparam.0 {
                         TIMER_FILE_CHECK => self.on_file_check_timer(),
                         TIMER_EXIT => self.complete_exit(None),
-                        TIMER_SNAPSHOT => self.take_snapshots(),
+                        TIMER_SNAPSHOT => {
+                            self.take_snapshots();
+                            self.sync_unsaved();
+                        }
                         TIMER_AUTO_SAVE => self.auto_save(),
                         TIMER_PRINT_VIEW => self.release_print_view(),
                         _ => {}

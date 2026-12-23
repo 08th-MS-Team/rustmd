@@ -23,6 +23,7 @@ pub mod session;
 pub mod settings;
 pub mod text_codec;
 pub mod theme;
+pub mod unsaved;
 pub mod utf;
 
 /// Application name used for file names such as `rustmd.ini`.
