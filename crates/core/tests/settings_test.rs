@@ -323,3 +323,34 @@ fn sidebar_view_round_trips_and_rejects_unknown_values() {
     assert!(!load_settings(&ini, Some(&mut warnings)).sidebar_files);
     assert_eq!(warnings, vec!["[Window] SidebarView".to_owned()]);
 }
+
+/// 終了時の書き戻しは、起動中に外部で直した値を残す
+#[test]
+fn view_state_changes_leave_values_edited_in_the_file() {
+    let before = load("[Editor]\nFontSize=14\nWordWrap=1\n[Recent]\nFile1=C:\\a.md\n");
+    let mut now = before.clone();
+    let edited = "[Editor]\nFontSize=22\nWordWrap=0 ; off\n[Recent]\nFile1=C:\\a.md\n";
+    let mut disk = IniFile::parse(edited);
+    // Nothing toggled in the app: WordWrap=0 is not turned back on, and no key is added.
+    assert!(!store_view_state_changes(&mut disk, &before, &now));
+    assert_eq!(disk.serialize(), edited.replace('\n', "\r\n"));
+
+    now.line_numbers = !now.line_numbers;
+    add_recent_file(&mut now.recent_files, "C:\\b.md");
+    assert!(store_view_state_changes(&mut disk, &before, &now));
+    let back = load(&disk.serialize());
+    assert!(!back.word_wrap);
+    assert_eq!(back.line_numbers, now.line_numbers);
+    assert_eq!(back.recent_files, ["C:\\b.md", "C:\\a.md"]);
+}
+
+/// 最近使ったファイルは、別のウィンドウが書いた一覧と混ぜずに置き換える
+#[test]
+fn view_state_changes_replace_the_recent_list_as_a_whole() {
+    let before = load("[Recent]\nFile1=a\nFile2=b\nFile3=c\n");
+    let mut now = before.clone();
+    add_recent_file(&mut now.recent_files, "b"); // b, a, c
+    let mut disk = IniFile::parse("[Recent]\nFile1=d\nFile2=a\nFile3=b\nFile4=c\n");
+    assert!(store_view_state_changes(&mut disk, &before, &now));
+    assert_eq!(load(&disk.serialize()).recent_files, ["b", "a", "c"]);
+}
