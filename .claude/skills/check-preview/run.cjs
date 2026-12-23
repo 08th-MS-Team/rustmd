@@ -87,7 +87,8 @@ const scenarios = {
     if (n < 2 || err < 1) throw new Error(`katex=${n} error=${err}`); return { katex: n };
   },
   async mermaid(page) {
-    await open(page, fixture('mermaid.md')); await page.waitForSelector('.preview .mermaid svg', { state: 'attached', timeout: 15000 });
+    // Both diagrams: they are drawn one after another, and a late second one would count as drawn again.
+    await open(page, fixture('mermaid.md')); await page.waitForFunction(() => document.querySelectorAll('.preview .mermaid svg').length === 2, null, { timeout: 15000 });
     const before = await page.evaluate(() => window.__mermaidRenders ?? -1);
     await page.locator('.cm-content').press('End'); await page.keyboard.type(' x'); await page.waitForTimeout(300);
     const after = await page.evaluate(() => window.__mermaidRenders ?? -1);
