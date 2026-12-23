@@ -1,17 +1,48 @@
 // Markdown editing commands. Pure functions from an EditorState to a transaction, so they can be unit-tested.
-import { type ChangeSpec, EditorSelection, type EditorState, type Line, type TransactionSpec } from '@codemirror/state';
+import {
+  type ChangeSpec,
+  EditorSelection,
+  type EditorState,
+  type Line,
+  type SelectionRange,
+  type TransactionSpec,
+} from '@codemirror/state';
 
 export type MarkdownCommand = (state: EditorState) => TransactionSpec | null;
+
+/** Number of characters `c` in a row at the start / at the end of `text`. */
+function leading(text: string, c: string): number {
+  let n = 0;
+  while (n < text.length && text[n] === c) n++;
+  return n;
+}
+function trailing(text: string, c: string): number {
+  let n = 0;
+  while (n < text.length && text[text.length - 1 - n] === c) n++;
+  return n;
+}
+
+/**
+ * Whether `run` marker characters on both sides include `marker`. Bold and italic share the `*`: one is italic,
+ * two are bold, three are both.
+ */
+function hasMarker(marker: string, run: number): boolean {
+  return marker === '*' ? run === 1 || run >= 3 : run >= marker.length;
+}
 
 /** Wraps the selection in `marker` (e.g. `**`), or removes the markers when they are already there. */
 export function toggleInline(marker: string): MarkdownCommand {
   const n = marker.length;
+  const c = marker[0]!;
+  /** Longest run that matters (`***`), with one more to look at. */
+  const reach = 4;
   return (state) =>
     state.changeByRange((range) => {
       const { from, to } = range;
       const inner = state.sliceDoc(from, to);
       // Markers inside the selection: **text**
-      if (inner.length >= 2 * n && inner.startsWith(marker) && inner.endsWith(marker)) {
+      const inside = Math.min(leading(inner, c), trailing(inner, c), Math.floor(inner.length / 2));
+      if (hasMarker(marker, inside)) {
         return {
           changes: [
             { from, to: from + n },
@@ -21,7 +52,9 @@ export function toggleInline(marker: string): MarkdownCommand {
         };
       }
       // Markers just outside the selection: **|text|**
-      if (state.sliceDoc(from - n, from) === marker && state.sliceDoc(to, to + n) === marker) {
+      const before = trailing(state.sliceDoc(Math.max(from - reach, 0), from), c);
+      const after = leading(state.sliceDoc(to, to + reach), c);
+      if (hasMarker(marker, Math.min(before, after))) {
         return {
           changes: [
             { from: from - n, to: from },
@@ -40,15 +73,32 @@ export function toggleInline(marker: string): MarkdownCommand {
     });
 }
 
+/** Last line of a selection. One that ends at the start of a line (whole lines selected) does not include it. */
+function lastLine(state: EditorState, range: SelectionRange): Line {
+  const line = state.doc.lineAt(range.to);
+  return !range.empty && range.to === line.from ? state.doc.line(line.number - 1) : line;
+}
+
 function selectedLines(state: EditorState): Line[] {
   const lines: Line[] = [];
   for (const range of state.selection.ranges) {
-    const last = state.doc.lineAt(range.to).number;
+    const last = lastLine(state, range).number;
     for (let i = state.doc.lineAt(range.from).number; i <= last; i++) {
       if (!lines.some((l) => l.number === i)) lines.push(state.doc.line(i));
     }
   }
   return lines;
+}
+
+/** The selected lines without the blank ones between them (a single blank line counts). */
+function selectedTextLines(state: EditorState): Line[] {
+  return selectedLines(state).filter((l, _i, all) => all.length === 1 || l.text.trim() !== '');
+}
+
+/** The changes with a cursor at the start of a line kept behind what is inserted there, so typing continues. */
+function prefixed(state: EditorState, specs: ChangeSpec[]): TransactionSpec {
+  const changes = state.changes(specs);
+  return { changes, selection: state.selection.map(changes, 1) };
 }
 
 const HEADING = /^(#{1,6})[ \t]+/;
@@ -58,12 +108,12 @@ export function setHeading(level: number): MarkdownCommand {
   const prefix = '#'.repeat(level) + ' ';
   return (state) => {
     const changes: ChangeSpec[] = [];
-    for (const line of selectedLines(state)) {
+    for (const line of selectedTextLines(state)) {
       const m = HEADING.exec(line.text);
       if (m && m[1]!.length === level) changes.push({ from: line.from, to: line.from + m[0].length });
       else changes.push({ from: line.from, to: line.from + (m ? m[0].length : 0), insert: prefix });
     }
-    return { changes };
+    return prefixed(state, changes);
   };
 }
 
@@ -88,7 +138,7 @@ function hasPrefix(kind: LineKind, text: string): boolean {
 /** Toggles a list / quote prefix on the selected lines. Other list prefixes are replaced. */
 export function toggleLinePrefix(kind: LineKind): MarkdownCommand {
   return (state) => {
-    const lines = selectedLines(state).filter((l, _i, all) => all.length === 1 || l.text.trim() !== '');
+    const lines = selectedTextLines(state);
     if (lines.length === 0) return null;
     const remove = lines.every((l) => hasPrefix(kind, l.text));
     const pattern = kind === 'quote' ? QUOTE_PREFIX : LIST_PREFIX;
@@ -105,7 +155,7 @@ export function toggleLinePrefix(kind: LineKind): MarkdownCommand {
       }
       changes.push({ from, to, insert });
     }
-    return { changes };
+    return prefixed(state, changes);
   };
 }
 
@@ -133,7 +183,7 @@ function insertFence(open: string, close: string, body: string, cursorAfterOpen:
   return (state) => {
     const range = state.selection.main;
     const first = state.doc.lineAt(range.from);
-    const last = state.doc.lineAt(range.to);
+    const last = lastLine(state, range);
     if (range.empty && first.text.trim() === '') {
       const bodyFrom = first.from + open.length + 1;
       return {
@@ -205,11 +255,15 @@ export function insertDate(now: () => Date = () => new Date()): MarkdownCommand 
   return (state) => state.replaceSelection(formatDate(now()));
 }
 
-/** Inserts a horizontal rule on its own line below the cursor line. */
+/** Inserts a horizontal rule on its own line below the cursor line. A blank cursor line is replaced. */
 export const insertHorizontalRule: MarkdownCommand = (state) => {
   const line = state.doc.lineAt(state.selection.main.head);
-  const insert = line.text.trim() === '' ? '---\n' : '\n\n---\n';
-  return { changes: { from: line.to, insert }, selection: { anchor: line.to + insert.length } };
+  const blank = line.text.trim() === '';
+  const above = blank ? line.number > 1 && state.doc.line(line.number - 1).text.trim() !== '' : true;
+  // `---` right below text would make that text a heading.
+  const insert = `${blank ? '' : '\n'}${above ? '\n' : ''}---\n`;
+  const from = blank ? line.from : line.to;
+  return { changes: { from, to: line.to, insert }, selection: { anchor: from + insert.length } };
 };
 
 /** Replaces the selection with `text` and puts the cursor after it. */

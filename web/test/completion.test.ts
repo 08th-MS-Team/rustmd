@@ -1,18 +1,13 @@
 import { CompletionContext, type CompletionResult, type CompletionSource } from '@codemirror/autocomplete';
-import { EditorState } from '@codemirror/state';
+import { markdown } from '@codemirror/lang-markdown';
+import { EditorState, type Extension } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
-import {
-  emojiSource,
-  fenceLanguageSource,
-  headingAnchors,
-  headingAnchorSource,
-  texCommandSource,
-} from '../src/editor/completion';
+import { emojiSource, fenceLanguageSource, headingAnchorSource, texCommandSource } from '../src/editor/completion';
 
 /** Runs a source with the cursor at `|` in `text`. */
-const complete = (source: CompletionSource, text: string): CompletionResult | null => {
+const complete = (source: CompletionSource, text: string, language: Extension = []): CompletionResult | null => {
   const pos = text.indexOf('|');
-  const state = EditorState.create({ doc: text.replace('|', '') });
+  const state = EditorState.create({ doc: text.replace('|', ''), extensions: language });
   return source(new CompletionContext(state, pos, false)) as CompletionResult | null;
 };
 const labels = (r: CompletionResult | null) => r?.options.map((o) => o.label) ?? [];
@@ -41,12 +36,20 @@ describe('補完', () => {
   });
 
   it('リンクの ](# の後のとき、文書内の見出しのアンカーを候補に出す', () => {
-    const r = complete(headingAnchorSource, '# はじめに\n## Getting Started\n[戻る](#|)');
-    expect(labels(r)).toEqual(['はじめに', 'getting-started']);
+    const source = headingAnchorSource(() => ['はじめに', 'getting-started', '', 'はじめに']);
+    const r = complete(source, '[戻る](#|)');
+    expect(labels(r)).toEqual(['はじめに', 'getting-started']); // same text, same id: once
+    expect(r?.from).toBe(6);
+    expect(complete(source, '[戻る](|)')).toBeNull();
   });
 
-  it('コードブロックの中の # 行のとき、見出しとして数えない', () => {
-    expect(headingAnchors('# A\n```sh\n# comment\n```\n## **B** c')).toEqual(['a', 'b-c']);
+  it('コードの中のとき、絵文字と見出しのアンカーを出さない', () => {
+    const anchors = headingAnchorSource(() => ['a']);
+    expect(complete(emojiSource, '```yaml\na :sm|\n```\n', markdown())).toBeNull();
+    expect(complete(emojiSource, '`a :sm|`', markdown())).toBeNull();
+    expect(complete(anchors, '`[a](#|)`', markdown())).toBeNull();
+    expect(complete(emojiSource, '`a` :sm|', markdown())).not.toBeNull();
+    expect(complete(anchors, '[a](#|)', markdown())).not.toBeNull();
   });
 
   it(': と 2 文字を打ったとき、絵文字のショートコードを候補に出す', () => {

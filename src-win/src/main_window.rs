@@ -21,7 +21,9 @@ use rustmd_core::closed_tabs::ClosedTabs;
 use rustmd_core::doc_files::{resolve_doc_path, sort_entries, DirEntryInfo, MAX_EXISTS_PATHS};
 use rustmd_core::file_change::{classify_change, ExternalChange, FileStamp};
 use rustmd_core::ini::IniFile;
-use rustmd_core::keymap::{find_command, CommandTarget, KeyChord};
+use rustmd_core::keymap::{
+    all_commands, find_command, needs_visible_editor, CommandTarget, KeyChord,
+};
 use rustmd_core::menu::{menu_layout, Menu, MenuItem, Submenu};
 use rustmd_core::outline::{parse_outline, OutlineItem};
 use rustmd_core::palette::{is_palette_command, palette_entries};
@@ -32,8 +34,8 @@ use rustmd_core::paste_image::{
 use rustmd_core::path_util::{decode_link_path, file_name, markdown_link_for, parent_directory};
 use rustmd_core::session::{parse_session, serialize_session, Session, SessionTab};
 use rustmd_core::settings::{
-    add_recent_file, has_document_extension, has_image_extension, page_setup, remove_recent_file,
-    view_mode_name, web_config, ViewMode, MAX_RECENT_FILES,
+    add_recent_file, clamp_zoom, has_document_extension, has_image_extension, page_setup,
+    remove_recent_file, view_mode_name, web_config, ViewMode, MAX_RECENT_FILES,
 };
 use rustmd_core::text_codec::{
     apply_eol, decode_text, decode_text_as, encode_text, encoding_name, eol_name, Encoding, Eol,
@@ -92,7 +94,7 @@ use crate::assets::{find_resource_data, NOTICES_RESOURCE, WEBVIEW2_LICENSE_RESOU
 use crate::dark_menu::{handle_dark_menu_bar, set_dark_popup_menus};
 use crate::dialogs::{show_file_dialog, FileKind};
 use crate::export_dialog::{show_export_dialog, ExportKind};
-use crate::file_io::{file_stamp, read_file, write_file_atomic, Win32LegacyCodec};
+use crate::file_io::{file_stamp, read_file, read_text, write_file_atomic, Win32LegacyCodec};
 use crate::file_tree::read_folder;
 use crate::log;
 use crate::print_preview::PrintPreviewWindow;
@@ -135,6 +137,7 @@ const MSG_RECOVER: u32 = WM_APP + 4; // the WebView2 browser / renderer process 
 const MSG_FOCUS_DOCUMENT: u32 = WM_APP + 5; // give the keyboard to the page (after an outline click)
 const MSG_OPEN_SIDEBAR_FILE: u32 = WM_APP + 6; // open `sidebar_open` (clicked in the file list)
 const MSG_SHOW_ERRORS: u32 = WM_APP + 7; // show `deferred_errors` (raised inside a WebView2 event)
+const MSG_OPEN_PENDING: u32 = WM_APP + 8; // open `pending_files` (handed over by another process)
 const TIMER_FILE_CHECK: usize = 1;
 const TIMER_EXIT: usize = 2; // the page did not answer session.get in time
 const TIMER_SNAPSHOT: usize = 3;
@@ -346,7 +349,10 @@ pub struct MainWindow {
     web: WebHost,
     legacy_codec: Win32LegacyCodec,
     web_ready: bool,
+    /// Files to open once the page is ready: a document added earlier would never get its text.
     pending_files: Vec<String>,
+    /// "New" was chosen before the page was ready.
+    pending_new: bool,
     /// Messages from the page, handled from the message loop rather than inside the WebView2 callback
     /// (handlers may show modal dialogs).
     inbox: Inbox,
@@ -409,6 +415,7 @@ impl MainWindow {
             legacy_codec: Win32LegacyCodec,
             web_ready: false,
             pending_files: Vec::new(),
+            pending_new: false,
             inbox: Rc::new(RefCell::new(VecDeque::new())),
             docs: Vec::new(),
             active_id: 0,
@@ -866,6 +873,9 @@ impl MainWindow {
                     if data.is_null() || (*data).dwData != COPY_DATA_OPEN_FILES {
                         return zero;
                     }
+                    if self.exiting {
+                        return zero; // refused: the sender waits for the end and opens them itself
+                    }
                     let data = &*data;
                     let all = if data.lpData.is_null() || data.cbData < 2 {
                         String::new()
@@ -875,13 +885,10 @@ impl MainWindow {
                             data.cbData as usize / 2,
                         ))
                     };
-                    for path in all.split('\n').filter(|p| !p.is_empty()) {
-                        if self.web_ready {
-                            self.open_path(path, OpenOptions::default());
-                        } else {
-                            self.pending_files.push(path.to_owned());
-                        }
-                    }
+                    self.pending_files
+                        .extend(all.split('\n').filter(|p| !p.is_empty()).map(str::to_owned));
+                    // Not opened here: the sender waits, and opening may load for long or show an error.
+                    let _ = PostMessageW(Some(self.hwnd), MSG_OPEN_PENDING, WPARAM(0), LPARAM(0));
                     return LRESULT(1);
                 }
                 MSG_BRIDGE => {
@@ -911,6 +918,12 @@ impl MainWindow {
                 MSG_SHOW_ERRORS => {
                     for text in std::mem::take(&mut self.deferred_errors) {
                         self.show_error(&text);
+                    }
+                    return zero;
+                }
+                MSG_OPEN_PENDING => {
+                    if self.web_ready && !self.exiting {
+                        self.open_pending_files();
                     }
                     return zero;
                 }
