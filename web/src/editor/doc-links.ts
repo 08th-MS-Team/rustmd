@@ -4,7 +4,7 @@
 // have changed (the window gets the focus again, the document is saved or reloaded, the host inserts a link).
 import { startCompletion, type Completion, type CompletionSource } from '@codemirror/autocomplete';
 import { syntaxTree } from '@codemirror/language';
-import { type Extension, Facet, RangeSetBuilder, StateEffect } from '@codemirror/state';
+import { type EditorState, type Extension, Facet, RangeSetBuilder, StateEffect } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 
 export interface DirEntry {
@@ -186,8 +186,15 @@ export function encodeName(name: string): string {
 
 const IMAGE_EXTENSIONS = /\.(?:png|jpe?g|gif|webp|svg|bmp|avif|ico)$/i;
 
-/** Inline code, code blocks and HTML: link-like text there is not a link. */
-const NOT_LINK_CONTEXT = new Set(['InlineCode', 'FencedCode', 'CodeBlock', 'CodeText', 'HTMLBlock', 'Comment']);
+/** Inline code, code blocks and HTML: Markdown there is shown as it is. */
+const VERBATIM = new Set(['InlineCode', 'FencedCode', 'CodeBlock', 'CodeText', 'HTMLBlock', 'Comment']);
+
+/** True when `pos` is in text that is not read as Markdown (a link or an emoji shortcode there is neither). */
+export function insideVerbatim(state: EditorState, pos: number): boolean {
+  const node = syntaxTree(state).resolveInner(pos, -1);
+  for (let n: typeof node | null = node; n; n = n.parent) if (VERBATIM.has(n.name)) return true;
+  return false;
+}
 
 /**
  * Paths inside a link target: `](` of a link or an image, or `[label]: ` of a link reference definition. Lists the
@@ -202,8 +209,7 @@ export const docPathSource: CompletionSource = async (context) => {
   if (!m) return null;
   const image = m.text.startsWith('!');
   const typed = /(?:\]\(|\]:[ \t]+)<?([^\s()<>#?:]*)$/.exec(m.text)?.[1] ?? '';
-  const node = syntaxTree(context.state).resolveInner(context.pos, -1);
-  for (let n: typeof node | null = node; n; n = n.parent) if (NOT_LINK_CONTEXT.has(n.name)) return null;
+  if (insideVerbatim(context.state, context.pos)) return null;
 
   const slash = typed.lastIndexOf('/');
   const dirPart = typed.slice(0, slash + 1);

@@ -97,6 +97,7 @@ BEGIN
     IDS_CONFIRM_RELOAD_COMMAND "Reload ""%1"" from the file?\n\nUnsaved edits will be lost (Undo brings them back)."
     IDS_WARN_DAMAGED "This file has bytes that are not valid in the encoding it was read with (%1); they are shown replaced. Saving over the file loses the original bytes of those parts. Save?\n\nIf the encoding is wrong, choose another with Reopen with encoding.\n%2"
     IDS_STATUS_DAMAGED "Invalid bytes for the encoding (%1) were replaced when opening; saving over the file asks first: %2"
+    IDS_STATUS_SETTINGS_UNREADABLE "Could not read the settings file. It is left as it is and the current settings stay (use Reload Settings to try again): %1"
 END
 
 STRINGTABLE

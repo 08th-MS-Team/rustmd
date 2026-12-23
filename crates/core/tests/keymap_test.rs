@@ -239,6 +239,17 @@ fn insert_and_full_screen_commands() {
     }
 }
 
+/// プレビューのみの表示では、見えないカーソルの位置を書き換えるコマンドを使えなくする
+#[test]
+fn commands_that_need_the_editor() {
+    for id in [CMD_BOLD, CMD_TABLE, CMD_HEADING_1, CMD_EDIT_REPLACE] {
+        assert!(needs_visible_editor(id), "{id}");
+    }
+    for id in [CMD_EDIT_UNDO, CMD_EDIT_FIND, CMD_ZOOM_IN, CMD_FILE_SAVE, 0] {
+        assert!(!needs_visible_editor(id), "{id}");
+    }
+}
+
 /// 刻印どおりに Ctrl と + を押したとき（Shift 付き）と、テンキーでもズームできる
 #[test]
 fn zoom_keys() {

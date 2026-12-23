@@ -10,6 +10,14 @@ export function hiddenPane(mode: string | undefined): Pane | undefined {
   return mode === 'EditorOnly' ? 'preview' : mode === 'PreviewOnly' ? 'editor' : undefined;
 }
 
+/** Editor commands that also make sense while the editor is hidden: they do not write at a cursor nobody sees. */
+const WITHOUT_EDITOR = new Set(['Undo', 'Redo', 'Find', 'SelectAll']);
+
+/** Whether an `editor.command` runs in `mode`. The others would change text out of sight. */
+export function runsIn(mode: string | undefined, command: string): boolean {
+  return hiddenPane(mode) !== 'editor' || WITHOUT_EDITOR.has(command);
+}
+
 /**
  * The pane to give the keyboard after switching to `mode`, when `holder` had it before (undefined: no pane,
  * the page itself). undefined: leave it where it is.

@@ -601,14 +601,32 @@ pub fn store_view_state(ini: &mut IniFile, s: &Settings) -> bool {
     changed |= ini.set("Editor", "FocusMode", flag(s.focus_mode));
     changed |= ini.set("Preview", "SyncScroll", flag(s.sync_scroll));
     changed |= ini.set("Theme", "Name", &s.theme_name);
+    store_recent_files(ini, &s.recent_files) || changed
+}
+
+fn store_recent_files(ini: &mut IniFile, files: &[String]) -> bool {
+    let mut changed = false;
     for i in 0..MAX_RECENT_FILES {
         let key = format!("File{}", i + 1);
-        changed |= match s.recent_files.get(i) {
+        changed |= match files.get(i) {
             Some(path) => ini.set("Recent", &key, path),
             None => ini.remove("Recent", &key),
         };
     }
     changed
+}
+
+/// Like store_view_state, but only for what the app changed since the settings were `before`, so that values
+/// edited in the file meanwhile stay (design doc 7.1). Returns true when anything changed.
+pub fn store_view_state_changes(ini: &mut IniFile, before: &Settings, now: &Settings) -> bool {
+    let (mut base, mut ours) = (IniFile::default(), IniFile::default());
+    store_view_state(&mut base, before);
+    store_view_state(&mut ours, now);
+    let changed = ini.apply_changes(&base, &ours);
+    // The list is one value: entries of two lists must not be mixed.
+    let recent =
+        before.recent_files != now.recent_files && store_recent_files(ini, &now.recent_files);
+    changed || recent
 }
 
 /// A zoom percentage within the range of the zoom levels.

@@ -10,14 +10,19 @@ impl MainWindow {
             return;
         }
         unsafe {
-            for id in [
+            let grayed = [
                 CMD_FILE_RELOAD,
                 CMD_REOPEN_UTF8,
                 CMD_REOPEN_UTF16LE,
                 CMD_REOPEN_UTF16BE,
                 CMD_REOPEN_SJIS,
                 CMD_TAB_REOPEN,
-            ] {
+            ];
+            let editing = all_commands().iter().map(|c| c.id);
+            for id in grayed
+                .into_iter()
+                .chain(editing.filter(|&id| needs_visible_editor(id)))
+            {
                 let enabled = self.command_enabled(id);
                 let _ = EnableMenuItem(
                     menu,
@@ -77,8 +82,8 @@ impl MainWindow {
         ]
     }
 
-    /// Whether a command can run now; the menu grays the reload items and "reopen closed tab" with it, and
-    /// the command palette dims every command it refuses.
+    /// Whether a command can run now; the menu grays the reload items, "reopen closed tab" and the editing
+    /// commands with it, and the command palette dims every command it refuses.
     pub(super) fn command_enabled(&self, id: i32) -> bool {
         let has_file = self.active_document().is_some_and(|d| !d.path.is_empty());
         match id {
@@ -87,6 +92,11 @@ impl MainWindow {
             CMD_TAB_REOPEN => !self.closed_tabs.is_empty(),
             _ if (CMD_TAB_1..=CMD_TAB_9).contains(&id) => {
                 ((id - CMD_TAB_1) as usize) < self.docs.len()
+            }
+            _ if needs_visible_editor(id)
+                && self.config.settings.view_mode == ViewMode::PreviewOnly =>
+            {
+                false
             }
             _ => {
                 !find_command(id).is_some_and(|c| c.target == CommandTarget::Editor)
@@ -482,7 +492,12 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
             .set_checked(CMD_TOGGLE_SYNC_SCROLL, self.config.settings.sync_scroll);
         self.layout();
         self.send_event("config.apply", &self.web_config());
-        if !warnings.is_empty() {
+        if let Some(error) = self.config.read_error {
+            log::write(&format!("rustmd.ini could not be read ({error})"));
+            let detail = error_message(error);
+            let text = load_string(IDS_STATUS_SETTINGS_UNREADABLE, &[&detail]);
+            self.set_status_message(&text);
+        } else if !warnings.is_empty() {
             self.set_status_message(&load_string(IDS_WARN_SETTINGS, &[&warnings.join(", ")]));
         } else {
             self.set_status_message(&if reloaded {
@@ -508,8 +523,8 @@ Microsoft Edge WebView2 SDK - LICENSE.txt\r\n\r\n",
         let mut file = None;
         if theme_kind(&st.theme_name) == ThemeKind::File {
             let base = format!("{themes}{}", st.theme_name);
-            if let Ok(bytes) = read_file(&format!("{base}.ini")) {
-                file = Some(IniFile::parse(&String::from_utf8_lossy(&bytes)));
+            if let Ok((text, _)) = read_text(&format!("{base}.ini")) {
+                file = Some(IniFile::parse(&text));
                 css = read_text_file(&format!("{base}.css"));
             }
         }

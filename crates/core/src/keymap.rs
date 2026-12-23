@@ -343,6 +343,22 @@ static COMMANDS: &[CommandInfo] = &[
     ci(CMD_HELP_ABOUT, "HelpAbout", "", T::Native),
 ];
 
+/// Commands that change the text at the editor's cursor (or search and replace there). They do nothing while the
+/// view shows only the preview (design doc 6.10); the page has the same rule (`runsIn` in view-mode.ts).
+pub fn needs_visible_editor(id: i32) -> bool {
+    find_command(id).is_some_and(|c| c.target == CommandTarget::Editor)
+        && !matches!(
+            id,
+            CMD_EDIT_UNDO
+                | CMD_EDIT_REDO
+                | CMD_EDIT_FIND
+                | CMD_EDIT_SELECT_ALL
+                | CMD_ZOOM_IN
+                | CMD_ZOOM_OUT
+                | CMD_ZOOM_RESET
+        )
+}
+
 /// Keys the editor (CodeMirror) handles by itself for a command that has no native key by default
 /// ('|' separated, display only). They keep working when `[Keys]` adds a native key.
 pub fn editor_builtin_keys(id: i32) -> &'static str {

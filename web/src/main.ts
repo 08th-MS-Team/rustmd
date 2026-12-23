@@ -26,8 +26,9 @@ import { RenderFailures } from './preview/recovery';
 import { RenderScheduler } from './preview/scheduler';
 import { ScrollSync } from './preview/sync';
 import type { Heading, RenderError, RenderResult, WorkerRequest } from './protocol';
+import { headingId } from './slug';
 import { applyTheme, type ThemeParams } from './theme/theme';
-import { hiddenPane, VIEW_MODES, ViewMode, type Pane } from './view-mode';
+import { hiddenPane, runsIn, VIEW_MODES, ViewMode, type Pane } from './view-mode';
 import { WheelSteps } from './wheel-zoom';
 import './theme/preview.css';
 import './theme/base.css';
@@ -237,6 +238,7 @@ async function main(): Promise<void> {
       },
       onDirtyChanged: (tabId, dirty) => bridge.send('doc.changed', { tabId, dirty }),
       onSelectionChanged: sendStatus,
+      headingIds: (): string[] => (editorRef ? (tabs.get(editorRef.activeTab)?.headings ?? []).map(headingId) : []),
     },
     docFiles,
   );
@@ -579,8 +581,12 @@ async function main(): Promise<void> {
   bridge.onEvent<{ name: string }>('editor.command', (p) => {
     const direction = zoomCommands[p.name];
     if (direction !== undefined) changeZoom(lastPane, direction);
+    else if (!runsIn(view.mode, p.name)) return;
     else if (p.name === 'Find' && findInPreview()) openFind();
-    else void editor.run(p.name);
+    else if (p.name === 'SelectAll' && hiddenPane(view.mode) === 'editor') {
+      const root = active()?.preview.root;
+      if (root) window.getSelection()?.selectAllChildren(root);
+    } else void editor.run(p.name);
   });
   bridge.onEvent<{ tabId: number; text: string }>('editor.insert', (p) => {
     // A link to a file the host just saved (pasted image) or that was dropped.

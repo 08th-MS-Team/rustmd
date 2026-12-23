@@ -30,6 +30,9 @@ const JA_PHRASES: Record<string, string> = {
   'Go to line': '指定行へ移動',
   go: '移動',
   'Control character': '制御文字',
+  // Read aloud by screen readers.
+  Completions: '補完候補',
+  'Selection deleted': '選択範囲を削除しました',
   // Mark on a link whose file does not exist (editor/doc-links.ts).
   'File not found': 'ファイルが見つかりません',
 };
