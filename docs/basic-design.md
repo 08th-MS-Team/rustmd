@@ -907,7 +907,7 @@ exe にはコード署名をしない。初回起動時に SmartScreen の警告
   各ライセンスの著作権表示を `THIRD-PARTY-NOTICES.txt` にまとめて同梱する。npm 依存分は `web/tools/notices.mjs`、Rust のクレート分は `tools/rust-notices.py`（`cargo metadata` から exe にリンクされるクレートを集める。手続き的マクロなどビルド時だけのものは除く）で生成し、WebView2 SDK の項は手書きで管理する。CI は両方の生成結果と差がないことを確かめる。
 - `THIRD-PARTY-NOTICES.txt` と WebView2 SDK のライセンス原文は exe に RCDATA（900, 901）として埋め込む。「ヘルプ > バージョン情報」のボタンで両者をつないだテキストをデータフォルダ（`rustmd.data`）に書き出し、既定のアプリで開く。exe 単体で配布してもライセンス表記を表示できる。
 - GPL 等のコピーレフト系ライセンスの依存は追加しない。
-- Web 資産のうち js / css / html は、Windows の圧縮 API（`cabinet.dll`）で圧縮して埋め込む（`tools/pack-assets.ps1`）。ページが要求したときに exe が同じ API で展開して返す。起動時に読むものは展開の速い XPRESS_HUFF、初回利用時に読む `mermaid.js` / `katex.js` / `vim.js` は縮む LZMS を使う。追加のライブラリは要らず、exe は約 5.8 MB から約 2.8 MB になる。フォント（woff2）は圧縮済みなのでそのまま埋め込む。
+- Web 資産のうち js / css / html は、Windows の圧縮 API（`cabinet.dll`）で圧縮して埋め込む（`tools/pack-assets.ps1`）。ページが要求したときに exe が同じ API で展開して返す。起動時に読むものは展開の速い XPRESS_HUFF、初回利用時に読む `mermaid.js` / `katex.js` / `vim.js` は縮む LZMS を使う。追加のライブラリは要らず、exe は約 5.8 MB から約 2.8 MB になる。フォント（woff2）は圧縮済みなのでそのまま埋め込む。中身が 0 バイトのファイル（mermaid 13 が空のチャンクを出す）は、圧縮 API が受け付けないのでそのまま埋め込む。
   WebView2 は `WebResourceRequested` の応答に付けた `Content-Encoding` を展開しないため、ヘッダーでの圧縮配信は使えない。
 
 ---
@@ -1095,6 +1095,7 @@ Rust 版での決定（日付順。同じ日の中は決めた順）：
 | 2026-12-23 | 何も起きないまま終わる操作を無くす：開けないリンクと失敗したコピーはステータスバーで知らせる。`other.md#見出し` は見出しまで移る（`link.jump`）。印刷用 WebView2 が落ちたら失敗として知らせ、次は作り直す（6.7、6.8、9.2、11） | 切れたリンクを押しても無反応で、印刷用 WebView2 が読み込み中に落ちるか画面側が異常終了すると、アプリを再起動するまで PDF を出力できなかった（Issue #134） |
 | 2026-12-23 | `check-preview` の `mermaid` は、図が 2 つとも描かれるのを待ってから描画回数を数える | 1 つ目の図が出た時点で数えていたので、2 つ目が後から描かれると「編集で描き直した」と誤って判定し、CI がまれに落ちた（Issue #136） |
 | 2026-12-23 | markdown-it 15.1.0、markdown-it-footnote 4.1.0、highlight.js 11.13.0 に上げ、手すきの GC のしきい値を 500ms から 200ms に下げる（6.4） | 解析が速くなり（約 1MB の文書のプレビュー完了が約 780 → 660ms）、処理時間が 500ms を切って GC が動かず、開いた 5〜30 秒後のメモリが約 193MB → 294MB に増えた。下げると約 196MB に戻る。mermaid 13 は全面的な書き直しなので別に扱う（Issue #138） |
+| 2026-12-24 | 0 バイトの Web 資産は圧縮せずにそのまま埋め込む（12.3） | mermaid 13 が空のチャンクを出し、Windows の圧縮 API が 0 バイトの入力をエラー 87 で拒むので、Windows のビルドが止まっていた |
 
 ## 16. 実装上の構成ルール（テスト容易性）
 
