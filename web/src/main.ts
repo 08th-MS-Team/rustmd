@@ -72,8 +72,12 @@ interface Tab {
   headings: Heading[];
   /** Index of the heading the cursor is in, as last reported (-2 = never). */
   currentHeading: number;
-  /** Line the preview scrolls to once the first render is in (session restore). */
+  /** Line the document was opened at (session restore), until the preview has been put there. */
   pendingScroll?: number;
+  /** The preview is empty (opened, or cleared to be rendered again): it has no position until the next render. */
+  emptied: boolean;
+  /** Filled by a render but not positioned yet: a hidden tab cannot be scrolled, so it waits until it is shown. */
+  unplaced: boolean;
   /** The document is longer than `maxChars`: the preview shows a notice, the worker extracts only headings. */
   stopped: boolean;
   /** The document is saved somewhere (has a base URL), so relative links can be completed and checked. */
@@ -259,9 +263,9 @@ async function main(): Promise<void> {
         const p = active()?.preview;
         return p ? p.lineForTop(p.root.scrollTop) : 0;
       },
-      scrollToLine: (l) => {
+      scrollToLine: (l, settle) => {
         const p = active()?.preview;
-        p?.scrollToLine(l);
+        p?.scrollToLine(l, settle);
       },
       shown: () => hiddenPane(view.mode) !== 'preview',
     },
@@ -295,6 +299,8 @@ async function main(): Promise<void> {
       headings: [],
       currentHeading: -2,
       seq: 0,
+      emptied: true,
+      unplaced: false,
       stopped: false,
       hasFolder: false,
       deferred: false,
@@ -304,6 +310,7 @@ async function main(): Promise<void> {
           const stopped = maxChars > 0 && text.length > maxChars;
           if (stopped) preview.showNotice(previewStoppedText(language, text.length, maxChars));
           else if (tab.stopped) preview.clear();
+          if (stopped || tab.stopped) tab.emptied = true;
           tab.stopped = stopped;
           post({ type: 'render', seq: ++tab.seq, tabId: id, text, ...(stopped ? { outlineOnly: true } : {}) });
         },
@@ -327,6 +334,14 @@ async function main(): Promise<void> {
     return tab;
   };
 
+  /** Positions a preview that was empty until its last render (scroll sync could not move it meanwhile). */
+  const place = (tab: Tab) => {
+    if (!tab.unplaced || tab.id !== editor.activeTab) return;
+    tab.unplaced = false;
+    sync.placePreview(tab.pendingScroll);
+    tab.pendingScroll = undefined;
+  };
+
   const activate = (id: number) => {
     const tab = tabs.get(id);
     if (!tab) return;
@@ -336,6 +351,7 @@ async function main(): Promise<void> {
       tab.scheduler.invalidate();
     }
     for (const t of tabs.values()) t.preview.root.hidden = t.id !== id;
+    place(tab);
     tabs.get(id)!.enhancer.kick();
     sendStatus();
     if (findBar.isOpen) void find.refresh(false);
@@ -349,6 +365,7 @@ async function main(): Promise<void> {
     tab.seq++;
     tab.headings = [];
     tab.preview.setHeadings([]);
+    tab.emptied = true;
     if (failures.failed(tab.id)) {
       tab.preview.clear();
       tab.scheduler.invalidate();
@@ -369,10 +386,10 @@ async function main(): Promise<void> {
     }
     const finish = () => {
       failures.reset(tab.id);
-      if (tab.pendingScroll !== undefined) {
-        if (tab.id === editor.activeTab) sync.suppress();
-        tab.preview.scrollToLine(tab.pendingScroll, true);
-        tab.pendingScroll = undefined;
+      if (tab.emptied && !r.outlineOnly) {
+        tab.emptied = false;
+        tab.unplaced = true;
+        place(tab);
       }
       if (r.headings) {
         tab.headings = r.headings;
@@ -416,6 +433,8 @@ async function main(): Promise<void> {
     docFiles.invalidate(p.tabId);
     editor.open(p.tabId, p.text, { cursor: p.cursor, scroll: p.scroll, dirty: p.dirty });
     tab.pendingScroll = p.scroll && p.scroll > 0 ? p.scroll : undefined;
+    tab.emptied = true;
+    tab.unplaced = false;
     tab.deferred = p.activate === false;
     render(tab);
     if (p.activate !== false) {

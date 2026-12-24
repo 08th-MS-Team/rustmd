@@ -13,4 +13,11 @@
     removeEventListener(t, f) { const i = listeners.indexOf(f); if (i >= 0) listeners.splice(i, 1); },
   };
   window.__host = (data) => listeners.forEach((f) => f({ data }));
+  // Holds back the results of the render worker (a slow first render): __holdRender(), then __releaseRender().
+  let held = null;
+  window.Worker = class extends window.Worker {
+    set onmessage(f) { super.onmessage = (e) => { if (held) held.push(() => f(e)); else f(e); }; }
+  };
+  window.__holdRender = () => { held = []; };
+  window.__releaseRender = () => { const run = held; held = null; run.forEach((f) => f()); };
 })();
