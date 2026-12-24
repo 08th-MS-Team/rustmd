@@ -8,6 +8,7 @@
 import type { MarkdownIt, StateCore, Token } from 'markdown-it';
 import type { Heading, RenderedBlock } from '../protocol';
 import {
+  blockKey,
   hasDanglingMath,
   hashString,
   headingOf,
@@ -263,9 +264,12 @@ function forEachSlice(
     const state = new md.core.State(src, md, env);
     for (const fn of rules.block) fn(state);
     const refs: { label: string; line: number }[] = [];
+    /** Lines right after a link reference definition. */
+    const afterRef = new Set<number>();
     for (const t of state.tokens) {
-      if (t.type === 'reference_definition' && t.map)
-        refs.push({ label: (t.meta as { label: string }).label, line: t.map[0] });
+      if (t.type !== 'reference_definition' || !t.map) continue;
+      refs.push({ label: (t.meta as { label: string }).label, line: t.map[0] });
+      afterRef.add(t.map[1]);
     }
     if (refs.length && !rules.strip) return false;
     rules.strip?.(state);
@@ -316,7 +320,9 @@ function forEachSlice(
     }
     open ||= hasDanglingMath(src, local, tokens);
     if (last && open) return false;
-    const take = last ? blocks.length : blocks.length - SLICE_OVERLAP;
+    let take = last ? blocks.length : blocks.length - SLICE_OVERLAP;
+    // A line right after a definition parses differently without it (`blockKey`): the next slice must not start there.
+    while (!last && take > 0 && afterRef.has(blocks[take]!.line)) take--;
     const next = last ? lineCount : take > 0 ? blocks[take]!.line + a : a;
     if (!last && (open || next <= a)) {
       size *= 2;
@@ -382,6 +388,7 @@ export function parseInSlices(
   if (Object.keys(footnotes.refs).length) env.footnotes = footnotes;
   const lines: number[] = [];
   const ends: number[] = [];
+  const types: string[] = [];
   const headings: Heading[] = [];
   const blocks: RenderedBlock[] = [];
   const noteTokens: Token[] = [];
@@ -396,6 +403,7 @@ export function parseInSlices(
       const tokens = s.view.slice(b.from, b.to);
       lines.push(b.line + s.a);
       ends.push(b.endLine + s.a);
+      types.push(tokens[0]!.type);
       blocks.push({ html: md.renderer.render(tokens, md.options, env), line: b.line + s.a, endLine: b.endLine + s.a });
       if (tokens[0]!.type === 'heading_open') {
         headings.push(headingOf(tokens[0]!, tokens[1], b.line + s.a));
@@ -410,7 +418,7 @@ export function parseInSlices(
   if (list?.length) shared += '\u0000' + list.map((n) => n.label ?? '').join('\u0000');
   const seed = shared ? hashString(shared) >>> 0 : 0;
   const keys = lines.map((line, k) =>
-    hashString(text.slice(starts[line], Math.min(starts[ends[k]!]!, text.length)), seed),
+    blockKey(text.slice(starts[line], Math.min(starts[ends[k]!]!, text.length)), types[k]!, seed),
   );
 
   let footnoteTail = false;
@@ -428,7 +436,7 @@ export function parseInSlices(
     const end = ends.length ? ends[ends.length - 1]! : 0;
     lines.push(end);
     ends.push(end);
-    keys.push(hashString('\u0001' + html, seed));
+    keys.push(blockKey('\u0001' + html, state.tokens[0]!.type, seed));
     blocks.push({ html, line: end, endLine: end });
     footnoteTail = true;
   }

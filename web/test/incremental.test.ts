@@ -216,6 +216,35 @@ describe('updateDoc', () => {
     // About 6 s with coverage next to the other test files on a 6-core laptop: past the 5 s default.
   }, 30_000);
 
+  // Right after a link reference definition some lines are read as a paragraph (markdown-it 15.2+), so the same
+  // source can change its type without being edited.
+  it.each(['2. two\n', '    code\n'])('re-renders %j when the blank line below a definition changes', (line) => {
+    const joined = `[x]: http://a\n${line}\nsee [x]\n`;
+    const apart = `[x]: http://a\n\n${line}\nsee [x]\n`;
+    expect(fullHtml(joined)).not.toEqual(fullHtml(apart));
+    for (const [from, to] of [
+      [apart, joined],
+      [joined, apart],
+    ] as const) {
+      const r = updateDoc(md, updateDoc(md, null, from, opts).state, to, opts);
+      expectSameAsFull(r.state, to);
+      expect(apply(fullHtml(from), r.patch)).toEqual(fullHtml(to));
+    }
+  });
+
+  it('does not start a slice right after a link reference definition', () => {
+    const text = Array.from({ length: 40 }, (_, i) => `para ${i} [x${i}]\n\n[x${i}]: http://a/${i}\n2. two\n\n`).join(
+      '',
+    );
+    // Every slice size, so that cuts land on each line of the pattern.
+    for (let sliceChars = 200; sliceChars < 300; sliceChars++) {
+      const r = updateDoc(md, null, text, { minChars: 0, sliceChars });
+      expect(r.mode).toBe('slices');
+      expectSameAsFull(r.state, text);
+      expect(r.patch.blocks.map((b) => b.html)).toEqual(fullHtml(text));
+    }
+  });
+
   it('does not take a thematic break in the middle for front matter', () => {
     const base = '---\ntitle: x\n---\n\n# A\n\ntext\n\n---\n\nmore\n';
     const first = updateDoc(md, null, base, opts);

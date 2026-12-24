@@ -5,7 +5,7 @@ import type { Heading, RenderedBlock } from '../protocol';
 import { slugify } from '../slug';
 
 export interface ParsedBlock {
-  /** Hash of the block source (plus anything else that affects its HTML). */
+  /** `blockKey` of the block source (or of its output, for a generated block). */
   key: number;
   line: number;
   endLine: number;
@@ -65,6 +65,15 @@ export function hashString(s: string, seed = 0): number {
   h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+}
+
+/**
+ * Key of a top-level block. The same source can be a different block depending on the line above it: right after a
+ * link reference definition, `2. two` or an indented line is a paragraph (markdown-it 15.2+), so the type is part
+ * of the key.
+ */
+export function blockKey(src: string, type: string, seed: number): number {
+  return hashString(src + '\u0000' + type, seed);
 }
 
 export function lineStarts(text: string): number[] {
@@ -144,7 +153,7 @@ export function parseDoc(md: MarkdownIt, text: string, options: ParseOptions = {
     const src = open.map
       ? text.slice(starts[line], Math.min(starts[endLine]!, text.length))
       : '\u0001' + md.renderer.render(tokens.slice(i, j), md.options, env);
-    blocks.push({ key: hashString(src, seed), line, endLine, from: i, to: j });
+    blocks.push({ key: blockKey(src, open.type, seed), line, endLine, from: i, to: j });
     if (open.type === 'heading_open') {
       headings.push(headingOf(open, tokens[i + 1], line));
     }
