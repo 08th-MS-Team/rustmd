@@ -45,7 +45,7 @@ CI の `preview` ジョブ（`.github/workflows/ci.yml`）が PR と main への
 | `session` | `doc.open` の `cursor` / `scroll` / `dirty` で位置と未保存状態が復元され（プレビューも同じ位置へ）、`doc.reload` がカーソルを保ったまま内容を差し替えて未保存を解除し、`session.get` が位置と指定タブの本文を返す |
 | `zoom` | `config.apply` の `view.zoom` と `editor.showWhitespace`、`ZoomIn` / `ZoomReset` が最後に使ったペインだけに効き `view.zoomChanged` が届くこと、書き出し HTML にズームが入らないこと |
 | `export` | `export.getHtml` の単一 HTML（数式・図・画像・フォント埋め込み、`@page`、改ページ）と、選択範囲だけの断片。出力 HTML を別ページで開いてエラーなく表示されること |
-| `sync` | エディタを 50% までスクロール → プレビューも対応位置（±5%）へ追従 |
+| `sync` | エディタを 50% までスクロール → プレビューも対応位置（±5%）へ追従。最初の描画が終わる前にスクロールしても、描画の後に同じ位置へ合う（`lateRatio`。`__holdRender` で Worker の結果を止めて確かめる）。別のタブを表示している間に描画が終わったタブも、表示したときに開いた位置へ移る（同期 OFF でも。`hiddenRatio`） |
 | `typing` | 100KB 文書で 1 文字入力 → プレビュー反映までの時間（目標 100ms 以内） |
 | `large` | 10MB 文書を開いて編集可能になるまで `openMs`（目標 3 秒以内）。プレビュー全体の反映 `previewMs`（10 秒以内）と、その間のメインスレッド最大停止時間 `stallMs`（500ms 以内）も確認 |
 

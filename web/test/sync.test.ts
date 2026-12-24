@@ -91,6 +91,60 @@ describe('ScrollSync.follow', () => {
   });
 });
 
+describe('ScrollSync.placePreview', () => {
+  it('プレビューが空の間にエディタを動かしたとき、描画のあとにその行へ合わせる', () => {
+    const preview = pane(0);
+    new ScrollSync([pane(400, 1000, 200, 42.5), preview]).placePreview(undefined);
+    expect(preview.scrolledTo).toEqual([42.5]);
+  });
+
+  it('開いた位置から動かしたとき、開いた位置へは戻さない', () => {
+    const preview = pane(0);
+    new ScrollSync([pane(400, 1000, 200, 42.5), preview]).placePreview(10);
+    expect(preview.scrolledTo).toEqual([42.5]);
+  });
+
+  it('エディタが開いた位置のままのとき、プレビューを開いた位置へ送る', () => {
+    const preview = pane(0);
+    new ScrollSync([pane(400, 1000, 200, 10.2), preview]).placePreview(10);
+    expect(preview.scrolledTo).toEqual([10]);
+  });
+
+  it('先頭で開いて動かしていないとき、何もしない', () => {
+    const preview = pane(0);
+    new ScrollSync([pane(0), preview]).placePreview(undefined);
+    expect(preview.scrolledTo).toEqual([]);
+  });
+
+  it('同期が無効のとき、エディタを動かしていても開いた位置へ送る', () => {
+    const preview = pane(0);
+    const sync = new ScrollSync([pane(400, 1000, 200, 42.5), preview]);
+    sync.enabled = false;
+    sync.placePreview(10);
+    expect(preview.scrolledTo).toEqual([10]);
+  });
+
+  it('エディタが隠れているとき、開いた位置へ送る', () => {
+    const editor = pane(400, 1000, 200, 42.5);
+    editor.shown = () => false;
+    const preview = pane(0);
+    new ScrollSync([editor, preview]).placePreview(10);
+    expect(preview.scrolledTo).toEqual([10]);
+  });
+
+  it('エディタがまだ開いた位置へ移る途中のとき、着いた後のスクロールに追従する', () => {
+    const editor = pane(0, 1000, 200, 0);
+    const preview = pane(0);
+    const sync = new ScrollSync([editor, preview]);
+    sync.placePreview(10);
+    editor.el.scrollTop = 400;
+    editor.line = 10;
+    sync.scrolled(0);
+    runFrames();
+    expect(preview.scrolledTo).toEqual([10]);
+  });
+});
+
 describe('ScrollSync.scrolled', () => {
   it('スクロールイベントが続けて来たとき、1 フレームにつき 1 回だけ追従する', () => {
     const editor = pane(400, 1000, 200, 10);

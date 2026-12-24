@@ -192,13 +192,30 @@ const scenarios = {
     return { sleeping: seen.sleeping, counted: (await count.textContent()) ?? '' };
   },
   async sync(page) {
-    await open(page, bigDoc(50)); await page.waitForTimeout(500);
-    const ratio = await page.evaluate(async () => {
-      const ed = document.querySelector('.cm-scroller'), pv = document.querySelector('.preview');
-      ed.scrollTop = (ed.scrollHeight - ed.clientHeight) / 2; await new Promise((r) => setTimeout(r, 300));
-      return pv.scrollTop / (pv.scrollHeight - pv.clientHeight);
-    });
-    if (Math.abs(ratio - 0.5) > 0.05) throw new Error(`preview ratio ${ratio.toFixed(3)}`); return { ratio: +ratio.toFixed(3) };
+    // The editor places itself when its first frame is drawn (late on a cold start), so scroll only after that.
+    const drawn = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 200)))));
+    const scrollHalf = () => page.evaluate(() => { const ed = document.querySelector('.cm-scroller'); ed.scrollTop = (ed.scrollHeight - ed.clientHeight) / 2; });
+    const previewRatio = () => page.evaluate(() => { const pv = document.querySelector('.preview:not([hidden])'); return pv.scrollTop / (pv.scrollHeight - pv.clientHeight); });
+    const check = (name, ratio) => { if (!(Math.abs(ratio - 0.5) <= 0.05)) throw new Error(`${name}: preview ratio ${ratio.toFixed(3)}`); return +ratio.toFixed(3); };
+    await open(page, bigDoc(50)); await waitSent(page, 'render.done'); await drawn();
+    await scrollHalf(); await page.waitForTimeout(300);
+    const ratio = check('scroll', await previewRatio());
+    // Scrolled while the preview is still empty: it goes to the editor's position once it is rendered.
+    await page.evaluate(() => window.__holdRender()); await open(page, bigDoc(50), 2); await drawn();
+    await scrollHalf(); await page.waitForTimeout(300);
+    if ((await sent(page, 'render.done')).length !== 1) throw new Error('the render was not held back');
+    await page.evaluate(() => window.__releaseRender()); await waitSent(page, 'render.done', 2); await page.waitForTimeout(300);
+    const lateRatio = check('scroll before the first render', await previewRatio());
+    // Rendered while another tab is shown (a hidden preview cannot be scrolled): it goes to the line it was opened at
+    // when it is shown again, also with scroll sync off.
+    const ev = (method, params) => page.evaluate((m) => window.__host(m), { type: 'event', method, params });
+    await ev('config.apply', { preview: { syncScroll: false } }); await page.evaluate(() => window.__holdRender());
+    await ev('doc.open', { tabId: 3, text: bigDoc(50), baseUrl: 'http://127.0.0.1/', cursor: 0, scroll: 300 }); await drawn();
+    await ev('doc.activate', { tabId: 1 }); await page.evaluate(() => window.__releaseRender()); await waitSent(page, 'render.done', 3);
+    await ev('doc.activate', { tabId: 3 }); await page.waitForTimeout(300);
+    const hiddenRatio = await previewRatio(); const expected = 300 / bigDoc(50).split('\n').length;
+    if (!(Math.abs(hiddenRatio - expected) <= 0.05)) throw new Error(`rendered in the background: preview ratio ${hiddenRatio.toFixed(3)}, expected about ${expected.toFixed(3)}`);
+    return { ratio, lateRatio, hiddenRatio: +hiddenRatio.toFixed(3) };
   },
   async typing(page) {
     await open(page, bigDoc(100)); await waitSent(page, 'render.done');
