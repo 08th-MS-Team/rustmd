@@ -29,7 +29,7 @@ CI の `preview` ジョブ（`.github/workflows/ci.yml`）が PR と main への
 | `copy` | コードブロックにマウスを乗せるとコピーボタンが右上に出て、押すとコードがクリップボードに入る。ボタンはプレビューの中身（書き出し）に入らず、印刷では隠れ、マウスが離れると消える |
 | `find` | プレビューで Ctrl+F を押すとプレビュー用の検索バーが開き（エディタでは従来どおり CodeMirror のパネル）、数式を除いた一致を数え、Enter で次へ移り、一致を CSS のハイライトで示す。書き出しに入らず、Esc で閉じるとキーボードがプレビューに戻る。大きな文書では休眠中のセクションの一致も数え、そこを起こして画面に出す |
 | `math` | `$..$` / `$$..$$` が `.katex` になる、誤記はエラー表示になる |
-| `mermaid` | ` ```mermaid ` が `svg` になる、2回目の入力で再描画されない（キャッシュ） |
+| `mermaid` | ` ```mermaid ` が `svg` になる、2回目の入力で再描画されない（キャッシュ）。クラス図の文字が枠に収まり、`.mermaid` は図 1 つにつき 1 つだけ（書き出しが図をこれで数える） |
 | `outline` | `outline.changed` の見出し数・レベル・行番号が正しい |
 | `maxChars` | `config.apply` の `preview.maxChars` を超えた文書は、プレビューに `.preview-notice` だけを出して描画せず、見出しは `outline.changed` で届く。`export.getHtml` は拒否される。`maxChars: 0` に戻すと描画され、案内は消える |
 | `tabs` | 2 タブの本文・プレビュー・未保存状態が独立している、`config.apply` / `editor.command` / `view.setMode` / `status.update` が効く |

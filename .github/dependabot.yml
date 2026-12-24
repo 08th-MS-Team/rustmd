@@ -17,6 +17,10 @@ updates:
       # TypeScript 7 (native port) waits until typescript-eslint supports it.
       - dependency-name: typescript
         update-types: [version-update:semver-major]
+      # Mermaid 13 (a rewrite) cuts off labels and draws gantt / architecture diagrams worse than 12
+      # (design doc 6.7). Its versions are tried by hand; 12.x updates still come in.
+      - dependency-name: mermaid
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: cargo
     directory: /

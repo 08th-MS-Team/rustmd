@@ -92,7 +92,28 @@ const scenarios = {
     const before = await page.evaluate(() => window.__mermaidRenders ?? -1);
     await page.locator('.cm-content').press('End'); await page.keyboard.type(' x'); await page.waitForTimeout(300);
     const after = await page.evaluate(() => window.__mermaidRenders ?? -1);
-    if (before >= 0 && after !== before) throw new Error(`mermaid re-rendered (${before}->${after})`); return {};
+    if (before >= 0 && after !== before) throw new Error(`mermaid re-rendered (${before}->${after})`);
+    // Labels stay inside their boxes (a wrong font measurement makes the boxes too narrow), and `.mermaid` is
+    // only our element around each diagram: the export counts the diagrams by it.
+    const classes = 'classDiagram\n  class DocumentRepository {\n    +String documentIdentifier\n    +saveDocument(path) bool\n  }\n  class 文書の保存 {\n    +上書き保存する()\n  }\n  DocumentRepository <|-- 文書の保存';
+    await open(page, '```mermaid\n' + classes + '\n```\n', 2);
+    await page.waitForSelector('.preview:not([hidden]) .mermaid svg g.node text', { state: 'attached', timeout: 15000 });
+    const { count, labels, outside } = await page.evaluate(() => {
+      const root = document.querySelector('.preview:not([hidden])');
+      const outside = []; let labels = 0;
+      for (const node of root.querySelectorAll('.mermaid svg g.node')) {
+        const shapes = [...node.querySelectorAll('rect, path, polygon')].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0);
+        const left = Math.min(...shapes.map((b) => b.left)), right = Math.max(...shapes.map((b) => b.right));
+        for (const text of node.querySelectorAll('text')) {
+          const b = text.getBoundingClientRect(); if (!b.width) continue;
+          labels++; if (b.left < left - 1 || b.right > right + 1) outside.push(text.textContent.trim());
+        }
+      }
+      return { count: root.querySelectorAll('.mermaid').length, labels, outside };
+    });
+    if (count !== 1) throw new Error(`.mermaid elements=${count}, expected 1`);
+    if (labels < 5 || outside.length) throw new Error(`labels=${labels}, outside their box: ${JSON.stringify(outside)}`);
+    return { labels };
   },
   async outline(page) {
     await open(page, fixture('basic.md')); await waitSent(page, 'outline.changed');
